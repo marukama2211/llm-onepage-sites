@@ -1,0 +1,69 @@
+name: Update README GitHub Pages links
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - README.md
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Update agent pages section
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          start_marker = "<!-- AGENT_PAGES_START -->"
+          end_marker = "<!-- AGENT_PAGES_END -->"
+          pages = sorted(
+              path.parent.name
+              for path in Path(".").glob("*/index.html")
+              if path.is_file()
+          )
+          links = [
+              f"- [{name}](https://marukama2211.github.io/llm-onepage-sites/{name}/)"
+              for name in pages
+          ]
+          section = "\n".join(
+              [start_marker, "## GitHub Pages", "", *links, end_marker]
+          )
+
+          readme = Path("README.md")
+          content = readme.read_text(encoding="utf-8")
+          start_count = content.count(start_marker)
+          end_count = content.count(end_marker)
+
+          if start_count == 0 and end_count == 0:
+              content = content.rstrip() + "\n\n" + section + "\n"
+          elif start_count == 1 and end_count == 1:
+              before, remainder = content.split(start_marker, 1)
+              _, after = remainder.split(end_marker, 1)
+              content = before + section + after
+          else:
+              raise ValueError("README.md contains unmatched or duplicate agent page markers")
+
+          readme.write_text(content, encoding="utf-8")
+          PY
+
+      - name: Commit and push README changes
+        run: |
+          if git diff --quiet -- README.md; then
+            echo "README.md is already up to date."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "docs: update GitHub Pages links"
+          git push origin HEAD:main
