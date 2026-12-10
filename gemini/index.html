@@ -1,0 +1,2945 @@
+<!--
+  【記事の追加方法】
+  1. <script type="application/json" id="posts-meta"> の配列末尾に新しい記事オブジェクト（slug, title, category, tags, publishedAt, updatedAt, excerpt, cover, draft）を1件追加します。
+  2. <script type="text/plain" id="post-スラッグ"> を新しく作成し、Markdown本文をそのまま記述します（スラッグはメタデータの slug と一致させます）。
+  3. 本文中に </script> という文字列を含める場合は、HTMLパーサの誤作動を防ぐため <\/script> と記述してください（読み込み時に自動復元されます）。
+  4. 公開前の下書きとして保存したい場合は、メタデータの "draft": true に設定します（一覧・検索・直リンクから除外されます）。
+  5. 保存後、ブラウザで index.html をリロードするだけで新しい記事が反映されます。
+-->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>余白と構造 — 技術と暮らしの雑記</title>
+  <meta name="description" content="技術と暮らしのあわいを考える個人ブログ。フロントエンド設計、道具の記録、読書と山歩きのノートを静かなトーンで綴ります。">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="余白と構造 — 技術と暮らしの雑記">
+  <meta property="og:description" content="技術と暮らしのあわいを考える個人ブログ。">
+  <meta property="og:image" content="https://images.unsplash.com/photo-1752223638233-4c9545333f89?auto=format&fit=crop&w=1200&q=80">
+  <link rel="canonical" href="#/">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231E4D40'/%3E%3Crect x='14' y='16' width='36' height='32' rx='3' fill='none' stroke='%23FAF8F4' stroke-width='3'/%3E%3Cline x1='22' y1='26' x2='42' y2='26' stroke='%23FAF8F4' stroke-width='3' stroke-linecap='round'/%3E%3Cline x1='22' y1='34' x2='36' y2='34' stroke='%23FAF8F4' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+  <script type="application/ld+json" id="json-ld">{}</script>
+
+  <!-- 1) <style>（CSS変数 → 共通 → 部品別） -->
+  <style>
+    /* --- CSS変数 --- */
+    :root {
+      --bg: #FAF8F4;
+      --bg-elevated: #FFFFFF;
+      --bg-subtle: #F2EFE8;
+      --text: #1E1D1B;
+      --text-muted: #595650;
+      --border: #E2DDD2;
+      --accent: #1E4D40;
+      --accent-hover: #15382E;
+      --accent-soft: #E8F0ED;
+      --code-bg: #F4F1EA;
+      --code-text: #24221F;
+      --shadow: 0 2px 10px rgba(30, 29, 27, 0.05);
+      --focus-ring: 0 0 0 3px rgba(30, 77, 64, 0.35);
+
+      --font-sans: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
+      --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "MS PMincho", serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+
+      --reader-font: var(--font-sans);
+      --reader-size: 17px;
+      --reader-lh: 1.82;
+      --reader-width: 39rem;
+
+      --radius: 8px;
+      --container-max: 1040px;
+      --transition: 0.2s ease;
+    }
+
+    [data-theme="dark"] {
+      --bg: #161716;
+      --bg-elevated: #202220;
+      --bg-subtle: #272A27;
+      --text: #ECEBE6;
+      --text-muted: #B0AEA6;
+      --border: #353834;
+      --accent: #6EB59E;
+      --accent-hover: #89C9B4;
+      --accent-soft: #1E332C;
+      --code-bg: #1B1D1B;
+      --code-text: #E2E0D8;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+      --focus-ring: 0 0 0 3px rgba(110, 181, 158, 0.45);
+    }
+
+    [data-theme="sepia"] {
+      --bg: #F4ECD8;
+      --bg-elevated: #FAF3E3;
+      --bg-subtle: #EAE0C8;
+      --text: #2F261D;
+      --text-muted: #665848;
+      --border: #D9CCB2;
+      --accent: #7A3E26;
+      --accent-hover: #5E2E1B;
+      --accent-soft: #EDE0CE;
+      --code-bg: #ECE3CE;
+      --code-text: #2F261D;
+      --shadow: 0 2px 10px rgba(47, 38, 29, 0.06);
+      --focus-ring: 0 0 0 3px rgba(122, 62, 38, 0.35);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    /* --- 共通 --- */
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--text);
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--reader-font);
+      font-size: var(--reader-size);
+      line-height: var(--reader-lh);
+      background-color: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+    a:hover { color: var(--accent-hover); }
+
+    :focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+      border-radius: 3px;
+    }
+
+    img {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: 12px;
+      top: -100px;
+      z-index: 1000;
+      background: var(--accent);
+      color: #FFFFFF;
+      padding: 8px 14px;
+      border-radius: var(--radius);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .skip-link:focus { top: 12px; }
+
+    body {
+      overflow-x: clip;
+    }
+
+    .container {
+      width: 100%;
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: 0 clamp(20px, 5vw, 40px);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-elevated);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.9rem;
+      line-height: 1.4;
+      text-decoration: none;
+      transition: background-color var(--transition), border-color var(--transition);
+    }
+    .btn:hover { background: var(--bg-subtle); border-color: var(--text-muted); }
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+      border-color: var(--accent);
+    }
+    [data-theme="dark"] .btn-primary { color: #121413; font-weight: 600; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn[aria-pressed="true"], .btn.is-active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      text-decoration: none;
+      transition: background-color var(--transition), color var(--transition);
+    }
+    .pill:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    /* --- 部品別：Header --- */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+      flex-wrap: wrap;
+      padding: 10px 0;
+    }
+    .site-brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .site-brand-title {
+      font-family: var(--font-serif);
+      font-size: 1.3rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .site-brand-sub {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .nav-toggle {
+      display: inline-flex;
+      min-height: 40px;
+    }
+    .site-nav {
+      display: none;
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    .site-nav.is-open {
+      display: flex;
+    }
+    .nav-link {
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      text-decoration: none;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      min-height: 44px;
+      display: flex;
+      align-items: center;
+    }
+    @media (min-width: 720px) {
+      .nav-toggle {
+        display: none;
+      }
+      .site-nav {
+        display: flex;
+        width: auto;
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        padding-top: 0;
+        border-top: 0;
+      }
+      .nav-link {
+        padding: 6px 10px;
+        min-height: 36px;
+        font-size: 0.92rem;
+      }
+    }
+    .nav-link:hover, .nav-link[aria-current="page"] {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 600;
+    }
+
+    /* --- 部品別：Progress Bar --- */
+    .reading-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 3px;
+      z-index: 200;
+      background: transparent;
+      pointer-events: none;
+    }
+    .reading-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.08s linear;
+    }
+
+    /* --- 部品別：Home & Cards --- */
+    .main-area {
+      padding: clamp(20px, 4vw, 36px) 0 64px;
+    }
+    .hero-panel {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: clamp(16px, 3vw, 24px);
+      padding: clamp(18px, 3.5vw, 28px);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      margin-bottom: clamp(24px, 4vw, 36px);
+    }
+    .hero-panel > * {
+      min-width: 0;
+    }
+    @media (min-width: 800px) {
+      .hero-panel {
+        grid-template-columns: 1.15fr 1fr;
+        align-items: center;
+      }
+    }
+    .hero-cover {
+      aspect-ratio: 16 / 10;
+      width: 100%;
+      object-fit: cover;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+    }
+    .hero-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.35rem, 2.4vw, 1.85rem);
+      line-height: 1.38;
+      margin: 0 0 12px;
+    }
+    .hero-title a { color: var(--text); text-decoration: none; }
+    .hero-title a:hover { color: var(--accent); }
+    .hero-excerpt {
+      color: var(--text-muted);
+      margin: 0 0 16px;
+      font-size: 0.96rem;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 40px 0 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: 1.3rem;
+      margin: 0;
+    }
+    .topic-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    @media (min-width: 640px) {
+      .topic-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 960px) {
+      .topic-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .topic-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 16px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      text-decoration: none;
+      color: var(--text);
+      transition: border-color var(--transition), transform var(--transition);
+    }
+    .topic-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+    .topic-count {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+
+    .filter-panel {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: clamp(16px, 3.5vw, 24px);
+      margin-bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .filter-label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      min-width: 68px;
+    }
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+      cursor: pointer;
+      min-height: 32px;
+      transition: background-color var(--transition), color var(--transition), border-color var(--transition);
+    }
+    .tag-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .tag-chip[aria-pressed="true"] {
+      background: var(--accent);
+      color: #FFFFFF;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    [data-theme="dark"] .tag-chip[aria-pressed="true"] {
+      color: #121413;
+    }
+    .filter-summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--text-muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 22px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      width: 100%;
+    }
+    .select-input {
+      padding: 8px 10px;
+      min-height: 40px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-elevated);
+      font-size: 0.9rem;
+      flex: 1 1 150px;
+      max-width: 100%;
+    }
+    @media (min-width: 720px) {
+      .filter-group {
+        width: auto;
+      }
+      .select-input {
+        flex: 0 1 auto;
+        min-height: 36px;
+        padding: 6px 10px;
+      }
+    }
+
+    .post-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 22px;
+    }
+    @media (min-width: 680px) {
+      .post-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 1020px) {
+      .post-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    .post-card {
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      transition: transform var(--transition), border-color var(--transition);
+    }
+    .post-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .post-card-img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      background: var(--bg-subtle);
+    }
+    .post-card-body {
+      padding: clamp(16px, 2.8vw, 22px);
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 10px;
+    }
+    .post-meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+    .post-card-title {
+      font-family: var(--font-serif);
+      font-size: 1.12rem;
+      line-height: 1.45;
+      margin: 0;
+    }
+    .post-card-title a { color: var(--text); text-decoration: none; }
+    .post-card-title a:hover { color: var(--accent); }
+    .post-card-excerpt {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin: 0;
+      flex: 1;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .pagination {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      margin-top: 36px;
+      flex-wrap: wrap;
+    }
+
+    /* --- 部品別：Post Detail & Prose --- */
+    .post-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: clamp(20px, 4vw, 36px);
+      align-items: start;
+    }
+    .post-layout > * {
+      min-width: 0;
+    }
+    @media (min-width: 980px) {
+      .post-layout {
+        grid-template-columns: minmax(0, 1fr) 250px;
+      }
+    }
+    .post-article {
+      max-width: var(--reader-width);
+      width: 100%;
+      margin: 0 auto;
+      min-width: 0;
+    }
+    .post-header {
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .post-title {
+      font-family: var(--font-serif);
+      font-size: clamp(1.55rem, 3vw, 2.2rem);
+      line-height: 1.35;
+      margin: 12px 0 14px;
+    }
+    .post-hero-figure {
+      margin: 0 0 28px;
+    }
+    .post-hero-figure img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      border-radius: var(--radius);
+      background: var(--bg-subtle);
+    }
+    .post-hero-figure figcaption, .prose figcaption {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 8px;
+      text-align: center;
+    }
+
+    .prose {
+      font-family: var(--reader-font);
+      font-size: var(--reader-size);
+      line-height: var(--reader-lh);
+      overflow-wrap: anywhere;
+    }
+    .prose h2 {
+      font-family: var(--font-serif);
+      font-size: 1.42em;
+      line-height: 1.38;
+      margin: 2.1em 0 0.7em;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 84px;
+    }
+    .prose h3 {
+      font-family: var(--font-serif);
+      font-size: 1.18em;
+      line-height: 1.42;
+      margin: 1.6em 0 0.55em;
+      scroll-margin-top: 84px;
+    }
+    .prose p { margin: 0 0 1.25em; }
+    .prose ul, .prose ol { margin: 0 0 1.3em; padding-left: 1.5em; }
+    .prose li { margin-bottom: 0.4em; }
+    .prose blockquote {
+      margin: 1.5em 0;
+      padding: 12px 18px;
+      border-left: 3px solid var(--accent);
+      background: var(--bg-subtle);
+      border-radius: 0 var(--radius) var(--radius) 0;
+      color: var(--text-muted);
+    }
+    .prose blockquote p:last-child { margin-bottom: 0; }
+    .prose pre {
+      max-width: 100%;
+      overflow-x: auto;
+      padding: 14px;
+      border-radius: var(--radius);
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+    }
+    .prose code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .code-block {
+      margin: 1.5em 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--code-bg);
+      overflow: hidden;
+    }
+    .code-block-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+    }
+    .code-block pre {
+      margin: 0;
+      padding: 14px;
+      overflow-x: auto;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      background: transparent;
+    }
+    .code-block pre code {
+      background: transparent;
+      padding: 0;
+    }
+    [data-theme="dark"] .hljs {
+      color: #E2E0D8;
+      background: transparent;
+    }
+    [data-theme="dark"] .hljs-keyword,
+    [data-theme="dark"] .hljs-selector-tag { color: #82C9B0; }
+    [data-theme="dark"] .hljs-string,
+    [data-theme="dark"] .hljs-attr { color: #E2B87D; }
+    [data-theme="dark"] .hljs-comment { color: #8E928C; }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1.5em 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .prose table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.92rem;
+    }
+    .prose th, .prose td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .prose th {
+      background: var(--bg-subtle);
+      font-weight: 700;
+    }
+    .prose tr:last-child td { border-bottom: 0; }
+    .prose figure { margin: 1.6em 0; }
+    .prose figure img {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      border-radius: var(--radius);
+      background: var(--bg-subtle);
+    }
+    .math-block, .katex-display {
+      margin: 1.4em 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+      max-width: 100%;
+      text-align: center;
+      padding: 8px 0;
+    }
+
+    /* --- 部品別：TOC --- */
+    .toc-box {
+      order: -1;
+      position: static;
+      padding: 14px 16px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.86rem;
+    }
+    @media (min-width: 980px) {
+      .toc-box {
+        order: 0;
+        position: sticky;
+        top: 84px;
+        padding: 16px;
+      }
+    }
+    .toc-title {
+      font-weight: 700;
+      font-size: 0.85rem;
+      margin: 0 0 10px;
+      color: var(--text-muted);
+    }
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .toc-item { margin-bottom: 6px; }
+    .toc-item-h3 { padding-left: 14px; font-size: 0.82rem; }
+    .toc-link {
+      display: block;
+      text-decoration: none;
+      color: var(--text-muted);
+      padding: 2px 6px;
+      border-left: 2px solid transparent;
+    }
+    .toc-link:hover { color: var(--text); }
+    .toc-link.is-active {
+      color: var(--accent);
+      border-left-color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* --- 部品別：Post Footer Nav & Related --- */
+    .post-neighbors {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-top: 40px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+    @media (min-width: 640px) {
+      .post-neighbors { grid-template-columns: 1fr 1fr; }
+    }
+    .neighbor-card {
+      display: block;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-elevated);
+      text-decoration: none;
+      color: var(--text);
+    }
+    .neighbor-card:hover { border-color: var(--accent); }
+    .neighbor-label { font-size: 0.78rem; color: var(--text-muted); display: block; margin-bottom: 4px; }
+
+    .related-section {
+      margin-top: 40px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+    .related-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+    @media (min-width: 640px) {
+      .related-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    /* --- 部品別：Search, Archive, About --- */
+    .search-box {
+      width: 100%;
+      padding: 12px 16px;
+      font-size: 1.05rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-elevated);
+      margin-bottom: 20px;
+    }
+    .archive-year {
+      margin-bottom: 28px;
+    }
+    .archive-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border-top: 1px solid var(--border);
+    }
+    .archive-item {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      align-items: baseline;
+      padding: 12px 4px;
+      border-bottom: 1px solid var(--border);
+    }
+    .archive-date {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      min-width: 96px;
+    }
+
+    /* --- 部品別：Reader Settings Drawer --- */
+    .settings-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      z-index: 300;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .settings-panel {
+      width: min(360px, 100%);
+      height: 100%;
+      background: var(--bg-elevated);
+      border-left: 1px solid var(--border);
+      padding: 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .settings-group h3 {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      margin: 0 0 8px;
+    }
+    .settings-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* --- 部品別：Admin Demo --- */
+    .admin-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: clamp(18px, 3vw, 28px);
+      box-shadow: var(--shadow);
+    }
+    .admin-login-box {
+      max-width: 420px;
+      margin: 36px auto;
+    }
+    .admin-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+    .admin-grid > * {
+      min-width: 0;
+    }
+    @media (min-width: 960px) {
+      .admin-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+    }
+    .admin-preview-card {
+      min-height: 100%;
+      overflow: visible;
+    }
+    .admin-preview-body {
+      max-width: 100%;
+      width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .form-label {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .form-input, .form-textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.95rem;
+    }
+    .form-textarea {
+      min-height: 240px;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      line-height: 1.6;
+      resize: vertical;
+    }
+    .admin-notice {
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      margin-bottom: 18px;
+      font-size: 0.92rem;
+    }
+    .admin-error {
+      padding: 10px 14px;
+      border-radius: var(--radius);
+      background: rgba(180, 45, 45, 0.1);
+      border: 1px solid rgba(180, 45, 45, 0.45);
+      color: #b42d2d;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+    }
+    [data-theme="dark"] .admin-error {
+      color: #f29b9b;
+    }
+
+    /* --- 部品別：Footer --- */
+    .site-footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0;
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .footer-links {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">本文へスキップ</a>
+
+  <!-- 2) <div id="app"> -->
+  <div id="app"></div>
+
+  <!-- 3) ライブラリ読み込み（指定のバージョン固定URLのみ使用） -->
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+  <!-- 4) <script type="application/json" id="config"> -->
+  <script type="application/json" id="config">
+  {
+    "siteName": "余白と構造",
+    "siteSubtitle": "技術と暮らしの雑記",
+    "description": "フロントエンド設計、道具の手入れ、読書と山歩きのノートを静かなトーンで綴る個人ブログ。",
+    "author": "marukama",
+    "postAuthor": "gemini",
+    "authorBio": "このブログの管理人は marukama、サンプル記事の投稿者は gemini が担当しています。技術と暮らしのあわいを静かなトーンで綴る個人ブログです。",
+    "perPage": 6,
+    "nav": [
+      { "label": "ホーム", "hash": "#/" },
+      { "label": "記事一覧", "hash": "#/posts" },
+      { "label": "検索", "hash": "#/search" },
+      { "label": "アーカイブ", "hash": "#/archive" },
+      { "label": "About", "hash": "#/about" },
+      { "label": "管理", "hash": "#/admin" }
+    ],
+    "sns": [
+      { "label": "GitHub", "url": "https://github.com/" },
+      { "label": "X (Twitter)", "url": "https://x.com/" }
+    ]
+  }
+  </script>
+
+  <!-- 5) <script type="application/json" id="posts-meta"> -->
+  <script type="application/json" id="posts-meta">
+  [
+    {
+      "slug": "css-typography-rhythm",
+      "title": "Webの日本語タイポグラフィを整える——行長・行間・約物の設計論",
+      "category": "技術と設計",
+      "tags": ["CSS", "タイポグラフィ", "Webデザイン", "アクセシビリティ"],
+      "publishedAt": "2026-11-18",
+      "updatedAt": "2026-12-02",
+      "excerpt": "日本語長文を画面上で快適に読むための、1行35〜40字の行長設計、行間1.8の根拠、およびCSS変数による実務的な組版パラメータを解説します。",
+      "cover": "https://images.unsplash.com/photo-1752223638233-4c9545333f89?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "自然光の入るシンプルなデスク上のノートパソコン",
+      "draft": false
+    },
+    {
+      "slug": "state-machine-in-vanilla-js",
+      "title": "フレームワークに頼らない状態管理——小さな有限状態機械の実装パターン",
+      "category": "技術と設計",
+      "tags": ["JavaScript", "設計", "状態管理", "フロントエンド"],
+      "publishedAt": "2026-10-29",
+      "updatedAt": "2026-11-10",
+      "excerpt": "isLoadingやisErrorといった真偽値フラグの増殖を防ぎ、不正な状態遷移を構造的に排除するための約30行の有限状態機械パターンを紹介します。",
+      "cover": "https://images.unsplash.com/photo-1759662011366-8a743eae9649?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "コードが表示されたモニターとキーボードを操作する手元",
+      "draft": false
+    },
+    {
+      "slug": "information-entropy-and-reading",
+      "title": "情報エントロピーと読書の速度——「わかりやすさ」を数理で考える",
+      "category": "思索と読書",
+      "tags": ["情報理論", "読書", "数学", "思考法"],
+      "publishedAt": "2026-09-24",
+      "updatedAt": "2026-10-05",
+      "excerpt": "同じ文字数でも「すらすら読める文章」と「立ち止まる文章」があるのはなぜか。シャノンの情報エントロピーを手がかりに、文章の予測可能性と知的負荷を考察します。",
+      "cover": "https://images.unsplash.com/photo-1768401124242-09556bcfa0f6?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "静かな図書館の木製書架に並ぶ本",
+      "draft": false
+    },
+    {
+      "slug": "split-keyboard-three-years",
+      "title": "分割キーボードを3年使ってわかったこと——肩こりとタイピングリズムの変化",
+      "category": "暮らしと道具",
+      "tags": ["キーボード", "デスク環境", "レビュー"],
+      "publishedAt": "2026-08-14",
+      "updatedAt": "2026-09-01",
+      "excerpt": "左右分割型キーボードへ移行して丸3年。導入初月の戸惑いから、肩の開き方・親指レイヤーの定着・外出時の切り替えまで、長期使用の実感をまとめました。",
+      "cover": "https://images.unsplash.com/photo-1764588037043-0fcea37695b6?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "モニターとキーボードが整然と配置されたモダンなデスク",
+      "draft": false
+    },
+    {
+      "slug": "morning-ridge-walk-in-mist",
+      "title": "霧の稜線を歩く——早朝5時の低山ハイキングと、下山後の珈琲",
+      "category": "山と記録",
+      "tags": ["登山", "習慣", "珈琲", "日記"],
+      "publishedAt": "2026-07-05",
+      "updatedAt": "2026-07-05",
+      "excerpt": "湿った土の匂いと白い霧に包まれた早朝の尾根歩き。週末の午前中だけで完結する小さな山行と、下山後に淹れる一杯の記録です。",
+      "cover": "https://images.unsplash.com/photo-1777019497355-825a74aabc76?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "霧に包まれた緑の山の稜線と細い登山道",
+      "draft": false
+    },
+    {
+      "slug": "plain-text-note-taking",
+      "title": "10年後も開けるメモを残す——Markdownとプレインテキストの運用術",
+      "category": "暮らしと道具",
+      "tags": ["Markdown", "メモ術", "ツール"],
+      "publishedAt": "2026-05-19",
+      "updatedAt": "2026-06-12",
+      "excerpt": "特定のノートアプリに依存せず、将来の環境でも確実に読めるメモを残すためのファイル命名規則とディレクトリ構成の工夫。",
+      "cover": "https://images.unsplash.com/photo-1767547109500-db6a9d411ae9?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "開かれたノートの上に置かれた万年筆とインク瓶",
+      "draft": false
+    },
+    {
+      "slug": "slow-morning-pour-over",
+      "title": "お湯を注ぐ3分間の余白",
+      "category": "思索と読書",
+      "tags": ["珈琲", "暮らし", "エッセイ"],
+      "publishedAt": "2026-04-03",
+      "updatedAt": "2026-04-03",
+      "excerpt": "朝一番にスマートフォンを開く前に、ただ湯気と向き合う3分間をつくるようになって変わった一日の始まり方。",
+      "cover": "https://images.unsplash.com/photo-1582581720432-de83a98176ab?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "黒いセラミックのマグカップに注がれるコーヒー",
+      "draft": false
+    },
+    {
+      "slug": "winter-layering-memo",
+      "title": "厳冬期に向けたレイヤリングのメモ（執筆中）",
+      "category": "山と記録",
+      "tags": ["登山", "道具"],
+      "publishedAt": "2026-12-06",
+      "updatedAt": "2026-12-06",
+      "excerpt": "行動中の発汗を抑えるベースレイヤーとミドルレイヤーの組み合わせ検証メモ。",
+      "cover": "https://images.unsplash.com/photo-1777019497355-825a74aabc76?auto=format&fit=crop&w=1200&q=80",
+      "coverAlt": "霧の山道",
+      "draft": true
+    }
+  ]
+  </script>
+
+  <!-- 6) 記事本文：<script type="text/plain" id="post-スラッグ"> -->
+  <script type="text/plain" id="post-css-typography-rhythm">
+Webサイトを作るとき、配色やレイアウトには時間をかけても、日本語の組版（タイポグラフィ）はブラウザの初期値に任せてしまうことが少なくありません。しかし、記事やドキュメントを中心とするブログにおいて、読者が最も長く目を留めるのは「本文の連なり」そのものです。
+
+ここでは、私が個人サイトや技術ドキュメントを設計する際に出発点としている、行長・行間・約物・フォントサイズの4つの基準を整理します。
+
+## なぜ「1行35〜40字」が読みやすいのか
+
+印刷物の世界では、文庫本が1行約38〜42字、新書が約36〜40字で組まれることが一般的です。画面上でもこの原則はほとんど変わりません。
+
+1行が50字を超えると、行末から次の行頭へ視線を戻す「改行時のジャンプ」で迷子になりやすくなります。逆に20字程度まで狭すぎると、文節の途中で頻繁に折り返しが起き、意味の塊を捉えるリズムが途切れてしまいます。
+
+CSSでは `max-width` をピクセル（`px`）ではなく `em` または `rem` 単位で指定すると、ユーザーが文字サイズを変更しても理想的な1行の文字数を保てます。
+
+```css
+/* 本文コンテナの基準設定 */
+:root {
+  --reader-size: 17px;
+  --reader-lh: 1.82;
+  --reader-width: 39rem;
+}
+
+.prose {
+  max-width: var(--reader-width);
+  font-size: var(--reader-size);
+  line-height: var(--reader-lh);
+  overflow-wrap: anywhere;
+}
+```
+
+文字サイズを `17px` とした場合、`39rem`（約 `624px`〜`660px`）は全角文字でおよそ **37〜39字** に収まります。この「余白のゆとり」があるだけで、長文に対する心理的なハードルが大きく下がります。
+
+## 行間は「文字サイズ＋余白」のバランスで決める
+
+英文はアセンダやディセンダの空間があるため `line-height: 1.5` 前後でも十分に読めますが、正方形の仮想ボディをぎっしり埋める漢字・かな主体の日本語では、`1.5` はやや窮屈に感じられます。
+
+| 用途 | 推奨 line-height | 印象と適した場面 |
+| :--- | :--- | :--- |
+| 見出し（h1 / h2） | `1.32 〜 1.42` | 塊としての強さを出す |
+| 本文（解説・技術記事） | `1.75 〜 1.85` | 長時間読んでも目が滑りにくい |
+| 本文（エッセイ・小説風） | `1.85 〜 2.00` | 呼吸のあるゆったりしたリズム |
+| キャプション・注釈 | `1.50 〜 1.65` | 補足情報として引き締める |
+
+見出しに本文と同じ `1.8` を適用してしまうと、2行に折り返したときに上下の行が離れすぎて見出しに見えなくなります。要素の役割に応じて行間を切り替えることが大切です。
+
+## 約物（やくもの）と和欧混植の落とし穴
+
+日本語の技術ブログでは、英単語やコード片が文中に混ざる「和欧混植」が頻繁に起きます。このとき注意したいのが `font-feature-settings: "palt"` の扱いです。
+
+### palt を見出しに使い、本文には慎重になる
+
+`"palt"`（プロポーショナルメトリクス）を有効にすると、句読点や括弧の前後の空きが自動で詰められ、見出しが引き締まります。一方で、本文全体に `"palt"` をかけると文字間が不均一になり、かえって読みづらくなるケースがあります。
+
+> 組版の目的は、文字を美しく飾ることではなく、言葉が読者の思考へ届くまでの摩擦を最小限にすることにある。
+
+私は見出し（`h1`〜`h3`）にのみ軽めの文字詰めやトラッキング調整を施し、本文は等幅に近い安定したリズムを保つようにしています。
+
+### 読みやすさは「読者が選べること」でも支えられる
+
+どれほど丁寧に初期値を設計しても、画面の明るさや視力、その日の疲れ具合によって最適な文字サイズは変わります。フォント（ゴシック／明朝）、文字サイズ、行間、そしてライト／ダーク／セピアのテーマ切り替えを「読書設定」として手元に置いておくことは、単なる装飾ではなくアクセシビリティの一部だと考えています。
+  </script>
+
+  <script type="text/plain" id="post-state-machine-in-vanilla-js">
+少しインタラクティブなUIを実装しようとすると、気づけばコンポーネントの中に `isLoading`、`isError`、`isSuccess`、`isEmpty` といった真偽値（Boolean）のフラグが並び始めます。
+
+最初は2つだけだったフラグも、仕様が増えるにつれて組み合わせが爆発し、「`isLoading` が `true` なのに `isError` も `true` になっている」といった矛盾した状態が画面に顔を出します。
+
+こうした問題を防ぐために、大規模なライブラリを導入するほどではない小さな画面でも使える、素のJavaScriptによる有限状態機械（Finite State Machine）のパターンを紹介します。
+
+## フラグ管理から「状態名＋遷移表」へ
+
+$n$ 個のBooleanフラグがあると、理論上は $2^n$ 通りの組み合わせが存在します。しかし、実際のUIで意味のある状態はそのうちの数個に過ぎません。
+
+代わりに、現在の状態をひとつの文字列（例：`'idle' | 'loading' | 'ready' | 'error'`）で表し、「どの状態のときに、どのイベントを受け取ったら、次にどの状態へ移るか」をオブジェクトの辞書として明文化します。
+
+```javascript
+// 小さな有限状態機械を生成する関数
+function createMachine(config) {
+  let state = config.initial;
+  const listeners = new Set();
+
+  // 状態遷移を実行し、購読者へ通知する関数
+  function send(event) {
+    const stateDef = config.states[state];
+    const next = stateDef && stateDef.on && stateDef.on[event];
+    if (!next || next === state) return state;
+    state = next;
+    listeners.forEach((fn) => fn(state, event));
+    return state;
+  }
+
+  // 現在の状態を取得する関数
+  function getState() {
+    return state;
+  }
+
+  // 状態変化を購読する関数
+  function subscribe(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  }
+
+  return { send, getState, subscribe };
+}
+```
+
+たった25行ほどのコードですが、これだけで「許されていない遷移は無視される」という強い保証が手に入ります。
+
+## 実際のフェッチ処理に当てはめてみる
+
+たとえば、記事やデータを非同期で読み込む処理にこの状態機械を適用すると、遷移表は次のようになります。
+
+| 現在の状態 | イベント `FETCH` | イベント `RESOLVE` | イベント `REJECT` | イベント `RETRY` |
+| :--- | :--- | :--- | :--- | :--- |
+| `idle` | `loading` | （無視） | （無視） | （無視） |
+| `loading` | （無視：二重送信防止） | `ready` | `error` | （無視） |
+| `ready` | `loading` | （無視） | （無視） | （無視） |
+| `error` | （無視） | （無視） | （無視） | `loading` |
+
+注目してほしいのは、`loading` 中に `FETCH` イベントが再度飛んでも無視される点です。ボタンの連打による二重リクエストを防ぐために、あちこちに `if (isLoading) return;` と書く必要がなくなります。
+
+```javascript
+// データ取得用の状態機械を定義する例
+const loader = createMachine({
+  initial: "idle",
+  states: {
+    idle: { on: { FETCH: "loading" } },
+    loading: { on: { RESOLVE: "ready", REJECT: "error" } },
+    ready: { on: { FETCH: "loading" } },
+    error: { on: { RETRY: "loading" } }
+  }
+});
+
+// 状態変化に合わせてUIを更新する
+loader.subscribe((state) => {
+  console.log("現在の状態:", state);
+});
+
+loader.send("FETCH");   // -> loading
+loader.send("FETCH");   // 無視される（loading のまま）
+loader.send("RESOLVE"); // -> ready
+```
+
+### 状態とデータ（コンテキスト）を分けて持つ
+
+状態機械を導入する際のコツは、「状態（フェーズ）」と「データ（取得した配列やエラーメッセージ）」を混同しないことです。
+
+状態はあくまで `'idle' | 'loading' | 'ready' | 'error'` のように有限個に絞り、取得したデータ本体は別の変数やストアに保持します。すると、画面の分岐は `switch (state)` で書き切れるようになり、テストも読みやすさも劇的に向上します。
+
+### 小さく始めて、設計の意図を残す
+
+数週間後の自分がコードを読み返したとき、条件分岐の `if` 文の連なりから仕様を読み解くのは骨が折れます。一方で、状態遷移表が1箇所にまとまっていれば、「この画面には4つの状態しか存在しない」ことが一目で伝わります。道具は小さくとも、設計の輪郭をはっきりさせる効果は大きいのです。
+  </script>
+
+  <script type="text/plain" id="post-information-entropy-and-reading">
+同じ1000字の文章であっても、コーヒーを飲みながら5分で読み終えられるものもあれば、1段落ごとに何度も前へ戻って考え込んでしまうものもあります。
+
+この違いを生む要因のひとつは、文章に含まれる「情報の密度」と、読み手が次にどの言葉が来るかをどれだけ予測できるか、という点にあります。クロード・シャノンが1948年に確立した情報理論の枠組みを借りると、この感覚を少し別の角度から眺めることができます。
+
+## 予測できない言葉ほど情報量が大きい
+
+情報理論において、ある事象 $x$ が確率 $P(x)$ で起きるとき、その事象が持つ自己情報量 $I(x)$ は次のように定義されます。
+
+$$I(x) = -\log_2 P(x)$$
+
+直感的に言えば、「起きる確率が低い（意外性が高い）出来事ほど、知ったときの情報量が大きい」ということを数式で表しています。たとえば、日本の天気予報で7月に「明日は曇り」と聞くよりも、真夏に「明日は雪」と聞く方がはるかに驚きが大きく、情報量が高いことになります。
+
+文章全体の平均的な情報量、すなわち情報エントロピー $H(X)$ は、各要素の確率で重み付けした期待値として表されます。
+
+$$H(X) = -\sum_{i=1}^{n} P(x_i)\log_2 P(x_i)$$
+
+この値が大きいほど、次にどんな単語や展開が来るか予測しにくく、一文字あたりの「未知の度合い」が高い文章と言えます。
+
+## 「読みやすさ」と「おもしろさ」のトレードオフ
+
+もし予測可能性だけを高めるなら、誰でも知っている定型文を繰り返せばエントロピーは下がり、スラスラ読めます。しかし、それでは読後に何も残りません。
+
+逆に、専門用語や前提の飛躍ばかりを詰め込むと、エントロピーは跳ね上がりますが、読み手の脳の処理容量（ワーキングメモリ）を超えてしまいます。
+
+> 優れた文章とは、既知の足場から一歩だけ未知へ踏み出すことで、情報の勾配を緩やかに保ち続ける技術である。
+
+良質な解説書やエッセイが心地よく読めるのは、このバランスが巧妙に保たれているからです。具体的には、次のような工夫が自然に組み込まれています。
+
+1. **導入で確率分布を狭める**：冒頭で「今から何の話をするか」を示すことで、読み手の頭の中で次に現れそうな語彙の候補を絞り込む。
+2. **具体例で冗長性を与える**：抽象的な概念の直後に身近な例を置き、同じ意味を異なる表現で繰り返す（適度な冗長性はノイズへの耐性を高める）。
+3. **見出しと段落で区切る**：一度に処理するブロックを小さくし、区切りごとに理解を定着させる。
+
+### 読み手によって $P(x)$ は変わる
+
+興味深いのは、確率 $P(x)$ が文章そのものだけでなく、**読み手の事前知識**にも依存する点です。ある分野の専門家にとっては「次にこの用語が来るのは当然（$P(x)$ が高い）」であっても、初学者にとっては毎回が未知の記号の連続になります。
+
+ブログや技術記事を書くとき、「誰を想定読者にするか」を決めることは、読者が持っている事前の確率分布を想像することと同義なのかもしれません。
+
+## 一文あたりの情報量を調整する実践的なヒント
+
+では、書き手の立場から文章の情報エントロピーを適切な範囲に保つにはどうすればよいでしょうか。私が推敲のときに意識しているチェック項目は3つあります。
+
+ひとつ目は、**1つの文に新しい概念を2つ以上同時に持ち込まない**ことです。未知の固有名詞と未知の因果関係が同じ文に並ぶと、局所的な情報量が急騰し、読者は前の文へ戻らざるを得なくなります。新しい用語を定義する文と、それを使って主張を述べる文は意識的に切り離します。
+
+ふたつ目は、**接続詞を「確率の道標」として使う**ことです。「しかし」「つまり」「たとえば」といった接続詞は、これから続く文の方向性をあらかじめ宣言する役割を果たします。接続詞を正しく置くだけで、次に現れる単語の確率分布が適度に狭まり、思考の切り替えコストが下がります。
+
+みっつ目は、**数式やコード片の直後に必ず平易な言い換えを1行添える**ことです。形式的な記法は圧縮率が極めて高いぶん、読み解くためのエネルギーも大きくなります。圧縮された表現と、少し冗長な自然言語を交互に並べることで、読者は自分のペースで情報を受け取れるようになります。
+  </script>
+
+  <script type="text/plain" id="post-split-keyboard-three-years">
+左右が物理的に分離した分割キーボードを使い始めて、ちょうど3年が経ちました。最初は「ただのガジェット好きの気まぐれ」程度の動機でしたが、今では通常のノートPCのキーボードに長時間向かうと肩の詰まりを感じるほど、身体の基準が変わっています。
+
+## なぜ分割型を選んだのか
+
+一番の理由は、標準的な横長のキーボードでタイピングすると、どうしても両手が体の中心に向かってすぼまり、肩が内側に巻き込まれやすくなることでした。
+
+分割キーボードなら、左右のユニットを自分の肩幅に合わせて離し、さらに少し外側へ傾ける（ハの字に配置する）ことができます。手首をまっすぐ伸ばした自然な位置にホームポジションが来るため、1日中コードを書いていても首から肩にかけての張りが明確に減りました。
+
+![モニターとキーボードが整然と配置されたデスク](https://images.unsplash.com/photo-1764588037043-0fcea37695b6?auto=format&fit=crop&w=1200&q=80 "左右の腕を自然な角度で置けるデスク環境は、集中力の持続にも直結します")
+
+## 3年間で落ち着いたキーマップの工夫
+
+分割キーボードの多くはキー数が少ないため、親指キーでレイヤーを切り替えて数字や記号を入力します。最初の2週間は記号を打つたびに指が止まりましたが、よく使うキーを親指の届く範囲に集約してからは、むしろ移動距離が減って快適になりました。
+
+| 指・位置 | 通常時 | 親指ホールド（レイヤー1） | 導入して良かった点 |
+| :--- | :--- | :--- | :--- |
+| 左手ホーム行 | `A S D F G` | `1 2 3 4 5`（または記号） | 数字行へ手を伸ばさずに済む |
+| 右手ホーム行 | `H J K L ;` | `← ↓ ↑ →`（カーソル） | ホームポジションから動かず移動可能 |
+| 左親指 | `Space` / `英数` | レイヤー1 切替 | 小指の負担が劇的に減った |
+| 右親指 | `Enter` / `かな` | `BackSpace` | 右小指を右上へ伸ばす動作が消滅 |
+
+特に大きかったのは、`BackSpace` と `Enter` を親指に割り当てたことです。日本語入力でもプログラミングでも最も押す回数が多いキーを、一番強い指である親指に任せると、小指の疲労がほぼゼロになります。
+
+### 惜しい点と、持ち歩きのリアル
+
+もちろん良いことばかりではありません。カフェや出先でノートPC単体を使うとき、最初は無意識に親指で `BackSpace` を探してしまい、少しだけ戸惑います。また、左右をつなぐケーブルや机の上の配線が増えるため、デスクをすっきり保ちたいときはワイヤレスモデルや短いL字ケーブルの工夫が欠かせません。
+
+それでも「腕の置き場所を自分で決められる」という自由さは、一度味わうとなかなか手放せない心地よさがあります。
+  </script>
+
+  <script type="text/plain" id="post-morning-ridge-walk-in-mist">
+目覚ましが鳴る少し前の午前4時40分、外はまだ薄暗く、窓を開けるとひんやりとした湿り気を含んだ空気が流れ込んできた。今日は午後から予定があるため、近場の低山を早朝だけで往復する計画だ。
+
+## 白い霧の中を登る
+
+登山口に着いたのは5時半すぎ。駐車場にはまだ自分の車しかなく、杉林の急登を黙々と登り始める。前日の雨で少し湿った土の匂いが濃く、足音だけが一定のリズムで続く。
+
+標高が上がるにつれて視界が白く霞み、尾根に出る頃には周囲が深い霧に包まれていた。晴れた日の展望も気持ちいいが、こうして視界が数十メートルに限られる日は、足元の苔や風の音に意識が向くので嫌いではない。
+
+> 遠くの景色が見えない日ほど、自分が今どのくらいの速さで呼吸しているのかがよくわかる。
+
+尾根の分岐にある小さなベンチで、魔法瓶に入れてきた熱い白湯をひと口飲む。行動食はコンビニで買った羊羹と、少しのナッツだけ。大げさな装備はないが、2時間程度の山歩きにはこれで十分だ。
+
+## 下山後の珈琲と、残りの一日
+
+午前8時半には登山口へ戻り、車の中で冷えた手を温める。そのまま帰宅してシャワーを浴び、豆を挽いてハンドドリップで珈琲を淹れた。まだ午前9時半前。一日がまるごと残っている感覚は、何度味わっても贅沢だと思う。
+
+運動のあとの少しだるい脚を抱えながら、デスクに座ってメモ帳を開く。山で思いついたことはたいてい単純なことばかりだが、机の前でひねり出したアイデアよりずっと素直な輪郭をしていることが多い。
+  </script>
+
+  <script type="text/plain" id="post-plain-text-note-taking">
+これまでさまざまなノートアプリを試してきましたが、数年単位で振り返ると、もっとも長く手元に残り続けているのは「シンプルなテキストファイル（Markdown）」で書いたメモでした。
+
+高機能なアプリは便利である一方、サービスが終了したり、エクスポート形式が独自だったりすると、過去の記録を取り出すだけでひと仕事になってしまいます。そこで今は、「10年後もテキストエディタさえあれば開けること」を基準にメモを運用しています。
+
+## ファイル名とフォルダのルールは最小限にする
+
+凝ったフォルダ階層を作ると、「このメモはどちらのフォルダに入れるべきか」と迷う時間が増えて、書くこと自体が億劫になります。私が続けているルールは、日付を先頭につけたフラットな構成だけです。
+
+```text
+notes/
+├── 2026-10-12-css-grid-memo.md
+├── 2026-11-03-autumn-gear-list.md
+├── 2026-11-28-book-entropy-notes.md
+└── index.md
+```
+
+先頭に `YYYY-MM-DD-` を付けておけば、OSのファイル一覧で並べ替えるだけで自然に時系列になります。トピックごとのまとめが必要になったときだけ、`index.md` にリンクを並べるようにしています。
+
+### 1ファイルに詰め込む見出しの型
+
+あとから読み返したときに文脈を思い出せるよう、どのメモも冒頭に3行だけ背景を書き、`##` の見出しで区切ることを心がけています。
+
+- **背景・きっかけ**：なぜこのメモを書こうと思ったか（2〜3行）
+- **本文**：試したこと、数値、引用など
+- **次のアクション**：もし残っていれば1行だけ
+
+ツールを乗り換えても、テキストファイルのまま手元にあれば検索も一括置換も自由です。派手さはありませんが、長く続く仕組みほど地味で単純なものだと感じています。
+  </script>
+
+  <script type="text/plain" id="post-slow-morning-pour-over">
+朝起きてすぐスマートフォンを手に取ると、目が覚めるより先に他人の予定やニュースが頭の中へ流れ込んでくる。その感覚がどうにも慌ただしくて、数ヶ月前から「お湯を沸かして珈琲を淹れ終わるまでは画面を見ない」という小さなルールを決めた。
+
+ケトルを火にかけ、ミルで豆を挽く。フィルターを湯通しして粉を落とし、まずは全体が湿る程度に少量のお湯を注ぐ。いわゆる「蒸らし」の30秒間、粉がふっくらと膨らんで細かい泡が弾ける様子をただ眺める。
+
+## 手順が決まっているから、頭が空になる
+
+ハンドドリップの良さは、やるべき手順がはっきり決まっていることにある。お湯の温度、注ぐスピード、合計で約3分。考え事をする余地がない単純作業に手を動かしていると、寝起きのぼんやりした意識がゆっくりと輪郭を取り戻していく。
+
+マグカップに落ちた最後の一滴を見届けてから、ようやく机に向かう。たった3分の違いだが、一日の主導権を自分の方へ引き戻すための、ちょうどいい助走になっている。
+  </script>
+
+  <script type="text/plain" id="post-winter-layering-memo">
+※この記事は下書きです。公開設定（draft: false）に変更するまでサイトには表示されません。
+
+## ベースレイヤーの選定
+
+冬の低山では登りの発汗と稜線の冷えの差が大きいため、吸汗速乾性の高いメリノウール混紡をテスト中。
+  </script>
+
+  <!-- 7) UI部品：<script type="text/plain" id="mod-◯◯"> -->
+
+  <script type="text/plain" id="mod-header">
+// サイト上部のヘッダーとナビゲーションを描画するコンポーネント
+function Header({ config, currentPath, onOpenSettings }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // ルート遷移時にモバイルメニューを閉じる副作用
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [currentPath]);
+
+  return html`
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#/" class="site-brand" aria-label="${config.siteName} ホームへ">
+          <span class="site-brand-title">${config.siteName}</span>
+          <span class="site-brand-sub">${config.siteSubtitle}</span>
+        </a>
+        <div class="header-actions">
+          <button
+            type="button"
+            class="btn nav-toggle"
+            aria-expanded=${menuOpen}
+            aria-controls="primary-nav"
+            aria-label="メニューを開く"
+            onClick=${() => setMenuOpen((prev) => !prev)}
+          >
+            ${menuOpen ? "閉じる" : "メニュー"}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            onClick=${onOpenSettings}
+            aria-label="読書環境の設定を開く"
+          >
+            Aa 設定
+          </button>
+        </div>
+        <nav id="primary-nav" class=${menuOpen ? "site-nav is-open" : "site-nav"} aria-label="メインナビゲーション">
+          ${config.nav.map((item) => {
+            const isCurrent =
+              item.hash === "#/"
+                ? currentPath === "/" || currentPath === ""
+                : currentPath.startsWith(item.hash.slice(1));
+            return html`
+              <a
+                key=${item.hash}
+                href=${item.hash}
+                class="nav-link"
+                aria-current=${isCurrent ? "page" : undefined}
+                onClick=${() => setMenuOpen(false)}
+              >
+                ${item.label}
+              </a>
+            `;
+          })}
+        </nav>
+      </div>
+    </header>
+  `;
+}
+return Header;
+  </script>
+
+  <script type="text/plain" id="mod-home">
+// パブリッシャー型のキュレーションホーム画面（注目記事・最新記事・トピック・タグ索引）を描画するコンポーネント
+function Home({ posts, categories, allTags, renderCard }) {
+  const featured = posts[0];
+  const latest = posts.slice(1, 4);
+
+  // カテゴリごとの記事数を集計する関数
+  const categoryStats = useMemo(() => {
+    return categories.map((cat) => ({
+      name: cat,
+      count: posts.filter((p) => p.category === cat).length
+    }));
+  }, [posts, categories]);
+
+  // タグごとの記事数を集計し件数順に並べる関数
+  const tagStats = useMemo(() => {
+    return allTags
+      .map((tag) => ({
+        name: tag,
+        count: posts.filter((p) => p.tags.includes(tag)).length
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [posts, allTags]);
+
+  return html`
+    <section aria-label="ホーム">
+      ${featured && html`
+        <article class="hero-panel">
+          <a href="#/post/${featured.slug}">
+            <img
+              class="hero-cover"
+              src=${featured.cover}
+              alt=${featured.coverAlt || featured.title}
+              width="1200"
+              height="750"
+              loading="lazy"
+              onError=${ctx.onImgError}
+            />
+          </a>
+          <div>
+            <div class="hero-label">FEATURED ESSAY</div>
+            <h1 class="hero-title">
+              <a href="#/post/${featured.slug}">${featured.title}</a>
+            </h1>
+            <p class="hero-excerpt">${featured.excerpt}</p>
+            <div class="post-meta-line" style="margin-bottom: 14px;">
+              <span>公開: ${featured.publishedAt}</span>
+              <span>・</span>
+              <span>約${ctx.estimateMinutes(featured.slug)}分で読めます</span>
+              <a class="pill" href="#/category/${encodeURIComponent(featured.category)}">${featured.category}</a>
+            </div>
+            <a class="btn btn-primary" href="#/post/${featured.slug}">記事を読む</a>
+          </div>
+        </article>
+      `}
+
+      <div class="section-head">
+        <h2 class="section-title">新着記事</h2>
+        <a href="#/posts" style="font-size:0.9rem;font-weight:600;">すべての記事を見る（${posts.length}件） →</a>
+      </div>
+      <div class="post-grid">
+        ${latest.map(renderCard)}
+      </div>
+
+      <div class="section-head">
+        <h2 class="section-title">トピックから探す</h2>
+        <a href="#/posts" style="font-size:0.9rem;">絞り込み一覧へ →</a>
+      </div>
+      <div class="topic-grid">
+        ${categoryStats.map((c) => html`
+          <a key=${c.name} class="topic-card" href="#/category/${encodeURIComponent(c.name)}">
+            <strong style="font-family:var(--font-serif);font-size:1.05rem;">${c.name}</strong>
+            <span class="topic-count">${c.count}本の記事</span>
+          </a>
+        `)}
+      </div>
+
+      <div class="section-head">
+        <h2 class="section-title">タグ索引</h2>
+      </div>
+      <div class="tag-row">
+        ${tagStats.map((t) => html`
+          <a key=${t.name} class="pill" href="#/tag/${encodeURIComponent(t.name)}">#${t.name} (${t.count})</a>
+        `)}
+      </div>
+    </section>
+  `;
+}
+return Home;
+  </script>
+
+  <script type="text/plain" id="mod-list">
+// 記事一覧・カテゴリ別・タグ別で多機能な絞り込み（複数タグAND/OR・カテゴリ・並び替え・ページネーション）を提供するコンポーネント
+function ListView({ title, subtitle, posts, config, categories, allTags, initialCategory, initialTag, renderCard }) {
+  const [selectedCat, setSelectedCat] = useState(initialCategory || "ALL");
+  const [selectedTags, setSelectedTags] = useState(() => (initialTag ? [initialTag] : []));
+  const [tagMode, setTagMode] = useState("OR");
+  const [keyword, setKeyword] = useState("");
+  const [sortBy, setSortBy] = useState("publishedAt");
+  const [page, setPage] = useState(1);
+
+  // ルートパラメータの変化に合わせて初期絞り込み状態を同期する副作用
+  useEffect(() => {
+    setSelectedCat(initialCategory || "ALL");
+    setSelectedTags(initialTag ? [initialTag] : []);
+    setPage(1);
+  }, [initialCategory, initialTag]);
+
+  // カテゴリ・タグ（AND/OR）・キーワード・並び替え条件で記事を絞り込む関数
+  const filtered = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    const base = posts.filter((p) => {
+      const matchCat = selectedCat === "ALL" || p.category === selectedCat;
+      const matchTags = selectedTags.length === 0
+        ? true
+        : tagMode === "AND"
+          ? selectedTags.every((t) => p.tags.includes(t))
+          : selectedTags.some((t) => p.tags.includes(t));
+      const matchKw = !q || p.title.toLowerCase().includes(q) || p.excerpt.toLowerCase().includes(q) || p.tags.some((t) => t.toLowerCase().includes(q));
+      return matchCat && matchTags && matchKw;
+    });
+    return [...base].sort((a, b) => {
+      if (sortBy === "short") return ctx.estimateMinutes(a.slug) - ctx.estimateMinutes(b.slug);
+      return (b[sortBy] || "").localeCompare(a[sortBy] || "");
+    });
+  }, [posts, selectedCat, selectedTags, tagMode, keyword, sortBy]);
+
+  const perPage = config.perPage || 6;
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const pagePosts = filtered.slice((safePage - 1) * perPage, safePage * perPage);
+
+  // タグの選択状態をトグルして1ページ目に戻す関数
+  function toggleTag(tag) {
+    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+    setPage(1);
+  }
+
+  // すべての絞り込み条件を初期状態に戻す関数
+  function resetFilters() {
+    setSelectedCat("ALL");
+    setSelectedTags([]);
+    setTagMode("OR");
+    setKeyword("");
+    setSortBy("publishedAt");
+    setPage(1);
+  }
+
+  const hasActiveFilter = selectedCat !== "ALL" || selectedTags.length > 0 || keyword.trim() !== "";
+
+  return html`
+    <section aria-label=${title}>
+      <div style="margin-bottom:18px;">
+        <h1 style="font-family:var(--font-serif);margin:0 0 4px;">${title}</h1>
+        <p style="margin:0;color:var(--text-muted);font-size:0.92rem;">${subtitle}</p>
+      </div>
+
+      <div class="filter-panel" role="region" aria-label="記事の絞り込み条件">
+        <div class="filter-row">
+          <span class="filter-label">カテゴリ</span>
+          <button
+            type="button"
+            class="tag-chip"
+            aria-pressed=${selectedCat === "ALL"}
+            onClick=${() => { setSelectedCat("ALL"); setPage(1); }}
+          >
+            すべて (${posts.length})
+          </button>
+          ${categories.map((c) => {
+            const cnt = posts.filter((p) => p.category === c).length;
+            return html`
+              <button
+                key=${c}
+                type="button"
+                class="tag-chip"
+                aria-pressed=${selectedCat === c}
+                onClick=${() => { setSelectedCat(c); setPage(1); }}
+              >
+                ${c} (${cnt})
+              </button>
+            `;
+          })}
+        </div>
+
+        <div class="filter-row">
+          <span class="filter-label">タグ</span>
+          ${allTags.map((t) => {
+            const cnt = posts.filter((p) => p.tags.includes(t)).length;
+            const active = selectedTags.includes(t);
+            return html`
+              <button
+                key=${t}
+                type="button"
+                class="tag-chip"
+                aria-pressed=${active}
+                onClick=${() => toggleTag(t)}
+              >
+                #${t} (${cnt})
+              </button>
+            `;
+          })}
+        </div>
+
+        <div class="filter-row" style="justify-content:space-between;">
+          <div class="filter-group">
+            <label class="sr-only" for="list-kw">一覧内キーワード絞り込み</label>
+            <input
+              id="list-kw"
+              type="search"
+              class="select-input"
+              placeholder="タイトルや概要で絞り込む..."
+              value=${keyword}
+              onInput=${(e) => { setKeyword(e.target.value); setPage(1); }}
+            />
+            <label class="sr-only" for="list-tag-mode">複数タグの一致条件</label>
+            <select
+              id="list-tag-mode"
+              class="select-input"
+              value=${tagMode}
+              onChange=${(e) => { setTagMode(e.target.value); setPage(1); }}
+            >
+              <option value="OR">タグ条件：いずれか一致 (OR)</option>
+              <option value="AND">タグ条件：すべて一致 (AND)</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label for="list-sort" style="font-size:0.86rem;color:var(--text-muted);">並び替え:</label>
+            <select
+              id="list-sort"
+              class="select-input"
+              value=${sortBy}
+              onChange=${(e) => { setSortBy(e.target.value); setPage(1); }}
+            >
+              <option value="publishedAt">公開日が新しい順</option>
+              <option value="updatedAt">更新日が新しい順</option>
+              <option value="short">読了時間が短い順</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="filter-summary">
+          <span>
+            該当件数：<strong>${filtered.length}</strong>件
+            ${selectedCat !== "ALL" && html` ／ カテゴリ: <strong>${selectedCat}</strong>`}
+            ${selectedTags.length > 0 && html` ／ タグ(${tagMode}): <strong>${selectedTags.map((t) => `#${t}`).join(", ")}</strong>`}
+          </span>
+          ${hasActiveFilter && html`
+            <button type="button" class="btn" style="padding:4px 10px;font-size:0.82rem;" onClick=${resetFilters}>
+              条件をリセット
+            </button>
+          `}
+        </div>
+      </div>
+
+      ${pagePosts.length === 0
+        ? html`<p>条件に一致する記事は見つかりませんでした。<button type="button" class="btn" onClick=${resetFilters}>条件をリセット</button></p>`
+        : html`<div class="post-grid">${pagePosts.map(renderCard)}</div>`}
+
+      ${totalPages > 1 && html`
+        <nav class="pagination" aria-label="ページネーション">
+          <button
+            type="button"
+            class="btn"
+            disabled=${safePage <= 1}
+            onClick=${() => setPage(safePage - 1)}
+          >
+            前へ
+          </button>
+          ${Array.from({ length: totalPages }, (_, idx) => idx + 1).map((n) => html`
+            <button
+              key=${n}
+              type="button"
+              class=${n === safePage ? "btn is-active" : "btn"}
+              aria-current=${n === safePage ? "page" : undefined}
+              onClick=${() => setPage(n)}
+            >
+              ${n}
+            </button>
+          `)}
+          <button
+            type="button"
+            class="btn"
+            disabled=${safePage >= totalPages}
+            onClick=${() => setPage(safePage + 1)}
+          >
+            次へ
+          </button>
+        </nav>
+      `}
+    </section>
+  `;
+}
+return ListView;
+  </script>
+
+  <script type="text/plain" id="mod-search">
+// タイトル・本文・タグをリアルタイムに横断検索するコンポーネント
+function SearchView({ posts, initialQuery, renderCard }) {
+  const [query, setQuery] = useState(initialQuery || "");
+
+  // 入力された検索語に一致する記事を抽出する関数
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return posts;
+    return posts.filter((p) => {
+      const body = (ctx.getRawMarkdown(p.slug) || "").toLowerCase();
+      const inTitle = p.title.toLowerCase().includes(q);
+      const inTags = p.tags.some((t) => t.toLowerCase().includes(q));
+      const inCat = p.category.toLowerCase().includes(q);
+      return inTitle || inTags || inCat || body.includes(q);
+    });
+  }, [posts, query]);
+
+  return html`
+    <section aria-label="記事検索">
+      <h1 style="font-family:var(--font-serif);margin:0 0 14px;">記事を検索</h1>
+      <label class="sr-only" for="search-input">検索キーワード</label>
+      <input
+        id="search-input"
+        type="search"
+        class="search-box"
+        placeholder="タイトル・本文・タグで検索（例：JavaScript、珈琲、数式）"
+        value=${query}
+        onInput=${(e) => setQuery(e.target.value)}
+      />
+      <p style="color:var(--text-muted);font-size:0.9rem;margin:0 0 20px;">
+        ${query.trim() ? `「${query.trim()}」の検索結果：${results.length}件` : `公開中の全記事：${results.length}件`}
+      </p>
+      ${results.length === 0
+        ? html`<p>一致する記事はありませんでした。別のキーワードをお試しください。</p>`
+        : html`<div class="post-grid">${results.map(renderCard)}</div>`}
+    </section>
+  `;
+}
+return SearchView;
+  </script>
+
+  <script type="text/plain" id="mod-archive">
+// 年月別の記事アーカイブ一覧を描画するコンポーネント
+function ArchiveView({ posts }) {
+  // 記事配列を年ごとにグループ化する関数
+  const grouped = useMemo(() => {
+    const map = {};
+    const sorted = [...posts].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+    sorted.forEach((p) => {
+      const year = p.publishedAt.slice(0, 4);
+      if (!map[year]) map[year] = [];
+      map[year].push(p);
+    });
+    return Object.entries(map).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [posts]);
+
+  return html`
+    <section aria-label="アーカイブ" style="max-width:46rem;margin:0 auto;">
+      <h1 style="font-family:var(--font-serif);margin:0 0 8px;">アーカイブ</h1>
+      <p style="color:var(--text-muted);margin:0 0 28px;">これまでに公開した全 ${posts.length} 件の記録です。</p>
+      ${grouped.map(([year, items]) => html`
+        <div key=${year} class="archive-year">
+          <h2 style="font-family:var(--font-serif);font-size:1.3rem;margin:0 0 10px;">${year}年</h2>
+          <ul class="archive-list">
+            ${items.map((p) => html`
+              <li key=${p.slug} class="archive-item">
+                <span class="archive-date">${p.publishedAt}</span>
+                <a href="#/post/${p.slug}" style="font-weight:600;flex:1;min-width:200px;">${p.title}</a>
+                <a class="pill" href="#/category/${encodeURIComponent(p.category)}">${p.category}</a>
+              </li>
+            `)}
+          </ul>
+        </div>
+      `)}
+    </section>
+  `;
+}
+return ArchiveView;
+  </script>
+
+  <script type="text/plain" id="mod-about">
+// ブログの趣旨と執筆者プロフィールを描画するコンポーネント
+function AboutView({ config, posts, categories, allTags }) {
+  return html`
+    <section aria-label="About" style="max-width:42rem;margin:0 auto;">
+      <h1 style="font-family:var(--font-serif);margin:0 0 14px;">このブログについて</h1>
+      <div class="prose">
+        <p>${config.description}</p>
+        <h2>管理人・投稿者</h2>
+        <p>管理人：<strong>${config.author}</strong> ／ 投稿者：<strong>${config.postAuthor || "gemini"}</strong></p>
+        <p>${config.authorBio}</p>
+        <h2>取り扱っているテーマ</h2>
+        <p>現在、公開中の記事が ${posts.length} 本あります。カテゴリやタグから興味のあるテーマを辿ることができます。</p>
+        <div class="tag-row" style="margin-bottom:20px;">
+          ${categories.map((c) => html`
+            <a key=${c} class="pill" href="#/category/${encodeURIComponent(c)}">${c}</a>
+          `)}
+        </div>
+        <h3>タグ一覧</h3>
+        <div class="tag-row">
+          ${allTags.map((t) => html`
+            <a key=${t} class="pill" href="#/tag/${encodeURIComponent(t)}">#${t}</a>
+          `)}
+        </div>
+      </div>
+    </section>
+  `;
+}
+return AboutView;
+  </script>
+
+  <script type="text/plain" id="mod-post">
+// 記事詳細（Markdown描画・目次・読了時間・読み進み率・前後記事・関連記事）を描画するコンポーネント
+function PostView({ post, config, allPosts, renderCard }) {
+  const proseRef = useRef(null);
+  const [toc, setToc] = useState([]);
+  const [activeId, setActiveId] = useState("");
+  const [progress, setProgress] = useState(0);
+
+  // Markdownをサニタイズして描画し、目次・コードコピー・KaTeX・画像フォールバックを適用する副作用
+  useEffect(() => {
+    const el = proseRef.current;
+    if (!el || !post) return;
+
+    const rawMd = ctx.getRawMarkdown(post.slug);
+    const { sanitizedHtml, mathItems } = ctx.renderSafeMarkdown(rawMd);
+    el.innerHTML = sanitizedHtml;
+
+    // 外部リンクへ安全な属性を付与する処理
+    el.querySelectorAll("a[href]").forEach((a) => {
+      const href = a.getAttribute("href") || "";
+      if (/^https?:\/\//i.test(href)) {
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener noreferrer");
+      }
+    });
+
+    // 画像に寸法・遅延読み込み・キャプション・エラー時の代替を設定する処理
+    el.querySelectorAll("img").forEach((img) => {
+      img.setAttribute("loading", "lazy");
+      if (!img.getAttribute("width")) img.setAttribute("width", "1200");
+      if (!img.getAttribute("height")) img.setAttribute("height", "750");
+      img.addEventListener("error", () => ctx.onImgError({ target: img }));
+      const caption = img.getAttribute("title") || img.getAttribute("alt");
+      const parent = img.parentElement;
+      if (parent && parent.tagName === "P" && parent.childNodes.length === 1 && caption) {
+        const fig = document.createElement("figure");
+        const cap = document.createElement("figcaption");
+        cap.textContent = caption;
+        parent.replaceWith(fig);
+        fig.appendChild(img);
+        fig.appendChild(cap);
+      }
+    });
+
+    // テーブルを横スクロール可能なラッパーで囲む処理
+    el.querySelectorAll("table").forEach((tbl) => {
+      const wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    });
+
+    // コードブロックへシンタックスハイライトとコピーボタンを追加する処理
+    el.querySelectorAll("pre").forEach((pre) => {
+      const code = pre.querySelector("code");
+      if (code && window.hljs) {
+        try { window.hljs.highlightElement(code); } catch (_) {}
+      }
+      const langClass = code ? Array.from(code.classList).find((c) => c.startsWith("language-")) : "";
+      const lang = langClass ? langClass.replace("language-", "") : "code";
+
+      const box = document.createElement("div");
+      box.className = "code-block";
+      const head = document.createElement("div");
+      head.className = "code-block-head";
+      const label = document.createElement("span");
+      label.textContent = lang;
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "btn";
+      copyBtn.style.padding = "3px 10px";
+      copyBtn.style.fontSize = "0.78rem";
+      copyBtn.textContent = "コピー";
+      copyBtn.addEventListener("click", () => {
+        const text = code ? code.textContent : pre.textContent;
+        ctx.copyText(text).then(() => {
+          copyBtn.textContent = "コピーしました";
+          setTimeout(() => { copyBtn.textContent = "コピー"; }, 1800);
+        });
+      });
+
+      head.appendChild(label);
+      head.appendChild(copyBtn);
+      pre.parentNode.insertBefore(box, pre);
+      box.appendChild(head);
+      box.appendChild(pre);
+    });
+
+    // プレースホルダーに退避したTeX数式をKaTeXで描画する処理
+    ctx.hydrateMath(el, mathItems);
+
+    // 見出し（h2, h3）から目次データを抽出する処理
+    const headings = Array.from(el.querySelectorAll("h2, h3"));
+    const items = headings.map((h, i) => {
+      const id = `sec-${i}`;
+      h.id = id;
+      return { id, text: h.textContent, level: h.tagName.toLowerCase() };
+    });
+    setToc(items);
+    if (items.length > 0) setActiveId(items[0].id);
+  }, [post.slug]);
+
+  // スクロール位置に応じて読み進み率と目次の現在位置を更新する副作用
+  useEffect(() => {
+    // スクロール量を計算してプログレスバーと現在見出しを更新する関数
+    function handleScroll() {
+      const doc = document.documentElement;
+      const max = doc.scrollHeight - window.innerHeight;
+      const pct = max > 0 ? Math.min(100, Math.max(0, (window.scrollY / max) * 100)) : 0;
+      setProgress(pct);
+
+      const el = proseRef.current;
+      if (!el) return;
+      const hs = Array.from(el.querySelectorAll("h2, h3"));
+      let current = hs[0] ? hs[0].id : "";
+      for (const h of hs) {
+        if (h.getBoundingClientRect().top <= 130) current = h.id;
+      }
+      if (current) setActiveId(current);
+    }
+
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [post.slug]);
+
+  const idx = allPosts.findIndex((p) => p.slug === post.slug);
+  const prevPost = idx < allPosts.length - 1 ? allPosts[idx + 1] : null;
+  const nextPost = idx > 0 ? allPosts[idx - 1] : null;
+
+  // 同一カテゴリや共通タグから関連記事を最大3件選出する関数
+  const related = useMemo(() => {
+    return allPosts
+      .filter((p) => p.slug !== post.slug)
+      .map((p) => {
+        let score = p.category === post.category ? 2 : 0;
+        p.tags.forEach((t) => { if (post.tags.includes(t)) score += 1; });
+        return { post: p, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((x) => x.post);
+  }, [allPosts, post]);
+
+  return html`
+    <div class="reading-progress" aria-hidden="true">
+      <div class="reading-progress-bar" style="width: ${progress}%"></div>
+    </div>
+
+    <div class="post-layout">
+      <article class="post-article">
+        <header class="post-header">
+          <div class="post-meta-line">
+            <a class="pill" href="#/category/${encodeURIComponent(post.category)}">${post.category}</a>
+            <span>公開: ${post.publishedAt}</span>
+            ${post.updatedAt && post.updatedAt !== post.publishedAt && html`<span>更新: ${post.updatedAt}</span>`}
+            <span>読了目安: 約${ctx.estimateMinutes(post.slug)}分</span>
+            <span>投稿者: ${post.author || config.postAuthor || "gemini"}</span>
+          </div>
+          <h1 class="post-title">${post.title}</h1>
+          <div class="tag-row">
+            ${post.tags.map((t) => html`
+              <a key=${t} class="pill" href="#/tag/${encodeURIComponent(t)}">#${t}</a>
+            `)}
+          </div>
+        </header>
+
+        <figure class="post-hero-figure">
+          <img
+            src=${post.cover}
+            alt=${post.coverAlt || post.title}
+            width="1200"
+            height="750"
+            loading="lazy"
+            onError=${ctx.onImgError}
+          />
+          ${post.coverAlt && html`<figcaption>${post.coverAlt}</figcaption>`}
+        </figure>
+
+        <div class="prose" ref=${proseRef}></div>
+
+        <nav class="post-neighbors" aria-label="前後の記事">
+          ${prevPost
+            ? html`<a class="neighbor-card" href="#/post/${prevPost.slug}">
+                <span class="neighbor-label">← 前の記事</span>
+                <strong>${prevPost.title}</strong>
+              </a>`
+            : html`<div></div>`}
+          ${nextPost
+            ? html`<a class="neighbor-card" href="#/post/${nextPost.slug}" style="text-align:right;">
+                <span class="neighbor-label">次の記事 →</span>
+                <strong>${nextPost.title}</strong>
+              </a>`
+            : html`<div></div>`}
+        </nav>
+
+        ${related.length > 0 && html`
+          <section class="related-section" aria-label="関連記事">
+            <h2 style="font-family:var(--font-serif);font-size:1.25rem;margin:0;">あわせて読みたい記事</h2>
+            <div class="related-grid">
+              ${related.map(renderCard)}
+            </div>
+          </section>
+        `}
+      </article>
+
+      ${toc.length > 0 && html`
+        <aside class="toc-box" aria-label="目次">
+          <h2 class="toc-title">目次</h2>
+          <ul class="toc-list">
+            ${toc.map((item) => html`
+              <li key=${item.id} class=${item.level === "h3" ? "toc-item toc-item-h3" : "toc-item"}>
+                <a
+                  href=${`#sec-${item.id.replace("sec-", "")}`}
+                  class=${activeId === item.id ? "toc-link is-active" : "toc-link"}
+                  onClick=${(e) => {
+                    e.preventDefault();
+                    const target = document.getElementById(item.id);
+                    if (target) target.scrollIntoView({ behavior: "smooth" });
+                  }}
+                >
+                  ${item.text}
+                </a>
+              </li>
+            `)}
+          </ul>
+        </aside>
+      `}
+    </div>
+  `;
+}
+return PostView;
+  </script>
+
+  <script type="text/plain" id="mod-reader-settings">
+// 読書環境（文字サイズ・行間・本文幅・書体・テーマ）を設定するドロワーコンポーネント
+function ReaderSettings({ isOpen, settings, onChange, onClose, onReset }) {
+  if (!isOpen) return null;
+
+  return html`
+    <div
+      class="settings-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="読書環境の設定"
+      onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div class="settings-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h2 style="margin:0;font-size:1.1rem;font-family:var(--font-serif);">読書環境の設定</h2>
+          <button type="button" class="btn" onClick=${onClose} aria-label="設定を閉じる">閉じる</button>
+        </div>
+
+        <div class="settings-group">
+          <h3>カラーテーマ</h3>
+          <div class="settings-options">
+            ${[
+              ["system", "システム追従"],
+              ["light", "ライト"],
+              ["dark", "ダーク"],
+              ["sepia", "セピア"]
+            ].map(([val, label]) => html`
+              <button
+                key=${val}
+                type="button"
+                class="btn"
+                aria-pressed=${settings.theme === val}
+                onClick=${() => onChange({ theme: val })}
+              >${label}</button>
+            `)}
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h3>フォント</h3>
+          <div class="settings-options">
+            ${[
+              ["sans", "ゴシック体"],
+              ["serif", "明朝体"]
+            ].map(([val, label]) => html`
+              <button
+                key=${val}
+                type="button"
+                class="btn"
+                aria-pressed=${settings.font === val}
+                onClick=${() => onChange({ font: val })}
+              >${label}</button>
+            `)}
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h3>文字サイズ</h3>
+          <div class="settings-options">
+            ${[
+              ["14px", "小 (14px)"],
+              ["17px", "標準 (17px)"],
+              ["20px", "大 (20px)"]
+            ].map(([val, label]) => html`
+              <button
+                key=${val}
+                type="button"
+                class="btn"
+                aria-pressed=${settings.size === val}
+                onClick=${() => onChange({ size: val })}
+              >${label}</button>
+            `)}
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h3>行間</h3>
+          <div class="settings-options">
+            ${[
+              ["1.55", "やや狭め"],
+              ["1.82", "標準"],
+              ["2.15", "ゆったり"]
+            ].map(([val, label]) => html`
+              <button
+                key=${val}
+                type="button"
+                class="btn"
+                aria-pressed=${settings.lh === val}
+                onClick=${() => onChange({ lh: val })}
+              >${label}</button>
+            `)}
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <h3>本文の幅</h3>
+          <div class="settings-options">
+            ${[
+              ["34rem", "狭め"],
+              ["39rem", "標準"],
+              ["45rem", "広め"]
+            ].map(([val, label]) => html`
+              <button
+                key=${val}
+                type="button"
+                class="btn"
+                aria-pressed=${settings.width === val}
+                onClick=${() => onChange({ width: val })}
+              >${label}</button>
+            `)}
+          </div>
+        </div>
+
+        <div style="margin-top:auto;padding-top:12px;border-top:1px solid var(--border);">
+          <button type="button" class="btn" style="width:100%;" onClick=${onReset}>初期設定に戻す</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+return ReaderSettings;
+  </script>
+
+  <script type="text/plain" id="mod-admin">
+// 管理者ログイン（パスワード4321）と記事投稿デモ画面を描画するコンポーネント
+function AdminView({ posts, categories, isAuthed, onLogin, onLogout, onAddPost }) {
+  const [pw, setPw] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [title, setTitle] = useState("");
+  const [slug, setSlug] = useState("");
+  const [category, setCategory] = useState(categories[0] || "技術と設計");
+  const [tagsText, setTagsText] = useState("メモ, デモ");
+  const [excerpt, setExcerpt] = useState("");
+  const [cover, setCover] = useState("https://images.unsplash.com/photo-1752223638233-4c9545333f89?auto=format&fit=crop&w=1200&q=80");
+  const [isDraft, setIsDraft] = useState(false);
+  const [bodyMd, setBodyMd] = useState("## 見出し\n\nここにMarkdownで本文を書けます。\n\n- 箇条書き1\n- 箇条書き2");
+  const [submittedSlug, setSubmittedSlug] = useState("");
+  const [diagResults, setDiagResults] = useState(null);
+  const previewRef = useRef(null);
+
+  // プレビュー欄へMarkdownをサニタイズしてリアルタイム反映する副作用
+  useEffect(() => {
+    const el = previewRef.current;
+    if (!isAuthed || !el) return;
+    const { sanitizedHtml, mathItems } = ctx.renderSafeMarkdown(bodyMd || "");
+    el.innerHTML = sanitizedHtml;
+    el.querySelectorAll("table").forEach((tbl) => {
+      const wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    });
+    el.querySelectorAll("pre code").forEach((code) => {
+      if (window.hljs) {
+        try { window.hljs.highlightElement(code); } catch (_) {}
+      }
+    });
+    ctx.hydrateMath(el, mathItems);
+  }, [isAuthed, bodyMd]);
+
+  // パスワード4321で簡易ログインを判定する関数
+  function handleLoginSubmit(e) {
+    e.preventDefault();
+    if (pw === "4321") {
+      setAuthError("");
+      setPw("");
+      onLogin();
+    } else {
+      setAuthError("パスワードが違います（デモ用パスワード: 4321）。");
+    }
+  }
+
+  // 入力内容からデモ記事を作成して一覧へ追加する関数
+  function handlePostSubmit(e) {
+    e.preventDefault();
+    const cleanTitle = title.trim() || "無題のデモ記事";
+    const cleanSlug = (slug.trim() || `demo-${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "-");
+    const today = new Date().toISOString().slice(0, 10);
+    const tags = tagsText.split(",").map((t) => t.trim()).filter(Boolean);
+    const newPost = {
+      slug: cleanSlug,
+      title: cleanTitle,
+      category: category.trim() || "雑記",
+      tags: tags.length > 0 ? tags : ["メモ"],
+      publishedAt: today,
+      updatedAt: today,
+      excerpt: excerpt.trim() || bodyMd.replace(/[#*`>\-\n]/g, " ").trim().slice(0, 90),
+      cover: cover.trim() || "https://images.unsplash.com/photo-1752223638233-4c9545333f89?auto=format&fit=crop&w=1200&q=80",
+      coverAlt: cleanTitle,
+      author: "marukama",
+      draft: isDraft
+    };
+    onAddPost(newPost, bodyMd);
+    setSubmittedSlug(isDraft ? "" : cleanSlug);
+    setTitle("");
+    setSlug("");
+    setExcerpt("");
+  }
+
+  if (!isAuthed) {
+    return html`
+      <section aria-label="管理者ログイン" class="admin-card admin-login-box">
+        <p style="font-size:0.78rem;font-weight:700;color:var(--accent);letter-spacing:0.08em;margin:0 0 6px;">ADMIN DEMO</p>
+        <h1 style="font-family:var(--font-serif);font-size:1.45rem;margin:0 0 10px;">管理画面ログイン</h1>
+        <p style="color:var(--text-muted);font-size:0.9rem;margin:0 0 18px;">
+          記事投稿デモを開くにはパスワード（<strong>4321</strong>）を入力してください。
+        </p>
+        ${authError && html`<div class="admin-error" role="alert">${authError}</div>`}
+        <form onSubmit=${handleLoginSubmit}>
+          <div class="form-field">
+            <label class="form-label" for="admin-pw">パスワード</label>
+            <input
+              id="admin-pw"
+              type="password"
+              class="form-input"
+              placeholder="4321"
+              value=${pw}
+              onInput=${(e) => setPw(e.target.value)}
+              required
+            />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">ログイン</button>
+        </form>
+      </section>
+    `;
+  }
+
+  return html`
+    <section aria-label="記事投稿デモ">
+      <div class="toolbar">
+        <div>
+          <h1 style="font-family:var(--font-serif);margin:0 0 4px;">記事投稿（デモ）</h1>
+          <p style="margin:0;color:var(--text-muted);font-size:0.9rem;">
+            セッション中のみ有効なダミー投稿画面です（保存先はなく、リロードで元に戻ります）。
+          </p>
+        </div>
+        <button type="button" class="btn" onClick=${onLogout}>ログアウト</button>
+      </div>
+
+      ${submittedSlug && html`
+        <div class="admin-notice" role="status">
+          デモ記事を追加しました。<a href="#/post/${submittedSlug}" style="font-weight:700;">投稿した記事を見る →</a>
+        </div>
+      `}
+
+      <div class="admin-grid">
+        <form class="admin-card" onSubmit=${handlePostSubmit}>
+          <h2 style="font-family:var(--font-serif);font-size:1.15rem;margin:0 0 16px;">新規記事を作成</h2>
+
+          <div class="form-field">
+            <label class="form-label" for="post-title-in">タイトル</label>
+            <input id="post-title-in" type="text" class="form-input" placeholder="例：静かな午後のコード整理" value=${title} onInput=${(e) => setTitle(e.target.value)} required />
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="post-slug-in">スラッグ（URL識別子・半角英数）</label>
+            <input id="post-slug-in" type="text" class="form-input" placeholder="空欄なら自動生成" value=${slug} onInput=${(e) => setSlug(e.target.value)} />
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="post-cat-in">カテゴリ</label>
+            <input id="post-cat-in" type="text" class="form-input" list="cat-suggestions" value=${category} onInput=${(e) => setCategory(e.target.value)} />
+            <datalist id="cat-suggestions">
+              ${categories.map((c) => html`<option key=${c} value=${c} />`)}
+            </datalist>
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="post-tags-in">タグ（カンマ区切り）</label>
+            <input id="post-tags-in" type="text" class="form-input" value=${tagsText} onInput=${(e) => setTagsText(e.target.value)} />
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="post-excerpt-in">概要（抜粋）</label>
+            <input id="post-excerpt-in" type="text" class="form-input" placeholder="一覧カードに表示される短い紹介文" value=${excerpt} onInput=${(e) => setExcerpt(e.target.value)} />
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="post-cover-in">カバー画像URL</label>
+            <input id="post-cover-in" type="url" class="form-input" value=${cover} onInput=${(e) => setCover(e.target.value)} />
+          </div>
+
+          <div class="form-field">
+            <label class="form-label" for="post-body-in">本文（Markdown / TeX数式対応）</label>
+            <textarea id="post-body-in" class="form-textarea" value=${bodyMd} onInput=${(e) => setBodyMd(e.target.value)}></textarea>
+          </div>
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.9rem;cursor:pointer;">
+              <input type="checkbox" checked=${isDraft} onChange=${(e) => setIsDraft(e.target.checked)} />
+              下書きとして保存（一覧には出さない）
+            </label>
+            <button type="submit" class="btn btn-primary">デモ投稿する</button>
+          </div>
+        </form>
+
+        <div class="admin-card admin-preview-card">
+          <h2 style="font-family:var(--font-serif);font-size:1.15rem;margin:0 0 16px;">本文プレビュー</h2>
+          <div class="prose admin-preview-body" ref=${previewRef} style="font-size:0.95rem;"></div>
+        </div>
+      </div>
+
+      <div class="admin-card" style="margin-top:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+          <h2 style="font-family:var(--font-serif);font-size:1.15rem;margin:0;">サイト自己診断（構文・整合性チェック）</h2>
+          <button type="button" class="btn" onClick=${() => setDiagResults(ctx.runSelfCheck())}>自己診断を実行</button>
+        </div>
+        ${diagResults && html`
+          <ul class="archive-list" style="margin-bottom:8px;">
+            ${diagResults.map((r, i) => html`
+              <li key=${i} class="archive-item" style="justify-content:space-between;">
+                <span>${r.label}</span>
+                <span class="pill" style=${r.ok ? "color:var(--accent);border-color:var(--accent);" : "color:#b42d2d;border-color:#b42d2d;"}>
+                  ${r.ok ? "OK" : `NG: ${r.detail}`}
+                </span>
+              </li>
+            `)}
+          </ul>
+        `}
+      </div>
+
+      <div class="admin-card" style="margin-top:24px;">
+        <h2 style="font-family:var(--font-serif);font-size:1.15rem;margin:0 0 12px;">公開中の記事一覧（${posts.length}件）</h2>
+        <ul class="archive-list">
+          ${posts.map((p) => html`
+            <li key=${p.slug} class="archive-item">
+              <span class="archive-date">${p.publishedAt}</span>
+              <a href="#/post/${p.slug}" style="font-weight:600;flex:1;min-width:180px;">${p.title}</a>
+              <span class="pill">${p.category}</span>
+            </li>
+          `)}
+        </ul>
+      </div>
+    </section>
+  `;
+}
+return AdminView;
+  </script>
+
+  <script type="text/plain" id="mod-footer">
+// サイト下部のフッターを描画するコンポーネント
+function Footer({ config }) {
+  return html`
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>${config.siteName}</strong> — 管理人: ${config.author}
+        </div>
+        <div class="footer-links">
+          <a href="#/archive">アーカイブ</a>
+          <a href="#/about">About</a>
+          ${config.sns.map((s) => html`
+            <a key=${s.label} href=${s.url} target="_blank" rel="noopener noreferrer">${s.label}</a>
+          `)}
+        </div>
+      </div>
+    </footer>
+  `;
+}
+return Footer;
+  </script>
+
+  <script type="text/plain" id="mod-404">
+// 存在しないルートや下書きアクセス時に404画面を描画するコンポーネント
+function NotFound() {
+  return html`
+    <section aria-label="ページが見つかりません" style="text-align:center;padding:56px 16px;">
+      <p style="font-size:0.9rem;color:var(--accent);font-weight:700;margin:0 0 8px;">404 NOT FOUND</p>
+      <h1 style="font-family:var(--font-serif);margin:0 0 12px;">お探しのページは見つかりませんでした</h1>
+      <p style="color:var(--text-muted);margin:0 0 24px;">URLが変更されたか、記事が非公開（下書き）である可能性があります。</p>
+      <a class="btn btn-primary" href="#/">ホームへ戻る</a>
+    </section>
+  `;
+}
+return NotFound;
+  </script>
+
+  <!-- 8) RUNNER：<script type="module"> -->
+  <script type="module">
+    import { html, render, useState, useEffect, useRef, useMemo } from "https://cdn.jsdelivr.net/npm/htm@3.1.1/preact/standalone.module.js";
+    import { marked } from "https://cdn.jsdelivr.net/npm/marked@12.0.2/lib/marked.esm.js";
+    import DOMPurify from "https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.es.mjs";
+
+    // JSONデータブロックを安全に読み取る関数
+    function readJson(id, fallback) {
+      try {
+        const el = document.getElementById(id);
+        return el ? JSON.parse(el.textContent) : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    const demoMarkdownMap = {};
+
+    // 記事本文のtext/plainブロック（またはデモ投稿メモリ）を読み出し終了タグを復元する関数
+    function getRawMarkdown(slug) {
+      if (Object.prototype.hasOwnProperty.call(demoMarkdownMap, slug)) {
+        return demoMarkdownMap[slug];
+      }
+      const el = document.getElementById(`post-${slug}`);
+      return el ? el.textContent.replace(/<\\\/script>/gi, "</scr" + "ipt>").trim() : "";
+    }
+
+    // 文字数から読了目安（分）を計算する関数
+    function estimateMinutes(slug) {
+      const len = getRawMarkdown(slug).replace(/\s+/g, "").length;
+      return Math.max(1, Math.round(len / 450));
+    }
+
+    // TeX数式を退避した上でMarkdownをHTML化しDOMPurifyでサニタイズする関数
+    function renderSafeMarkdown(md) {
+      const mathItems = [];
+      const codeMasks = [];
+      let work = md.replace(/```[\s\S]*?```|`[^`\n]+`/g, (m) => {
+        codeMasks.push(m);
+        return `@@CODE_${codeMasks.length - 1}@@`;
+      });
+      work = work.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => {
+        mathItems.push({ display: true, tex: tex.trim() });
+        return `@@MATH_${mathItems.length - 1}@@`;
+      });
+      work = work.replace(/\$([^\n$]+?)\$/g, (_, tex) => {
+        mathItems.push({ display: false, tex: tex.trim() });
+        return `@@MATH_${mathItems.length - 1}@@`;
+      });
+      work = work.replace(/@@CODE_(\d+)@@/g, (_, i) => codeMasks[Number(i)]);
+      const rawHtml = marked.parse(work, { gfm: true, breaks: false });
+      const sanitizedHtml = DOMPurify.sanitize(rawHtml, { ADD_ATTR: ["target", "rel", "loading", "width", "height"] });
+      return { sanitizedHtml, mathItems };
+    }
+
+    // サニタイズ済みDOM内の数式プレースホルダーをKaTeXで描画する関数
+    function hydrateMath(rootEl, mathItems) {
+      if (!window.katex || mathItems.length === 0) return;
+      const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT);
+      const targets = [];
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.closest("code, pre")) continue;
+        if (/@@MATH_\d+@@/.test(node.nodeValue)) targets.push(node);
+      }
+      targets.forEach((textNode) => {
+        const frag = document.createDocumentFragment();
+        textNode.nodeValue.split(/(@@MATH_\d+@@)/g).forEach((part) => {
+          const m = part.match(/^@@MATH_(\d+)@@$/);
+          if (!m) {
+            if (part) frag.appendChild(document.createTextNode(part));
+            return;
+          }
+          const item = mathItems[Number(m[1])];
+          const holder = document.createElement(item.display ? "div" : "span");
+          holder.className = item.display ? "math-block" : "math-inline";
+          try { window.katex.render(item.tex, holder, { displayMode: item.display, throwOnError: false }); }
+          catch (_) { holder.textContent = item.tex; }
+          frag.appendChild(holder);
+        });
+        textNode.parentNode.replaceChild(frag, textNode);
+      });
+    }
+
+    // テキストをクリップボードへコピーする関数（フォールバック付き）
+    async function copyText(text) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          return;
+        }
+      } catch (_) {}
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    // 画像読み込み失敗時にインラインSVGプレースホルダーへ切り替える関数
+    function onImgError(e) {
+      const img = e.target;
+      if (img.dataset.fallbackApplied) return;
+      img.dataset.fallbackApplied = "1";
+      img.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='750' viewBox='0 0 1200 750'%3E%3Crect width='1200' height='750' fill='%23E2DDD2'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%23595650' font-family='sans-serif' font-size='28'%3EImage unavailable%3C/text%3E%3C/svg%3E";
+    }
+
+    // localStorageから読書設定を安全に読み込む関数
+    function loadSettings(defaults) {
+      try {
+        const saved = localStorage.getItem("blog_reader_settings");
+        return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
+      } catch (_) {
+        return defaults;
+      }
+    }
+
+    // localStorageへ読書設定を安全に保存する関数
+    function saveSettings(settings) {
+      try { localStorage.setItem("blog_reader_settings", JSON.stringify(settings)); } catch (_) {}
+    }
+
+    // ページごとのtitle・meta・OGP・JSON-LDを動的に更新する関数
+    function updateSeo(config, post) {
+      const title = post ? `${post.title} | ${config.siteName}` : `${config.siteName} — ${config.siteSubtitle}`;
+      const desc = post ? post.excerpt : config.description;
+      const image = post ? post.cover : "https://images.unsplash.com/photo-1752223638233-4c9545333f89?auto=format&fit=crop&w=1200&q=80";
+      document.title = title;
+      const setMeta = (sel, attr, val) => { const el = document.querySelector(sel); if (el) el.setAttribute(attr, val); };
+      setMeta('meta[name="description"]', "content", desc);
+      setMeta('meta[property="og:title"]', "content", title);
+      setMeta('meta[property="og:description"]', "content", desc);
+      setMeta('meta[property="og:image"]', "content", image);
+      setMeta('link[rel="canonical"]', "href", window.location.href);
+      const ldEl = document.getElementById("json-ld");
+      if (ldEl) {
+        ldEl.textContent = JSON.stringify(post ? {
+          "@context": "https://schema.org", "@type": "BlogPosting",
+          headline: post.title, datePublished: post.publishedAt, dateModified: post.updatedAt || post.publishedAt,
+          description: desc, image, author: { "@type": "Person", name: post.author || config.postAuthor || "gemini" }
+        } : { "@context": "https://schema.org", "@type": "Blog", name: config.siteName, description: config.description });
+      }
+    }
+
+    // サイト内のJSON・記事ブロック・UIモジュール・外部ライブラリの整合性を検証する関数
+    function runSelfCheck() {
+      const results = [];
+      ["config", "posts-meta"].forEach((id) => {
+        try {
+          const el = document.getElementById(id);
+          JSON.parse(el ? el.textContent : "");
+          results.push({ label: `JSON #${id}`, ok: true, detail: "" });
+        } catch (e) {
+          results.push({ label: `JSON #${id}`, ok: false, detail: e.message });
+        }
+      });
+      const metas = readJson("posts-meta", []);
+      const missingPosts = metas.filter((p) => !p.draft && !document.getElementById(`post-${p.slug}`)).map((p) => p.slug);
+      results.push({
+        label: `記事本文ブロック (${metas.filter((p) => !p.draft).length}件)`,
+        ok: missingPosts.length === 0,
+        detail: missingPosts.join(", ")
+      });
+      document.querySelectorAll('script[type="text/plain"][id^="mod-"]').forEach((el) => {
+        try {
+          new Function("html", "useState", "useEffect", "useRef", "useMemo", "ctx", el.textContent);
+          results.push({ label: `モジュール #${el.id}`, ok: true, detail: "" });
+        } catch (e) {
+          results.push({ label: `モジュール #${el.id}`, ok: false, detail: e.message });
+        }
+      });
+      results.push({ label: "外部ライブラリ (KaTeX / highlight.js)", ok: Boolean(window.katex && window.hljs), detail: "未読込あり" });
+      return results;
+    }
+
+    // text/plainのUIモジュールを読み出して実行しコンポーネントを返す関数
+    function loadMod(id, ctx) {
+      const el = document.getElementById(id);
+      if (!el) return () => null;
+      try {
+        const fn = new Function("html", "useState", "useEffect", "useRef", "useMemo", "ctx", el.textContent);
+        return fn(html, useState, useEffect, useRef, useMemo, ctx);
+      } catch (err) {
+        throw new Error(`モジュール #${id} の構文エラー: ${err.message}`);
+      }
+    }
+
+    const config = readJson("config", { siteName: "Blog", nav: [], sns: [], perPage: 6 });
+    const initialPosts = readJson("posts-meta", [])
+      .filter((p) => !p.draft)
+      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+
+    const ctx = { getRawMarkdown, estimateMinutes, renderSafeMarkdown, hydrateMath, copyText, onImgError, runSelfCheck };
+    const Header = loadMod("mod-header", ctx);
+    const Home = loadMod("mod-home", ctx);
+    const ListView = loadMod("mod-list", ctx);
+    const SearchView = loadMod("mod-search", ctx);
+    const ArchiveView = loadMod("mod-archive", ctx);
+    const AboutView = loadMod("mod-about", ctx);
+    const PostView = loadMod("mod-post", ctx);
+    const ReaderSettings = loadMod("mod-reader-settings", ctx);
+    const AdminView = loadMod("mod-admin", ctx);
+    const Footer = loadMod("mod-footer", ctx);
+    const NotFound = loadMod("mod-404", ctx);
+
+    const DEFAULT_SETTINGS = { theme: "system", font: "sans", size: "17px", lh: "1.82", width: "39rem" };
+
+    // ハッシュ文字列からルートパスとクエリを解析する関数
+    function parseHashString(hashStr) {
+      const raw = (hashStr || "#/").replace(/^#/, "");
+      const [pathPart, queryPart] = raw.split("?");
+      const path = pathPart.startsWith("/") ? pathPart : `/${pathPart}`;
+      const params = new URLSearchParams(queryPart || "");
+      return { path, params };
+    }
+
+    // 現在のlocation.hashからルートパスとクエリを解析する関数
+    function parseHash() {
+      return parseHashString(window.location.hash || "#/");
+    }
+
+    // アプリケーション全体を制御するルートコンポーネント
+    function App() {
+      const [route, setRoute] = useState(parseHash);
+      const [allPosts, setAllPosts] = useState(initialPosts);
+      const [isAuthed, setIsAuthed] = useState(false);
+      const [settings, setSettings] = useState(() => loadSettings(DEFAULT_SETTINGS));
+      const [settingsOpen, setSettingsOpen] = useState(false);
+
+      const categories = useMemo(() => [...new Set(allPosts.map((p) => p.category))], [allPosts]);
+      const allTags = useMemo(() => [...new Set(allPosts.flatMap((p) => p.tags))], [allPosts]);
+
+      // デモ投稿された記事をメモリ上の記事一覧へ追加する関数
+      function handleAddDemoPost(newPost, mdBody) {
+        demoMarkdownMap[newPost.slug] = mdBody;
+        if (!newPost.draft) {
+          setAllPosts((prev) => [newPost, ...prev]);
+        }
+      }
+
+      // ハッシュ変更・リンククリック・Escapeキーを監視する副作用
+      useEffect(() => {
+        const onHash = () => { setRoute(parseHash()); window.scrollTo(0, 0); };
+        const onKey = (e) => { if (e.key === "Escape") setSettingsOpen(false); };
+        // #/ 形式のリンククリックを捕捉しプレビュー環境でも確実に遷移させる関数
+        const onDocClick = (e) => {
+          const a = e.target && e.target.closest ? e.target.closest('a[href^="#/"]') : null;
+          if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
+          e.preventDefault();
+          const targetHash = a.getAttribute("href");
+          setRoute(parseHashString(targetHash));
+          window.scrollTo(0, 0);
+          try { window.location.hash = targetHash; } catch (_) {}
+        };
+        window.addEventListener("hashchange", onHash);
+        window.addEventListener("keydown", onKey);
+        document.addEventListener("click", onDocClick);
+        return () => {
+          window.removeEventListener("hashchange", onHash);
+          window.removeEventListener("keydown", onKey);
+          document.removeEventListener("click", onDocClick);
+        };
+      }, []);
+
+      // 読書設定をCSS変数とテーマ属性へ反映する副作用
+      useEffect(() => {
+        const root = document.documentElement;
+        const sysDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        const resolvedTheme = settings.theme === "system" ? (sysDark ? "dark" : "light") : settings.theme;
+        root.setAttribute("data-theme", resolvedTheme);
+        root.setAttribute("data-font", settings.font);
+        const fontVal = settings.font === "serif"
+          ? '"Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "MS PMincho", serif'
+          : '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif';
+        root.style.setProperty("--reader-font", fontVal);
+        root.style.setProperty("--reader-size", settings.size);
+        root.style.setProperty("--reader-lh", settings.lh);
+        root.style.setProperty("--reader-width", settings.width);
+        saveSettings(settings);
+      }, [settings]);
+
+      // 共通の記事カードを描画する関数
+      function renderCard(p) {
+        return html`
+          <article key=${p.slug} class="post-card">
+            <a href="#/post/${p.slug}">
+              <img class="post-card-img" src=${p.cover} alt=${p.coverAlt || p.title} width="1200" height="750" loading="lazy" onError=${onImgError} />
+            </a>
+            <div class="post-card-body">
+              <div class="post-meta-line">
+                <span>${p.publishedAt}</span>
+                <span>・</span>
+                <span>約${estimateMinutes(p.slug)}分</span>
+                <a class="pill" href="#/category/${encodeURIComponent(p.category)}">${p.category}</a>
+              </div>
+              <h2 class="post-card-title"><a href="#/post/${p.slug}">${p.title}</a></h2>
+              <p class="post-card-excerpt">${p.excerpt}</p>
+              <div class="tag-row">
+                ${p.tags.slice(0, 3).map((t) => html`<a key=${t} class="pill" href="#/tag/${encodeURIComponent(t)}">#${t}</a>`)}
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      const { path, params } = route;
+      let pageEl;
+      let activePost = null;
+
+      if (path === "/" || path === "") {
+        pageEl = html`<${Home} posts=${allPosts} categories=${categories} allTags=${allTags} renderCard=${renderCard} />`;
+      } else if (path === "/posts") {
+        pageEl = html`<${ListView} title="記事一覧" subtitle="カテゴリや複数タグを組み合わせて記事を絞り込めます。" posts=${allPosts} config=${config} categories=${categories} allTags=${allTags} renderCard=${renderCard} />`;
+      } else if (path.startsWith("/post/")) {
+        const slug = decodeURIComponent(path.slice(6));
+        activePost = allPosts.find((p) => p.slug === slug) || null;
+        pageEl = activePost
+          ? html`<${PostView} post=${activePost} config=${config} allPosts=${allPosts} renderCard=${renderCard} />`
+          : html`<${NotFound} />`;
+      } else if (path.startsWith("/tag/")) {
+        const tag = decodeURIComponent(path.slice(5));
+        pageEl = html`<${ListView} title=${`#${tag}`} subtitle="タグ別の絞り込み一覧（他のタグやカテゴリも追加で絞り込めます）" posts=${allPosts} config=${config} categories=${categories} allTags=${allTags} initialTag=${tag} renderCard=${renderCard} />`;
+      } else if (path.startsWith("/category/")) {
+        const cat = decodeURIComponent(path.slice(10));
+        pageEl = html`<${ListView} title=${cat} subtitle="カテゴリ別の絞り込み一覧（タグとの掛け合わせも可能です）" posts=${allPosts} config=${config} categories=${categories} allTags=${allTags} initialCategory=${cat} renderCard=${renderCard} />`;
+      } else if (path === "/search") {
+        pageEl = html`<${SearchView} posts=${allPosts} initialQuery=${params.get("q") || ""} renderCard=${renderCard} />`;
+      } else if (path === "/archive") {
+        pageEl = html`<${ArchiveView} posts=${allPosts} />`;
+      } else if (path === "/about") {
+        pageEl = html`<${AboutView} config=${config} posts=${allPosts} categories=${categories} allTags=${allTags} />`;
+      } else if (path === "/admin") {
+        pageEl = html`<${AdminView} posts=${allPosts} categories=${categories} isAuthed=${isAuthed} onLogin=${() => setIsAuthed(true)} onLogout=${() => setIsAuthed(false)} onAddPost=${handleAddDemoPost} />`;
+      } else {
+        pageEl = html`<${NotFound} />`;
+      }
+
+      updateSeo(config, activePost);
+
+      return html`
+        <${Header} config=${config} currentPath=${path} onOpenSettings=${() => setSettingsOpen(true)} />
+        <main id="main-content" class="container main-area" tabindex="-1">
+          ${pageEl}
+        </main>
+        <${Footer} config=${config} />
+        <${ReaderSettings}
+          isOpen=${settingsOpen}
+          settings=${settings}
+          onChange=${(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+          onClose=${() => setSettingsOpen(false)}
+          onReset=${() => setSettings(DEFAULT_SETTINGS)}
+        />
+      `;
+    }
+
+    // 起動時の初期化エラーを捕捉し白紙画面を防ぐ関数
+    try {
+      render(html`<${App} />`, document.getElementById("app"));
+    } catch (err) {
+      const appEl = document.getElementById("app");
+      if (appEl) {
+        const box = document.createElement("div");
+        box.style.cssText = "max-width:640px;margin:40px auto;padding:20px;border:1px solid #b42d2d;border-radius:8px;font-family:sans-serif;";
+        const h = document.createElement("h1");
+        h.textContent = "サイトの起動時にエラーが発生しました";
+        h.style.fontSize = "1.2rem";
+        const p = document.createElement("p");
+        p.textContent = err && err.message ? err.message : String(err);
+        box.appendChild(h);
+        box.appendChild(p);
+        appEl.appendChild(box);
+      }
+    }
+  </script>
+</body>
+</html>
