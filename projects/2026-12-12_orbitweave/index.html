@@ -1,0 +1,1439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OrbitWeave — Interactive N-Body Gravity Simulator</title>
+  <meta name="description" content="Real-time interactive N-body gravitational simulator. Explore orbital mechanics, chaotic systems, and emergent patterns with live physics, trails, energy visualization, and rich presets.">
+  <meta name="keywords" content="physics, gravity, n-body, simulation, orbital mechanics, chaos, canvas, interactive">
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-elevated: #12161f;
+      --bg-panel: #161b26;
+      --border: #252b3a;
+      --border-strong: #343b4d;
+      --text: #e8ecf4;
+      --text-muted: #8b93a7;
+      --text-dim: #5c657a;
+      --accent: #5b8def;
+      --accent-hover: #7aa3f5;
+      --accent-soft: rgba(91, 141, 239, 0.15);
+      --success: #3ecf8e;
+      --warning: #f5a524;
+      --danger: #f2555a;
+      --radius: 8px;
+      --radius-sm: 4px;
+      --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+      --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+      --mono: "Cascadia Code", "SF Mono", "Fira Code", ui-monospace, monospace;
+      --transition: 160ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    [data-theme="light"] {
+      --bg: #f4f6fa;
+      --bg-elevated: #ffffff;
+      --bg-panel: #ffffff;
+      --border: #d8dee9;
+      --border-strong: #b8c0d0;
+      --text: #1a1f2e;
+      --text-muted: #5c657a;
+      --text-dim: #8b93a7;
+      --accent: #3b6fd9;
+      --accent-hover: #2a5bc4;
+      --accent-soft: rgba(59, 111, 217, 0.12);
+      --shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      grid-template-columns: 280px 1fr;
+      height: 100%;
+      min-height: 0;
+    }
+
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.6rem 1.25rem;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      gap: 1rem;
+      min-height: 52px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #7aa3f5, #3b6fd9 60%, #1a2a4a);
+      box-shadow: 0 0 12px rgba(91, 141, 239, 0.45);
+    }
+
+    .brand h1 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .brand span {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      font-weight: 400;
+      margin-left: 0.35rem;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    aside {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-section {
+      padding: 0.9rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-section h2 {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 0.65rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .control-row label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .control-row .value {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--text);
+      min-width: 3.2rem;
+      text-align: right;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg-elevated);
+      box-shadow: 0 0 0 1px var(--accent);
+      cursor: pointer;
+      transition: transform var(--transition);
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    button, .btn {
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 500;
+      padding: 0.4rem 0.7rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+      cursor: pointer;
+      transition: background var(--transition), border-color var(--transition), color var(--transition), transform 80ms ease;
+      white-space: nowrap;
+    }
+
+    button:hover, .btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    button:focus-visible, .btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    button.primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: #fff;
+    }
+
+    button.danger {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    button.danger:hover {
+      background: rgba(242, 85, 90, 0.12);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      max-height: 180px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+
+    .preset-item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 0.55rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background var(--transition), border-color var(--transition);
+      font-size: 0.8rem;
+    }
+
+    .preset-item:hover, .preset-item:focus-visible {
+      background: var(--accent-soft);
+      border-color: var(--border);
+      outline: none;
+    }
+
+    .preset-item.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-hover);
+    }
+
+    .preset-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .stats {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.35rem 0.75rem;
+    }
+
+    .stats strong {
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    main {
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      background: var(--bg);
+      overflow: hidden;
+    }
+
+    #stage {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .overlay-hint {
+      position: absolute;
+      bottom: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(18, 22, 31, 0.85);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.5rem 1rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.4s ease;
+      white-space: nowrap;
+    }
+
+    .overlay-hint.hidden {
+      opacity: 0;
+    }
+
+    [data-theme="light"] .overlay-hint {
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    footer {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.4rem 1.25rem;
+      background: var(--bg-elevated);
+      border-top: 1px solid var(--border);
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      gap: 1rem;
+      min-height: 36px;
+    }
+
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.3rem;
+      height: 1.2rem;
+      padding: 0 0.3rem;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      background: var(--bg-panel);
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    .toast-container {
+      position: fixed;
+      top: 1rem;
+      right: 1rem;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.6rem 1rem;
+      font-size: 0.8rem;
+      box-shadow: var(--shadow);
+      animation: toast-in 0.25s ease;
+      pointer-events: auto;
+    }
+
+    .toast.success { border-left: 3px solid var(--success); }
+    .toast.info { border-left: 3px solid var(--accent); }
+    .toast.warn { border-left: 3px solid var(--warning); }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      width: min(480px, 92vw);
+      max-height: 80vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow);
+      transform: scale(0.96);
+      transition: transform 0.2s ease;
+    }
+
+    .modal-backdrop.open .modal {
+      transform: scale(1);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.9rem 1.1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-header h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .modal-body {
+      padding: 1rem 1.1rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .modal-body textarea {
+      width: 100%;
+      height: 220px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      padding: 0.6rem;
+      resize: vertical;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      padding: 0.8rem 1.1rem;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 760px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto auto 1fr auto;
+      }
+      aside {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        max-height: 220px;
+      }
+      .preset-list {
+        max-height: 80px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <h1>OrbitWeave <span>N-Body Gravity Lab</span></h1>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-theme" title="Toggle theme" aria-label="Toggle light/dark theme">Theme</button>
+        <button type="button" id="btn-pause" class="primary" title="Space">Pause</button>
+        <button type="button" id="btn-reset" title="R">Reset</button>
+        <button type="button" id="btn-clear" class="danger" title="Clear all bodies">Clear</button>
+      </div>
+    </header>
+
+    <aside>
+      <div class="panel-section">
+        <h2>Physics</h2>
+        <div class="controls">
+          <div class="control-row">
+            <label for="g-slider">Gravity (G)</label>
+            <span class="value" id="g-value">120</span>
+          </div>
+          <input type="range" id="g-slider" min="10" max="400" value="120" step="5" aria-valuetext="120">
+          <div class="control-row">
+            <label for="damp-slider">Damping</label>
+            <span class="value" id="damp-value">0.000</span>
+          </div>
+          <input type="range" id="damp-slider" min="0" max="50" value="0" step="1" aria-valuetext="0">
+          <div class="control-row">
+            <label for="trail-slider">Trail Length</label>
+            <span class="value" id="trail-value">120</span>
+          </div>
+          <input type="range" id="trail-slider" min="0" max="300" value="120" step="10" aria-valuetext="120">
+          <div class="control-row">
+            <label for="dt-slider">Time Scale</label>
+            <span class="value" id="dt-value">1.00</span>
+          </div>
+          <input type="range" id="dt-slider" min="20" max="200" value="100" step="5" aria-valuetext="1.00">
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h2>Bodies</h2>
+        <div class="controls">
+          <div class="control-row">
+            <label for="mass-slider">New Mass</label>
+            <span class="value" id="mass-value">12</span>
+          </div>
+          <input type="range" id="mass-slider" min="2" max="80" value="12" step="1">
+          <div class="btn-group">
+            <button type="button" id="btn-add-central" title="Add heavy central body">+ Central</button>
+            <button type="button" id="btn-add-orbit" title="Add orbiting body">+ Orbit</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-section" style="flex: 1; min-height: 0; display: flex; flex-direction: column;">
+        <h2>Presets</h2>
+        <div class="preset-list" id="preset-list" role="listbox" aria-label="Simulation presets"></div>
+      </div>
+
+      <div class="panel-section">
+        <h2>Live Stats</h2>
+        <div class="stats" id="stats">
+          <div>Bodies <strong id="stat-bodies">0</strong></div>
+          <div>Energy <strong id="stat-energy">—</strong></div>
+          <div>KE <strong id="stat-ke">—</strong></div>
+          <div>PE <strong id="stat-pe">—</strong></div>
+        </div>
+      </div>
+
+      <div class="panel-section">
+        <h2>Data</h2>
+        <div class="btn-group">
+          <button type="button" id="btn-export">Export</button>
+          <button type="button" id="btn-import">Import</button>
+          <button type="button" id="btn-save">Save</button>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <canvas id="stage" aria-label="Gravity simulation canvas. Click to add a body. Drag from a body to set velocity."></canvas>
+      <div class="overlay-hint" id="hint">Click to place · Drag from body for velocity · Space pause · 1–9 presets</div>
+    </main>
+
+    <footer>
+      <div class="footer-left">
+        <span><span class="kbd">Space</span> Pause</span>
+        <span><span class="kbd">R</span> Reset</span>
+        <span><span class="kbd">C</span> Clear</span>
+        <span><span class="kbd">T</span> Theme</span>
+        <span><span class="kbd">S</span> Save</span>
+      </div>
+      <div id="fps-display">60 fps</div>
+    </footer>
+  </div>
+
+  <div class="toast-container" id="toasts" aria-live="polite"></div>
+
+  <div class="modal-backdrop" id="export-modal" role="dialog" aria-modal="true" aria-labelledby="export-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="export-title">Export / Import State</h3>
+        <button type="button" id="modal-close" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.6rem;">Copy the JSON below or paste a previously exported state and click Import.</p>
+        <textarea id="export-area" spellcheck="false" aria-label="Simulation state JSON"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="modal-copy">Copy</button>
+        <button type="button" id="modal-import" class="primary">Import</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="application/json" id="seed-data">
+  {
+    "presets": [
+      {
+        "id": "binary",
+        "name": "Binary Stars",
+        "color": "#f5a524",
+        "bodies": [
+          {"x": -80, "y": 0, "vx": 0, "vy": -1.1, "m": 40, "r": 14, "c": "#f5a524"},
+          {"x": 80, "y": 0, "vx": 0, "vy": 1.1, "m": 40, "r": 14, "c": "#5b8def"}
+        ]
+      },
+      {
+        "id": "figure8",
+        "name": "Figure-8 Orbit",
+        "color": "#3ecf8e",
+        "bodies": [
+          {"x": 0.97000436, "y": -0.24308753, "vx": 0.466203685, "vy": 0.43236573, "m": 1, "r": 8, "c": "#3ecf8e"},
+          {"x": -0.97000436, "y": 0.24308753, "vx": 0.466203685, "vy": 0.43236573, "m": 1, "r": 8, "c": "#5b8def"},
+          {"x": 0, "y": 0, "vx": -0.93240737, "vy": -0.86473146, "m": 1, "r": 8, "c": "#f2555a"}
+        ],
+        "scale": 120,
+        "G": 1
+      },
+      {
+        "id": "solar",
+        "name": "Mini Solar System",
+        "color": "#f5c542",
+        "bodies": [
+          {"x": 0, "y": 0, "vx": 0, "vy": 0, "m": 200, "r": 18, "c": "#f5c542"},
+          {"x": 140, "y": 0, "vx": 0, "vy": 2.4, "m": 4, "r": 6, "c": "#8b93a7"},
+          {"x": 220, "y": 0, "vx": 0, "vy": 1.9, "m": 8, "r": 8, "c": "#5b8def"},
+          {"x": 320, "y": 0, "vx": 0, "vy": 1.55, "m": 6, "r": 7, "c": "#3ecf8e"},
+          {"x": 420, "y": 0, "vx": 0, "vy": 1.35, "m": 10, "r": 9, "c": "#f2555a"}
+        ]
+      },
+      {
+        "id": "trinity",
+        "name": "Triangular Dance",
+        "color": "#a78bfa",
+        "bodies": [
+          {"x": 0, "y": -90, "vx": 1.35, "vy": 0, "m": 25, "r": 11, "c": "#a78bfa"},
+          {"x": 78, "y": 45, "vx": -0.675, "vy": 1.17, "m": 25, "r": 11, "c": "#5b8def"},
+          {"x": -78, "y": 45, "vx": -0.675, "vy": -1.17, "m": 25, "r": 11, "c": "#3ecf8e"}
+        ]
+      },
+      {
+        "id": "chaos",
+        "name": "Chaotic Swarm",
+        "color": "#f2555a",
+        "bodies": [
+          {"x": -60, "y": -40, "vx": 0.8, "vy": 0.3, "m": 18, "r": 9, "c": "#f2555a"},
+          {"x": 70, "y": -30, "vx": -0.5, "vy": 0.9, "m": 15, "r": 8, "c": "#f5a524"},
+          {"x": 20, "y": 80, "vx": -0.9, "vy": -0.4, "m": 22, "r": 10, "c": "#5b8def"},
+          {"x": -90, "y": 50, "vx": 0.4, "vy": -0.7, "m": 12, "r": 7, "c": "#3ecf8e"},
+          {"x": 40, "y": -90, "vx": 0.2, "vy": 1.1, "m": 16, "r": 8, "c": "#a78bfa"}
+        ]
+      },
+      {
+        "id": "galaxy",
+        "name": "Spiral Seed",
+        "color": "#7aa3f5",
+        "bodies": [
+          {"x": 0, "y": 0, "vx": 0, "vy": 0, "m": 300, "r": 16, "c": "#f5c542"},
+          {"x": 100, "y": 0, "vx": 0, "vy": 2.8, "m": 3, "r": 4, "c": "#5b8def"},
+          {"x": 130, "y": 20, "vx": -0.4, "vy": 2.5, "m": 2.5, "r": 3.5, "c": "#7aa3f5"},
+          {"x": 160, "y": -15, "vx": 0.3, "vy": 2.2, "m": 2, "r": 3, "c": "#a78bfa"},
+          {"x": 190, "y": 30, "vx": -0.5, "vy": 2.0, "m": 2.2, "r": 3.2, "c": "#3ecf8e"},
+          {"x": 80, "y": 60, "vx": -1.8, "vy": 1.2, "m": 2.8, "r": 3.8, "c": "#f2555a"},
+          {"x": -110, "y": 40, "vx": -1.0, "vy": -2.4, "m": 3, "r": 4, "c": "#5b8def"},
+          {"x": -150, "y": -50, "vx": 1.1, "vy": -1.9, "m": 2.5, "r": 3.5, "c": "#7aa3f5"},
+          {"x": 50, "y": -140, "vx": 2.3, "vy": 0.6, "m": 2, "r": 3, "c": "#a78bfa"}
+        ]
+      },
+      {
+        "id": "lagrange",
+        "name": "Trojan Points",
+        "color": "#3ecf8e",
+        "bodies": [
+          {"x": 0, "y": 0, "vx": 0, "vy": 0, "m": 180, "r": 16, "c": "#f5c542"},
+          {"x": 200, "y": 0, "vx": 0, "vy": 1.9, "m": 30, "r": 10, "c": "#5b8def"},
+          {"x": 100, "y": 173.2, "vx": -1.645, "vy": 0.95, "m": 4, "r": 5, "c": "#3ecf8e"},
+          {"x": 100, "y": -173.2, "vx": 1.645, "vy": 0.95, "m": 4, "r": 5, "c": "#f2555a"}
+        ]
+      },
+      {
+        "id": "escape",
+        "name": "Hyperbolic Flyby",
+        "color": "#f5a524",
+        "bodies": [
+          {"x": 0, "y": 0, "vx": 0, "vy": 0, "m": 120, "r": 14, "c": "#f5c542"},
+          {"x": -280, "y": 120, "vx": 3.2, "vy": -0.8, "m": 8, "r": 7, "c": "#5b8def"}
+        ]
+      },
+      {
+        "id": "nested",
+        "name": "Nested Orbits",
+        "color": "#a78bfa",
+        "bodies": [
+          {"x": 0, "y": 0, "vx": 0, "vy": 0, "m": 250, "r": 16, "c": "#f5c542"},
+          {"x": 90, "y": 0, "vx": 0, "vy": 3.3, "m": 5, "r": 5, "c": "#8b93a7"},
+          {"x": 180, "y": 0, "vx": 0, "vy": 2.35, "m": 12, "r": 8, "c": "#5b8def"},
+          {"x": 180, "y": 35, "vx": -1.4, "vy": 2.35, "m": 2, "r": 3.5, "c": "#3ecf8e"},
+          {"x": 300, "y": 0, "vx": 0, "vy": 1.8, "m": 18, "r": 9, "c": "#f2555a"},
+          {"x": 300, "y": 50, "vx": -1.15, "vy": 1.8, "m": 3, "r": 4, "c": "#a78bfa"}
+        ]
+      },
+      {
+        "id": "collision",
+        "name": "Near Collision",
+        "color": "#f2555a",
+        "bodies": [
+          {"x": -160, "y": 40, "vx": 1.8, "vy": -0.3, "m": 35, "r": 12, "c": "#5b8def"},
+          {"x": 160, "y": -40, "vx": -1.8, "vy": 0.3, "m": 35, "r": 12, "c": "#f2555a"},
+          {"x": 0, "y": 180, "vx": 0, "vy": -0.9, "m": 8, "r": 6, "c": "#3ecf8e"}
+        ]
+      },
+      {
+        "id": "halo",
+        "name": "Halo Cluster",
+        "color": "#7aa3f5",
+        "bodies": [
+          {"x": 0, "y": 0, "vx": 0, "vy": 0, "m": 80, "r": 12, "c": "#f5c542"},
+          {"x": 70, "y": 0, "vx": 0, "vy": 2.1, "m": 6, "r": 5, "c": "#5b8def"},
+          {"x": -35, "y": 60.6, "vx": -1.82, "vy": -1.05, "m": 6, "r": 5, "c": "#3ecf8e"},
+          {"x": -35, "y": -60.6, "vx": 1.82, "vy": -1.05, "m": 6, "r": 5, "c": "#f2555a"},
+          {"x": 0, "y": 110, "vx": -1.7, "vy": 0, "m": 4, "r": 4, "c": "#a78bfa"},
+          {"x": 95, "y": 55, "vx": -0.85, "vy": 1.47, "m": 4, "r": 4, "c": "#7aa3f5"},
+          {"x": 95, "y": -55, "vx": 0.85, "vy": 1.47, "m": 4, "r": 4, "c": "#f5a524"}
+        ]
+      },
+      {
+        "id": "empty",
+        "name": "Blank Canvas",
+        "color": "#8b93a7",
+        "bodies": []
+      }
+    ]
+  }
+  </script>
+
+  <script type="module">
+    const STORAGE_KEY = 'orbitweave-v1';
+    const COLORS = ['#5b8def', '#3ecf8e', '#f2555a', '#f5a524', '#a78bfa', '#7aa3f5', '#f5c542', '#8b93a7'];
+
+    const state = {
+      bodies: [],
+      G: 120,
+      damping: 0,
+      trailLen: 120,
+      timeScale: 1,
+      paused: false,
+      newMass: 12,
+      cx: 0,
+      cy: 0,
+      scale: 1,
+      dragging: null,
+      velPreview: null,
+      activePreset: null,
+      frame: 0,
+      lastTs: 0,
+      fps: 60,
+      fpsAcc: 0,
+      fpsCount: 0
+    };
+
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+    const $ = (id) => document.getElementById(id);
+
+    const els = {
+      gSlider: $('g-slider'),
+      gValue: $('g-value'),
+      dampSlider: $('damp-slider'),
+      dampValue: $('damp-value'),
+      trailSlider: $('trail-slider'),
+      trailValue: $('trail-value'),
+      dtSlider: $('dt-slider'),
+      dtValue: $('dt-value'),
+      massSlider: $('mass-slider'),
+      massValue: $('mass-value'),
+      presetList: $('preset-list'),
+      hint: $('hint'),
+      fps: $('fps-display'),
+      statBodies: $('stat-bodies'),
+      statEnergy: $('stat-energy'),
+      statKe: $('stat-ke'),
+      statPe: $('stat-pe'),
+      btnPause: $('btn-pause'),
+      btnReset: $('btn-reset'),
+      btnClear: $('btn-clear'),
+      btnTheme: $('btn-theme'),
+      btnAddCentral: $('btn-add-central'),
+      btnAddOrbit: $('btn-add-orbit'),
+      btnExport: $('btn-export'),
+      btnImport: $('btn-import'),
+      btnSave: $('btn-save'),
+      modal: $('export-modal'),
+      exportArea: $('export-area'),
+      modalClose: $('modal-close'),
+      modalCopy: $('modal-copy'),
+      modalImport: $('modal-import'),
+      toasts: $('toasts')
+    };
+
+    let seed;
+    try {
+      seed = JSON.parse(document.getElementById('seed-data').textContent);
+    } catch (e) {
+      seed = { presets: [] };
+      console.error('Seed parse failed', e);
+    }
+
+    function toast(msg, type = 'info') {
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = msg;
+      els.toasts.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s';
+        setTimeout(() => el.remove(), 300);
+      }, 2600);
+    }
+
+    function softBody(b) {
+      return {
+        x: b.x, y: b.y, vx: b.vx || 0, vy: b.vy || 0,
+        m: b.m, r: b.r || Math.max(4, Math.sqrt(b.m) * 1.6),
+        c: b.c || COLORS[Math.floor(Math.random() * COLORS.length)],
+        trail: []
+      };
+    }
+
+    function integrate(dt) {
+      const n = state.bodies.length;
+      if (n === 0) return;
+
+      const G = state.G;
+      const damp = state.damping;
+      const ax = new Float64Array(n);
+      const ay = new Float64Array(n);
+
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const a = state.bodies[i];
+          const b = state.bodies[j];
+          let dx = b.x - a.x;
+          let dy = b.y - a.y;
+          let distSq = dx * dx + dy * dy;
+          const minDist = (a.r + b.r) * 0.55;
+          if (distSq < minDist * minDist) distSq = minDist * minDist;
+          const dist = Math.sqrt(distSq);
+          const force = G * a.m * b.m / distSq;
+          const fx = force * dx / dist;
+          const fy = force * dy / dist;
+          ax[i] += fx / a.m;
+          ay[i] += fy / a.m;
+          ax[j] -= fx / b.m;
+          ay[j] -= fy / b.m;
+        }
+      }
+
+      for (let i = 0; i < n; i++) {
+        const b = state.bodies[i];
+        b.vx += ax[i] * dt;
+        b.vy += ay[i] * dt;
+        if (damp > 0) {
+          const factor = 1 - damp * dt * 0.02;
+          b.vx *= factor;
+          b.vy *= factor;
+        }
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+
+        if (state.trailLen > 0) {
+          b.trail.push({ x: b.x, y: b.y });
+          if (b.trail.length > state.trailLen) b.trail.shift();
+        } else {
+          b.trail.length = 0;
+        }
+      }
+    }
+
+    function computeEnergy() {
+      let ke = 0, pe = 0;
+      const n = state.bodies.length;
+      const G = state.G;
+      for (let i = 0; i < n; i++) {
+        const a = state.bodies[i];
+        ke += 0.5 * a.m * (a.vx * a.vx + a.vy * a.vy);
+        for (let j = i + 1; j < n; j++) {
+          const b = state.bodies[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.sqrt(dx * dx + dy * dy) || 1e-6;
+          pe -= G * a.m * b.m / dist;
+        }
+      }
+      return { ke, pe, total: ke + pe };
+    }
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      canvas.width = Math.floor(rect.width * dpr);
+      canvas.height = Math.floor(rect.height * dpr);
+      canvas.style.width = rect.width + 'px';
+      canvas.style.height = rect.height + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      state.cx = rect.width / 2;
+      state.cy = rect.height / 2;
+    }
+
+    function worldToScreen(x, y) {
+      return {
+        sx: state.cx + x * state.scale,
+        sy: state.cy + y * state.scale
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - state.cx) / state.scale,
+        y: (sy - state.cy) / state.scale
+      };
+    }
+
+    function draw() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+
+      if (state.trailLen > 0 && !state.paused) {
+        ctx.fillStyle = isLight ? 'rgba(244,246,250,0.18)' : 'rgba(11,14,20,0.22)';
+        ctx.fillRect(0, 0, w, h);
+      } else {
+        ctx.fillStyle = isLight ? '#f4f6fa' : '#0b0e14';
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      ctx.strokeStyle = isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.03)';
+      ctx.lineWidth = 1;
+      const grid = 60;
+      const ox = state.cx % grid;
+      const oy = state.cy % grid;
+      ctx.beginPath();
+      for (let x = ox; x < w; x += grid) {
+        ctx.moveTo(x, 0); ctx.lineTo(x, h);
+      }
+      for (let y = oy; y < h; y += grid) {
+        ctx.moveTo(0, y); ctx.lineTo(w, y);
+      }
+      ctx.stroke();
+
+      for (const b of state.bodies) {
+        if (b.trail.length < 2) continue;
+        ctx.beginPath();
+        ctx.strokeStyle = b.c;
+        ctx.globalAlpha = 0.35;
+        ctx.lineWidth = Math.max(1, b.r * 0.25);
+        const first = worldToScreen(b.trail[0].x, b.trail[0].y);
+        ctx.moveTo(first.sx, first.sy);
+        for (let i = 1; i < b.trail.length; i++) {
+          const p = worldToScreen(b.trail[i].x, b.trail[i].y);
+          ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      for (const b of state.bodies) {
+        const { sx, sy } = worldToScreen(b.x, b.y);
+        const grd = ctx.createRadialGradient(sx, sy, 0, sx, sy, b.r * 2.2);
+        grd.addColorStop(0, b.c + 'aa');
+        grd.addColorStop(0.4, b.c + '44');
+        grd.addColorStop(1, b.c + '00');
+        ctx.fillStyle = grd;
+        ctx.beginPath();
+        ctx.arc(sx, sy, b.r * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = b.c;
+        ctx.beginPath();
+        ctx.arc(sx, sy, b.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.beginPath();
+        ctx.arc(sx - b.r * 0.3, sy - b.r * 0.3, b.r * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (state.velPreview) {
+        const p = state.velPreview;
+        const from = worldToScreen(p.x, p.y);
+        const to = worldToScreen(p.x + p.vx * 18, p.y + p.vy * 18);
+        ctx.strokeStyle = '#ffffff';
+        ctx.fillStyle = '#ffffff';
+        ctx.lineWidth = 1.5;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(from.sx, from.sy);
+        ctx.lineTo(to.sx, to.sy);
+        ctx.stroke();
+        const ang = Math.atan2(to.sy - from.sy, to.sx - from.sx);
+        ctx.beginPath();
+        ctx.moveTo(to.sx, to.sy);
+        ctx.lineTo(to.sx - 8 * Math.cos(ang - 0.4), to.sy - 8 * Math.sin(ang - 0.4));
+        ctx.lineTo(to.sx - 8 * Math.cos(ang + 0.4), to.sy - 8 * Math.sin(ang + 0.4));
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function getMousePos(e) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        sx: e.clientX - rect.left,
+        sy: e.clientY - rect.top
+      };
+    }
+
+    function findBodyAt(sx, sy) {
+      const world = screenToWorld(sx, sy);
+      for (let i = state.bodies.length - 1; i >= 0; i--) {
+        const b = state.bodies[i];
+        const dx = b.x - world.x;
+        const dy = b.y - world.y;
+        if (dx * dx + dy * dy < (b.r + 6) * (b.r + 6) / (state.scale * state.scale)) {
+          return b;
+        }
+      }
+      return null;
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      canvas.setPointerCapture(e.pointerId);
+      const { sx, sy } = getMousePos(e);
+      const body = findBodyAt(sx, sy);
+      if (body) {
+        state.dragging = { body, startX: sx, startY: sy };
+        state.velPreview = { x: body.x, y: body.y, vx: 0, vy: 0 };
+      } else {
+        const world = screenToWorld(sx, sy);
+        const m = state.newMass;
+        state.bodies.push(softBody({
+          x: world.x, y: world.y, vx: 0, vy: 0,
+          m, r: Math.max(4, Math.sqrt(m) * 1.5), c: COLORS[Math.floor(Math.random() * COLORS.length)]
+        }));
+        state.activePreset = null;
+        updatePresetUI();
+        hideHint();
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.dragging) return;
+      const { sx, sy } = getMousePos(e);
+      const dx = (sx - state.dragging.startX) / state.scale;
+      const dy = (sy - state.dragging.startY) / state.scale;
+      const scale = 0.045;
+      state.velPreview.vx = dx * scale;
+      state.velPreview.vy = dy * scale;
+    });
+
+    canvas.addEventListener('pointerup', () => {
+      if (state.dragging && state.velPreview) {
+        const b = state.dragging.body;
+        b.vx = state.velPreview.vx;
+        b.vy = state.velPreview.vy;
+        b.trail = [];
+      }
+      state.dragging = null;
+      state.velPreview = null;
+    });
+
+    canvas.addEventListener('pointercancel', () => {
+      state.dragging = null;
+      state.velPreview = null;
+    });
+
+    function loadPreset(preset, announce = true) {
+      const scale = preset.scale || 1;
+      state.bodies = (preset.bodies || []).map(b => softBody({
+        x: b.x * scale,
+        y: b.y * scale,
+        vx: (b.vx || 0) * (scale > 1 ? 0.4 : 1),
+        vy: (b.vy || 0) * (scale > 1 ? 0.4 : 1),
+        m: b.m,
+        r: b.r,
+        c: b.c
+      }));
+      if (preset.G != null) {
+        state.G = preset.G * (scale > 1 ? 80 : 120);
+        els.gSlider.value = state.G;
+        els.gValue.textContent = Math.round(state.G);
+      }
+      state.activePreset = preset.id;
+      updatePresetUI();
+      if (announce) toast(`Loaded “${preset.name}”`, 'success');
+      hideHint();
+    }
+
+    function updatePresetUI() {
+      els.presetList.querySelectorAll('.preset-item').forEach(el => {
+        el.classList.toggle('active', el.dataset.id === state.activePreset);
+      });
+    }
+
+    function buildPresetList() {
+      els.presetList.innerHTML = '';
+      seed.presets.forEach((p) => {
+        const item = document.createElement('div');
+        item.className = 'preset-item';
+        item.dataset.id = p.id;
+        item.setAttribute('role', 'option');
+        item.tabIndex = 0;
+        item.innerHTML = `<span class="preset-dot" style="background:\( {p.color}"></span> \){p.name}`;
+        item.addEventListener('click', () => loadPreset(p));
+        item.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            loadPreset(p);
+          }
+        });
+        els.presetList.appendChild(item);
+      });
+    }
+
+    function serialize() {
+      return {
+        version: 1,
+        G: state.G,
+        damping: state.damping,
+        trailLen: state.trailLen,
+        timeScale: state.timeScale,
+        bodies: state.bodies.map(b => ({
+          x: +b.x.toFixed(4), y: +b.y.toFixed(4),
+          vx: +b.vx.toFixed(5), vy: +b.vy.toFixed(5),
+          m: b.m, r: b.r, c: b.c
+        })),
+        activePreset: state.activePreset
+      };
+    }
+
+    function applyState(data) {
+      if (!data || !Array.isArray(data.bodies)) throw new Error('Invalid state');
+      state.G = data.G ?? 120;
+      state.damping = data.damping ?? 0;
+      state.trailLen = data.trailLen ?? 120;
+      state.timeScale = data.timeScale ?? 1;
+      state.bodies = data.bodies.map(softBody);
+      state.activePreset = data.activePreset || null;
+      els.gSlider.value = state.G;
+      els.gValue.textContent = Math.round(state.G);
+      els.dampSlider.value = Math.round(state.damping * 1000);
+      els.dampValue.textContent = state.damping.toFixed(3);
+      els.trailSlider.value = state.trailLen;
+      els.trailValue.textContent = state.trailLen;
+      els.dtSlider.value = Math.round(state.timeScale * 100);
+      els.dtValue.textContent = state.timeScale.toFixed(2);
+      updatePresetUI();
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(serialize()));
+        toast('State saved to browser', 'success');
+      } catch (e) {
+        toast('Could not save (storage full?)', 'warn');
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        applyState(JSON.parse(raw));
+        return true;
+      } catch (e) {
+        console.warn('Load failed', e);
+        return false;
+      }
+    }
+
+    function bindSliders() {
+      els.gSlider.addEventListener('input', () => {
+        state.G = +els.gSlider.value;
+        els.gValue.textContent = Math.round(state.G);
+      });
+      els.dampSlider.addEventListener('input', () => {
+        state.damping = +els.dampSlider.value / 1000;
+        els.dampValue.textContent = state.damping.toFixed(3);
+      });
+      els.trailSlider.addEventListener('input', () => {
+        state.trailLen = +els.trailSlider.value;
+        els.trailValue.textContent = state.trailLen;
+      });
+      els.dtSlider.addEventListener('input', () => {
+        state.timeScale = +els.dtSlider.value / 100;
+        els.dtValue.textContent = state.timeScale.toFixed(2);
+      });
+      els.massSlider.addEventListener('input', () => {
+        state.newMass = +els.massSlider.value;
+        els.massValue.textContent = state.newMass;
+      });
+    }
+
+    function togglePause() {
+      state.paused = !state.paused;
+      els.btnPause.textContent = state.paused ? 'Resume' : 'Pause';
+      els.btnPause.classList.toggle('primary', !state.paused);
+    }
+
+    function resetSim() {
+      if (state.activePreset) {
+        const p = seed.presets.find(x => x.id === state.activePreset);
+        if (p) loadPreset(p, false);
+      } else if (seed.presets[0]) {
+        loadPreset(seed.presets[0], false);
+      }
+      toast('Reset to preset', 'info');
+    }
+
+    function clearBodies() {
+      state.bodies = [];
+      state.activePreset = 'empty';
+      updatePresetUI();
+      toast('All bodies cleared', 'info');
+    }
+
+    function addCentral() {
+      state.bodies.push(softBody({
+        x: 0, y: 0, vx: 0, vy: 0,
+        m: 150, r: 16, c: '#f5c542'
+      }));
+      state.activePreset = null;
+      updatePresetUI();
+    }
+
+    function addOrbit() {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 120 + Math.random() * 100;
+      const m = 4 + Math.random() * 10;
+      const speed = Math.sqrt(state.G * 80 / dist) * (0.85 + Math.random() * 0.3);
+      state.bodies.push(softBody({
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * dist,
+        vx: -Math.sin(angle) * speed,
+        vy: Math.cos(angle) * speed,
+        m, r: Math.max(4, Math.sqrt(m) * 1.4), c: COLORS[Math.floor(Math.random() * COLORS.length)]
+      }));
+      state.activePreset = null;
+      updatePresetUI();
+    }
+
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'light' ? null : 'light';
+      if (next) root.setAttribute('data-theme', next);
+      else root.removeAttribute('data-theme');
+      try {
+        localStorage.setItem(STORAGE_KEY + '-theme', next || 'dark');
+      } catch (_) {}
+    }
+
+    function openModal(mode) {
+      els.exportArea.value = mode === 'export' ? JSON.stringify(serialize(), null, 2) : '';
+      els.modal.classList.add('open');
+      els.exportArea.focus();
+    }
+
+    function closeModal() {
+      els.modal.classList.remove('open');
+    }
+
+    function hideHint() {
+      els.hint.classList.add('hidden');
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.matches('textarea, input')) return;
+      const key = e.key.toLowerCase();
+      if (key === ' ') {
+        e.preventDefault();
+        togglePause();
+      } else if (key === 'r') {
+        resetSim();
+      } else if (key === 'c') {
+        clearBodies();
+      } else if (key === 't') {
+        toggleTheme();
+      } else if (key === 's' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        saveToStorage();
+      } else if (key === 's') {
+        saveToStorage();
+      } else if (key >= '1' && key <= '9') {
+        const idx = parseInt(key, 10) - 1;
+        if (seed.presets[idx]) loadPreset(seed.presets[idx]);
+      } else if (key === 'escape') {
+        closeModal();
+      }
+    });
+
+    els.btnPause.addEventListener('click', togglePause);
+    els.btnReset.addEventListener('click', resetSim);
+    els.btnClear.addEventListener('click', clearBodies);
+    els.btnTheme.addEventListener('click', toggleTheme);
+    els.btnAddCentral.addEventListener('click', addCentral);
+    els.btnAddOrbit.addEventListener('click', addOrbit);
+    els.btnExport.addEventListener('click', () => openModal('export'));
+    els.btnImport.addEventListener('click', () => openModal('import'));
+    els.btnSave.addEventListener('click', saveToStorage);
+    els.modalClose.addEventListener('click', closeModal);
+    els.modal.addEventListener('click', (e) => { if (e.target === els.modal) closeModal(); });
+    els.modalCopy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(els.exportArea.value);
+        toast('Copied to clipboard', 'success');
+      } catch {
+        toast('Copy failed — select manually', 'warn');
+      }
+    });
+    els.modalImport.addEventListener('click', () => {
+      try {
+        const data = JSON.parse(els.exportArea.value);
+        applyState(data);
+        closeModal();
+        toast('State imported', 'success');
+      } catch (err) {
+        toast('Invalid JSON', 'warn');
+      }
+    });
+
+    function loop(ts) {
+      if (!state.lastTs) state.lastTs = ts;
+      const rawDt = Math.min((ts - state.lastTs) / 1000, 0.05);
+      state.lastTs = ts;
+
+      state.fpsAcc += rawDt;
+      state.fpsCount++;
+      if (state.fpsAcc >= 0.5) {
+        state.fps = Math.round(state.fpsCount / state.fpsAcc);
+        els.fps.textContent = state.fps + ' fps';
+        state.fpsAcc = 0;
+        state.fpsCount = 0;
+      }
+
+      if (!state.paused) {
+        const steps = 3;
+        const dt = (rawDt * state.timeScale) / steps;
+        for (let s = 0; s < steps; s++) integrate(dt);
+      }
+
+      draw();
+
+      if (state.frame % 4 === 0) {
+        const { ke, pe, total } = computeEnergy();
+        els.statBodies.textContent = state.bodies.length;
+        els.statEnergy.textContent = total.toFixed(1);
+        els.statKe.textContent = ke.toFixed(1);
+        els.statPe.textContent = pe.toFixed(1);
+      }
+      state.frame++;
+
+      requestAnimationFrame(loop);
+    }
+
+    function boot() {
+      try {
+        resize();
+        window.addEventListener('resize', resize);
+        bindSliders();
+        buildPresetList();
+
+        try {
+          const savedTheme = localStorage.getItem(STORAGE_KEY + '-theme');
+          if (savedTheme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+        } catch (_) {}
+
+        if (!loadFromStorage()) {
+          const defaultPreset = seed.presets.find(p => p.id === 'solar') || seed.presets[0];
+          if (defaultPreset) loadPreset(defaultPreset, false);
+        }
+
+        setTimeout(hideHint, 8000);
+        requestAnimationFrame(loop);
+        toast('OrbitWeave ready — try a preset or click the canvas', 'info');
+      } catch (err) {
+        console.error(err);
+        document.body.innerHTML = `<pre style="padding:2rem;color:#f2555a">Boot error: ${err.message}</pre>`;
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
