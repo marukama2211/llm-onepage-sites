@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="IndexedDB永続化の仮想ファイルシステム、ウィンドウマネージャー、ファイラー、テキストエディタ、電卓、ターミナルを備えたブラウザ完結型Web OS">
+<meta name="keywords" content="Web OS, Desktop Environment, Virtual File System, IndexedDB, Terminal, Single Page App">
+<title>Nebula OS</title>
+<style>
+  :root {
+    --bg-primary: #0f1117;
+    --bg-secondary: #1a1d27;
+    --bg-tertiary: #252836;
+    --bg-window: rgba(30, 33, 48, 0.92);
+    --bg-taskbar: rgba(15, 17, 23, 0.85);
+    --accent: #7c5cff;
+    --accent-hover: #9b7fff;
+    --accent-soft: rgba(124, 92, 255, 0.15);
+    --text-primary: #e8eaf0;
+    --text-secondary: #a0a4b8;
+    --text-muted: #6b7085;
+    --border: rgba(255, 255, 255, 0.08);
+    --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    --radius: 12px;
+    --radius-sm: 8px;
+    --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+    --taskbar-h: 48px;
+    --titlebar-h: 36px;
+  }
+
+  [data-theme="light"] {
+    --bg-primary: #e8ecf4;
+    --bg-secondary: #f5f7fc;
+    --bg-tertiary: #ffffff;
+    --bg-window: rgba(255, 255, 255, 0.94);
+    --bg-taskbar: rgba(255, 255, 255, 0.88);
+    --accent: #5b4cdb;
+    --accent-hover: #4a3cc0;
+    --accent-soft: rgba(91, 76, 219, 0.12);
+    --text-primary: #1a1d27;
+    --text-secondary: #4a4f66;
+    --text-muted: #8a90a5;
+    --border: rgba(0, 0, 0, 0.08);
+    --shadow: 0 12px 40px rgba(0, 0, 0, 0.12);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; font-family: var(--font); background: var(--bg-primary); color: var(--text-primary); user-select: none; }
+
+  /* Desktop */
+  #desktop {
+    position: absolute; inset: 0 0 var(--taskbar-h) 0;
+    background: var(--bg-primary) center/cover no-repeat;
+    overflow: hidden;
+  }
+  #desktop-icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 90px);
+    gap: 8px;
+    padding: 16px;
+    align-content: start;
+  }
+  .desktop-icon {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    padding: 10px 6px; border-radius: var(--radius-sm); cursor: pointer;
+    transition: background 0.15s;
+  }
+  .desktop-icon:hover { background: var(--accent-soft); }
+  .desktop-icon .icon-img {
+    width: 48px; height: 48px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; background: var(--bg-tertiary); box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  }
+  .desktop-icon span { font-size: 12px; text-align: center; color: var(--text-primary); text-shadow: 0 1px 3px rgba(0,0,0,0.5); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Taskbar */
+  #taskbar {
+    position: absolute; bottom: 0; left: 0; right: 0; height: var(--taskbar-h);
+    background: var(--bg-taskbar); backdrop-filter: blur(20px);
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center; padding: 0 10px; gap: 6px; z-index: 10000;
+  }
+  .taskbar-btn {
+    height: 36px; min-width: 36px; padding: 0 12px;
+    border: none; border-radius: var(--radius-sm);
+    background: transparent; color: var(--text-primary);
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; font-size: 14px; transition: background 0.15s;
+  }
+  .taskbar-btn:hover { background: var(--accent-soft); }
+  .taskbar-btn.active { background: var(--accent-soft); color: var(--accent); }
+  .taskbar-btn .app-icon { font-size: 18px; }
+  #start-btn { font-size: 18px; }
+  #taskbar-apps { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+  #taskbar-right { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  #clock { font-size: 13px; padding: 0 10px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+  /* Start Menu */
+  #start-menu {
+    position: absolute; bottom: calc(var(--taskbar-h) + 8px); left: 8px;
+    width: 320px; max-height: 70vh; background: var(--bg-window);
+    backdrop-filter: blur(24px); border: 1px solid var(--border);
+    border-radius: var(--radius); box-shadow: var(--shadow);
+    display: none; flex-direction: column; z-index: 10001; overflow: hidden;
+  }
+  #start-menu.open { display: flex; }
+  .start-header { padding: 16px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 15px; }
+  .start-apps { padding: 8px; overflow-y: auto; flex: 1; }
+  .start-app {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+    border-radius: var(--radius-sm); cursor: pointer; transition: background 0.15s;
+  }
+  .start-app:hover { background: var(--accent-soft); }
+  .start-app .icon { width: 36px; height: 36px; border-radius: 10px; background: var(--bg-tertiary); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .start-app .name { font-size: 14px; }
+
+  /* Windows */
+  .window {
+    position: absolute; min-width: 280px; min-height: 200px;
+    background: var(--bg-window); backdrop-filter: blur(20px);
+    border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); display: flex; flex-direction: column;
+    overflow: hidden; z-index: 100;
+  }
+  .window.maximized { border-radius: 0; }
+  .window.minimized { display: none !important; }
+  .titlebar {
+    height: var(--titlebar-h); background: rgba(0,0,0,0.15);
+    display: flex; align-items: center; padding: 0 8px 0 12px;
+    cursor: grab; flex-shrink: 0; border-bottom: 1px solid var(--border);
+  }
+  .titlebar:active { cursor: grabbing; }
+  .titlebar .title { flex: 1; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .titlebar-btns { display: flex; gap: 4px; }
+  .titlebar-btn {
+    width: 28px; height: 28px; border: none; border-radius: 6px;
+    background: transparent; color: var(--text-secondary); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; font-size: 12px;
+    transition: background 0.12s, color 0.12s;
+  }
+  .titlebar-btn:hover { background: var(--accent-soft); color: var(--text-primary); }
+  .titlebar-btn.close:hover { background: #e54d42; color: white; }
+  .window-content { flex: 1; overflow: auto; position: relative; }
+  .resize-handle {
+    position: absolute; width: 10px; height: 10px; right: 0; bottom: 0;
+    cursor: se-resize; z-index: 10;
+  }
+
+  /* Notifications */
+  #notifications {
+    position: fixed; top: 16px; right: 16px; z-index: 20000;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .notification {
+    background: var(--bg-window); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 12px 16px; min-width: 260px;
+    box-shadow: var(--shadow); animation: notifIn 0.25s ease; pointer-events: auto;
+    display: flex; gap: 10px; align-items: flex-start;
+  }
+  .notification .msg { flex: 1; font-size: 13px; line-height: 1.4; }
+  .notification .close-n { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; }
+  @keyframes notifIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+
+  /* Common app styles */
+  .app-toolbar {
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.1); flex-wrap: wrap;
+  }
+  .btn {
+    padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg-tertiary); color: var(--text-primary); font-size: 12px;
+    cursor: pointer; transition: background 0.12s, border-color 0.12s;
+  }
+  .btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: white; }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.danger:hover { background: #e54d42; border-color: #e54d42; color: white; }
+  input[type="text"], input[type="number"], select, textarea {
+    background: var(--bg-tertiary); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; color: var(--text-primary);
+    font-size: 13px; font-family: inherit; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .path-bar { font-size: 12px; color: var(--text-secondary); padding: 4px 0; }
+
+  /* File Manager */
+  .fm-layout { display: flex; height: 100%; }
+  .fm-sidebar { width: 160px; border-right: 1px solid var(--border); padding: 8px; overflow-y: auto; flex-shrink: 0; }
+  .fm-sidebar-item {
+    padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 13px;
+    display: flex; align-items: center; gap: 8px; margin-bottom: 2px;
+  }
+  .fm-sidebar-item:hover, .fm-sidebar-item.active { background: var(--accent-soft); }
+  .fm-main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .fm-list { flex: 1; overflow-y: auto; padding: 8px; }
+  .fm-item {
+    display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+    border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  .fm-item:hover { background: var(--accent-soft); }
+  .fm-item.selected { background: var(--accent-soft); outline: 1px solid var(--accent); }
+  .fm-item .icon { font-size: 18px; width: 24px; text-align: center; }
+  .fm-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fm-item .meta { font-size: 11px; color: var(--text-muted); }
+
+  /* Text Editor */
+  .editor-area {
+    width: 100%; height: 100%; border: none; resize: none;
+    background: transparent; color: var(--text-primary); font-family: var(--font-mono);
+    font-size: 13px; line-height: 1.5; padding: 12px; outline: none;
+  }
+  .editor-status { padding: 4px 12px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border); }
+
+  /* Calculator */
+  .calc-display {
+    background: var(--bg-tertiary); padding: 16px; text-align: right;
+    font-size: 28px; font-family: var(--font-mono); min-height: 60px;
+    border-bottom: 1px solid var(--border); word-break: break-all;
+  }
+  .calc-history { max-height: 80px; overflow-y: auto; padding: 6px 12px; font-size: 12px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+  .calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px; }
+  .calc-key {
+    padding: 14px 0; border: none; border-radius: 8px; font-size: 16px;
+    background: var(--bg-tertiary); color: var(--text-primary); cursor: pointer;
+    transition: background 0.1s;
+  }
+  .calc-key:hover { background: var(--accent-soft); }
+  .calc-key.op { background: var(--accent-soft); color: var(--accent); }
+  .calc-key.eq { background: var(--accent); color: white; grid-column: span 2; }
+  .calc-key.fn { font-size: 12px; }
+
+  /* Terminal */
+  .term-output {
+    flex: 1; overflow-y: auto; padding: 10px; font-family: var(--font-mono);
+    font-size: 13px; line-height: 1.45; white-space: pre-wrap; word-break: break-all;
+  }
+  .term-line { margin-bottom: 2px; }
+  .term-prompt { color: var(--accent); }
+  .term-input-line { display: flex; padding: 8px 10px; border-top: 1px solid var(--border); }
+  .term-input {
+    flex: 1; background: transparent; border: none; color: var(--text-primary);
+    font-family: var(--font-mono); font-size: 13px; outline: none;
+  }
+
+  /* Settings */
+  .settings-section { padding: 16px; border-bottom: 1px solid var(--border); }
+  .settings-section h3 { font-size: 14px; margin-bottom: 12px; color: var(--text-secondary); }
+  .settings-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 12px; }
+  .settings-row label { font-size: 13px; }
+  .wallpaper-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .wallpaper-opt {
+    aspect-ratio: 16/10; border-radius: 8px; cursor: pointer; border: 2px solid transparent;
+    background-size: cover; background-position: center;
+  }
+  .wallpaper-opt:hover, .wallpaper-opt.active { border-color: var(--accent); }
+
+  /* Context menu */
+  .context-menu {
+    position: fixed; background: var(--bg-window); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); box-shadow: var(--shadow); z-index: 15000;
+    min-width: 160px; padding: 4px; display: none;
+  }
+  .context-menu.open { display: block; }
+  .ctx-item {
+    padding: 8px 12px; font-size: 13px; border-radius: 4px; cursor: pointer;
+  }
+  .ctx-item:hover { background: var(--accent-soft); }
+  .ctx-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+
+  @media (max-width: 600px) {
+    .fm-sidebar { width: 120px; }
+    #start-menu { width: calc(100vw - 16px); left: 8px; }
+  }
+</style>
+</head>
+<body>
+<div id="desktop">
+  <div id="desktop-icons"></div>
+</div>
+
+<div id="taskbar">
+  <button class="taskbar-btn" id="start-btn" title="スタート">◈</button>
+  <div id="taskbar-apps"></div>
+  <div id="taskbar-right">
+    <button class="taskbar-btn" id="notif-btn" title="通知">🔔</button>
+    <div id="clock"></div>
+  </div>
+</div>
+
+<div id="start-menu">
+  <div class="start-header">Nebula OS</div>
+  <div class="start-apps" id="start-apps"></div>
+</div>
+
+<div id="notifications"></div>
+<div class="context-menu" id="context-menu"></div>
+
+<script>
+// ==================== Utilities ====================
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ==================== IndexedDB ====================
+const DB_NAME = 'NebulaOS';
+const DB_VER = 1;
+let db = null;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('store')) {
+        d.createObjectStore('store');
+      }
+    };
+    req.onsuccess = () => { db = req.result; resolve(db); };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbGet(key) {
+  return new Promise((resolve, reject) => {
+    if (!db) return resolve(null);
+    const tx = db.transaction('store', 'readonly');
+    const req = tx.objectStore('store').get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbSet(key, val) {
+  return new Promise((resolve, reject) => {
+    if (!db) return reject(new Error('DB not ready'));
+    const tx = db.transaction('store', 'readwrite');
+    const req = tx.objectStore('store').put(val, key);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// ==================== Virtual File System ====================
+const defaultFS = {
+  '/': { type: 'dir', name: '/', children: ['Home', 'Documents', 'Pictures', 'System'] },
+  '/Home': { type: 'dir', name: 'Home', children: ['Welcome.txt', 'Notes'] },
+  '/Home/Welcome.txt': { type: 'file', name: 'Welcome.txt', content: 'Nebula OS へようこそ！\n\nスタートメニューからアプリを起動できます。\nファイルマネージャーで仮想ファイルを操作できます。', modified: Date.now() },
+  '/Home/Notes': { type: 'dir', name: 'Notes', children: [] },
+  '/Documents': { type: 'dir', name: 'Documents', children: ['todo.md'] },
+  '/Documents/todo.md': { type: 'file', name: 'todo.md', content: '# Todo\n- [ ] 壁紙を変える\n- [ ] ターミナルを試す\n', modified: Date.now() },
+  '/Pictures': { type: 'dir', name: 'Pictures', children: [] },
+  '/System': { type: 'dir', name: 'System', children: ['readme.txt'] },
+  '/System/readme.txt': { type: 'file', name: 'readme.txt', content: 'System folder. Do not modify critical files.', modified: Date.now() },
+};
+
+let fs = structuredClone(defaultFS);
+
+function normalizePath(p) {
+  if (!p || p === '/') return '/';
+  p = p.replace(/\/+/g, '/');
+  if (!p.startsWith('/')) p = '/' + p;
+  if (p.length > 1 && p.endsWith('/')) p = p.slice(0, -1);
+  return p;
+}
+
+function pathJoin(...parts) {
+  let p = parts.join('/');
+  return normalizePath(p);
+}
+
+function pathBasename(p) {
+  p = normalizePath(p);
+  if (p === '/') return '/';
+  return p.split('/').pop();
+}
+
+function pathDirname(p) {
+  p = normalizePath(p);
+  if (p === '/') return '/';
+  const parts = p.split('/');
+  parts.pop();
+  return parts.length <= 1 ? '/' : parts.join('/');
+}
+
+function fsExists(path) {
+  return !!fs[normalizePath(path)];
+}
+
+function fsGet(path) {
+  return fs[normalizePath(path)] || null;
+}
+
+function fsList(path) {
+  path = normalizePath(path);
+  const node = fs[path];
+  if (!node || node.type !== 'dir') return [];
+  return (node.children || []).map(name => {
+    const full = path === '/' ? '/' + name : path + '/' + name;
+    return { ...fs[full], path: full };
+  }).filter(Boolean);
+}
+
+function fsMkdir(path) {
+  path = normalizePath(path);
+  if (fs[path]) throw new Error('Already exists');
+  const parent = pathDirname(path);
+  const name = pathBasename(path);
+  if (!fs[parent] || fs[parent].type !== 'dir') throw new Error('Parent not found');
+  fs[path] = { type: 'dir', name, children: [] };
+  if (!fs[parent].children.includes(name)) fs[parent].children.push(name);
+  saveFS();
+}
+
+function fsWrite(path, content) {
+  path = normalizePath(path);
+  const parent = pathDirname(path);
+  const name = pathBasename(path);
+  if (!fs[parent] || fs[parent].type !== 'dir') throw new Error('Parent not found');
+  if (fs[path] && fs[path].type === 'dir') throw new Error('Is a directory');
+  const isNew = !fs[path];
+  fs[path] = { type: 'file', name, content: String(content), modified: Date.now() };
+  if (isNew && !fs[parent].children.includes(name)) fs[parent].children.push(name);
+  saveFS();
+}
+
+function fsRead(path) {
+  path = normalizePath(path);
+  const node = fs[path];
+  if (!node) throw new Error('Not found');
+  if (node.type !== 'file') throw new Error('Is a directory');
+  return node.content;
+}
+
+function fsDelete(path) {
+  path = normalizePath(path);
+  if (path === '/') throw new Error('Cannot delete root');
+  const node = fs[path];
+  if (!node) throw new Error('Not found');
+  if (node.type === 'dir' && node.children.length) throw new Error('Directory not empty');
+  const parent = pathDirname(path);
+  const name = pathBasename(path);
+  if (fs[parent]) {
+    fs[parent].children = fs[parent].children.filter(c => c !== name);
+  }
+  delete fs[path];
+  saveFS();
+}
+
+function fsRename(oldPath, newName) {
+  oldPath = normalizePath(oldPath);
+  if (oldPath === '/') throw new Error('Cannot rename root');
+  const node = fs[oldPath];
+  if (!node) throw new Error('Not found');
+  const parent = pathDirname(oldPath);
+  const newPath = pathJoin(parent, newName);
+  if (fs[newPath]) throw new Error('Target exists');
+  // Move recursively for dirs
+  const move = (from, to) => {
+    const n = fs[from];
+    if (!n) return;
+    fs[to] = { ...n, name: pathBasename(to) };
+    if (n.type === 'dir') {
+      fs[to].children = [...(n.children || [])];
+      for (const c of n.children || []) {
+        move(pathJoin(from, c), pathJoin(to, c));
+      }
+    }
+    delete fs[from];
+  };
+  move(oldPath, newPath);
+  if (fs[parent]) {
+    fs[parent].children = fs[parent].children.map(c => c === pathBasename(oldPath) ? newName : c);
+  }
+  saveFS();
+}
+
+function fsMove(src, destDir) {
+  src = normalizePath(src);
+  destDir = normalizePath(destDir);
+  if (src === '/') throw new Error('Cannot move root');
+  const node = fs[src];
+  if (!node) throw new Error('Source not found');
+  if (!fs[destDir] || fs[destDir].type !== 'dir') throw new Error('Dest not a directory');
+  const name = pathBasename(src);
+  const newPath = pathJoin(destDir, name);
+  if (fs[newPath]) throw new Error('Target exists');
+  const parent = pathDirname(src);
+  const move = (from, to) => {
+    const n = fs[from];
+    if (!n) return;
+    fs[to] = { ...n, name: pathBasename(to) };
+    if (n.type === 'dir') {
+      fs[to].children = [...(n.children || [])];
+      for (const c of n.children || []) {
+        move(pathJoin(from, c), pathJoin(to, c));
+      }
+    }
+    delete fs[from];
+  };
+  move(src, newPath);
+  if (fs[parent]) fs[parent].children = fs[parent].children.filter(c => c !== name);
+  if (!fs[destDir].children.includes(name)) fs[destDir].children.push(name);
+  saveFS();
+}
+
+function fsSearch(query, base = '/') {
+  query = query.toLowerCase();
+  const results = [];
+  const walk = (p) => {
+    const node = fs[p];
+    if (!node) return;
+    if (node.name.toLowerCase().includes(query)) results.push({ path: p, ...node });
+    if (node.type === 'dir') {
+      for (const c of node.children || []) walk(pathJoin(p, c));
+    }
+  };
+  walk(normalizePath(base));
+  return results;
+}
+
+async function saveFS() {
+  try {
+    await idbSet('fs', fs);
+  } catch (e) {
+    notify('ファイルシステムの保存に失敗しました', 'error');
+  }
+}
+
+async function loadFS() {
+  try {
+    const saved = await idbGet('fs');
+    if (saved) fs = saved;
+  } catch (e) {
+    console.warn('FS load failed', e);
+  }
+}
+
+// ==================== Settings ====================
+const defaultSettings = {
+  theme: 'dark',
+  wallpaper: 'gradient1',
+  fontSize: 14,
+  clockFormat: '24h',
+  desktopIcons: true,
+};
+
+let settings = { ...defaultSettings };
+
+const wallpapers = {
+  gradient1: 'linear-gradient(135deg, #0f0c29, #302b63, #24243e)',
+  gradient2: 'linear-gradient(135deg, #1a1a2e, #16213e, #0f3460)',
+  gradient3: 'linear-gradient(160deg, #0d1b2a, #1b263b, #415a77)',
+  gradient4: 'linear-gradient(135deg, #2b1055, #7597de)',
+  solid: 'var(--bg-primary)',
+  aurora: 'linear-gradient(135deg, #0f2027, #203a43, #2c5364)',
+};
+
+async function saveSettings() {
+  try {
+    await idbSet('settings', settings);
+  } catch (e) {
+    notify('設定の保存に失敗しました', 'error');
+  }
+}
+
+async function loadSettings() {
+  try {
+    const s = await idbGet('settings');
+    if (s) settings = { ...defaultSettings, ...s };
+  } catch (e) {}
+  applySettings();
+}
+
+function applySettings() {
+  document.documentElement.setAttribute('data-theme', settings.theme);
+  const desk = $('#desktop');
+  desk.style.background = wallpapers[settings.wallpaper] || wallpapers.gradient1;
+  document.documentElement.style.fontSize = (settings.fontSize / 14) * 16 + 'px';
+  updateClock();
+}
+
+// ==================== Notifications ====================
+function notify(msg, type = 'info', duration = 3500) {
+  const el = document.createElement('div');
+  el.className = 'notification';
+  el.innerHTML = `<div class="msg">${msg}</div><button class="close-n">✕</button>`;
+  $('#notifications').appendChild(el);
+  const close = () => el.remove();
+  el.querySelector('.close-n').onclick = close;
+  setTimeout(close, duration);
+}
+
+// ==================== Window Manager ====================
+let windows = [];
+let zCounter = 100;
+let activeWindowId = null;
+
+const apps = {
+  files: { id: 'files', name: 'ファイル', icon: '📁', create: createFileManager },
+  editor: { id: 'editor', name: 'テキストエディタ', icon: '📝', create: createEditor },
+  calc: { id: 'calc', name: '電卓', icon: '🧮', create: createCalculator },
+  terminal: { id: 'terminal', name: 'ターミナル', icon: '💻', create: createTerminal },
+  settings: { id: 'settings', name: '設定', icon: '⚙️', create: createSettings },
+};
+
+function createWindow(appId, opts = {}) {
+  const app = apps[appId];
+  if (!app) return null;
+  const id = uid();
+  const w = {
+    id,
+    appId,
+    title: opts.title || app.name,
+    x: opts.x ?? 60 + (windows.length % 6) * 30,
+    y: opts.y ?? 40 + (windows.length % 6) * 30,
+    width: opts.width ?? 640,
+    height: opts.height ?? 420,
+    minimized: false,
+    maximized: false,
+    prevRect: null,
+    z: ++zCounter,
+  };
+  windows.push(w);
+  activeWindowId = id;
+
+  const el = document.createElement('div');
+  el.className = 'window';
+  el.dataset.id = id;
+  el.style.cssText = `left:${w.x}px;top:${w.y}px;width:${w.width}px;height:${w.height}px;z-index:${w.z}`;
+
+  el.innerHTML = `
+    <div class="titlebar">
+      <span class="title">${app.icon} ${w.title}</span>
+      <div class="titlebar-btns">
+        <button class="titlebar-btn min" title="最小化">─</button>
+        <button class="titlebar-btn max" title="最大化">□</button>
+        <button class="titlebar-btn close" title="閉じる">✕</button>
+      </div>
+    </div>
+    <div class="window-content"></div>
+    <div class="resize-handle"></div>
+  `;
+
+  $('#desktop').appendChild(el);
+  const content = el.querySelector('.window-content');
+  app.create(content, w, el);
+
+  // Titlebar drag
+  const titlebar = el.querySelector('.titlebar');
+  let dragging = false, ox = 0, oy = 0;
+  titlebar.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.titlebar-btn')) return;
+    if (w.maximized) return;
+    dragging = true;
+    ox = e.clientX - w.x;
+    oy = e.clientY - w.y;
+    titlebar.setPointerCapture(e.pointerId);
+    focusWindow(id);
+  });
+  titlebar.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    w.x = e.clientX - ox;
+    w.y = clamp(e.clientY - oy, 0, window.innerHeight - varTaskbar() - 40);
+    el.style.left = w.x + 'px';
+    el.style.top = w.y + 'px';
+  });
+  titlebar.addEventListener('pointerup', () => { dragging = false; saveWindowState(); });
+
+  // Resize
+  const handle = el.querySelector('.resize-handle');
+  let resizing = false, sx, sy, sw, sh;
+  handle.addEventListener('pointerdown', (e) => {
+    if (w.maximized) return;
+    resizing = true;
+    sx = e.clientX; sy = e.clientY; sw = w.width; sh = w.height;
+    handle.setPointerCapture(e.pointerId);
+    e.stopPropagation();
+    focusWindow(id);
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (!resizing) return;
+    w.width = Math.max(280, sw + (e.clientX - sx));
+    w.height = Math.max(200, sh + (e.clientY - sy));
+    el.style.width = w.width + 'px';
+    el.style.height = w.height + 'px';
+  });
+  handle.addEventListener('pointerup', () => { resizing = false; saveWindowState(); });
+
+  // Buttons
+  el.querySelector('.min').onclick = () => minimizeWindow(id);
+  el.querySelector('.max').onclick = () => toggleMaximize(id);
+  el.querySelector('.close').onclick = () => closeWindow(id);
+  el.addEventListener('mousedown', () => focusWindow(id));
+
+  updateTaskbar();
+  saveWindowState();
+  return w;
+}
+
+function varTaskbar() {
+  return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--taskbar-h')) || 48;
+}
+
+function focusWindow(id) {
+  const w = windows.find(x => x.id === id);
+  if (!w || w.minimized) return;
+  w.z = ++zCounter;
+  activeWindowId = id;
+  const el = $(`.window[data-id="${id}"]`);
+  if (el) el.style.zIndex = w.z;
+  updateTaskbar();
+}
+
+function minimizeWindow(id) {
+  const w = windows.find(x => x.id === id);
+  if (!w) return;
+  w.minimized = true;
+  const el = $(`.window[data-id="${id}"]`);
+  if (el) el.classList.add('minimized');
+  if (activeWindowId === id) activeWindowId = null;
+  updateTaskbar();
+  saveWindowState();
+}
+
+function restoreWindow(id) {
+  const w = windows.find(x => x.id === id);
+  if (!w) return;
+  w.minimized = false;
+  const el = $(`.window[data-id="${id}"]`);
+  if (el) el.classList.remove('minimized');
+  focusWindow(id);
+  saveWindowState();
+}
+
+function toggleMaximize(id) {
+  const w = windows.find(x => x.id === id);
+  if (!w) return;
+  const el = $(`.window[data-id="${id}"]`);
+  if (!el) return;
+  if (w.maximized) {
+    w.maximized = false;
+    Object.assign(w, w.prevRect);
+    el.classList.remove('maximized');
+    el.style.left = w.x + 'px';
+    el.style.top = w.y + 'px';
+    el.style.width = w.width + 'px';
+    el.style.height = w.height + 'px';
+  } else {
+    w.prevRect = { x: w.x, y: w.y, width: w.width, height: w.height };
+    w.maximized = true;
+    el.classList.add('maximized');
+    el.style.left = '0';
+    el.style.top = '0';
+    el.style.width = '100%';
+    el.style.height = `calc(100% - ${varTaskbar()}px)`;
+  }
+  saveWindowState();
+}
+
+function closeWindow(id) {
+  windows = windows.filter(x => x.id !== id);
+  const el = $(`.window[data-id="${id}"]`);
+  if (el) el.remove();
+  if (activeWindowId === id) activeWindowId = null;
+  updateTaskbar();
+  saveWindowState();
+}
+
+function launchApp(appId, opts) {
+  // Reuse existing for single-instance preference on some apps
+  const existing = windows.find(w => w.appId === appId && !w.minimized);
+  if (existing && ['settings', 'calc'].includes(appId)) {
+    focusWindow(existing.id);
+    return existing;
+  }
+  return createWindow(appId, opts);
+}
+
+function updateTaskbar() {
+  const bar = $('#taskbar-apps');
+  bar.innerHTML = '';
+  const seen = new Set();
+  for (const w of windows) {
+    if (seen.has(w.appId)) continue;
+    seen.add(w.appId);
+    const app = apps[w.appId];
+    const btn = document.createElement('button');
+    btn.className = 'taskbar-btn' + (windows.some(x => x.appId === w.appId && !x.minimized && x.id === activeWindowId) ? ' active' : '');
+    btn.innerHTML = `<span class="app-icon">${app.icon}</span>`;
+    btn.title = app.name;
+    btn.onclick = () => {
+      const list = windows.filter(x => x.appId === w.appId);
+      const top = list.find(x => !x.minimized) || list[0];
+      if (top.minimized) restoreWindow(top.id);
+      else if (activeWindowId === top.id) minimizeWindow(top.id);
+      else focusWindow(top.id);
+    };
+    bar.appendChild(btn);
+  }
+}
+
+async function saveWindowState() {
+  try {
+    const data = windows.map(w => ({
+      id: w.id, appId: w.appId, title: w.title,
+      x: w.x, y: w.y, width: w.width, height: w.height,
+      minimized: w.minimized, maximized: w.maximized, prevRect: w.prevRect
+    }));
+    await idbSet('windows', data);
+  } catch (e) {}
+}
+
+async function loadWindowState() {
+  try {
+    const data = await idbGet('windows');
+    if (!data || !data.length) return;
+    for (const s of data) {
+      const w = createWindow(s.appId, { title: s.title, x: s.x, y: s.y, width: s.width, height: s.height });
+      if (w) {
+        w.minimized = s.minimized;
+        w.maximized = s.maximized;
+        w.prevRect = s.prevRect;
+        const el = $(`.window[data-id="${w.id}"]`);
+        if (s.minimized && el) el.classList.add('minimized');
+        if (s.maximized && el) {
+          el.classList.add('maximized');
+          el.style.left = '0'; el.style.top = '0';
+          el.style.width = '100%';
+          el.style.height = `calc(100% - ${varTaskbar()}px)`;
+        }
+      }
+    }
+  } catch (e) {}
+}
+
+// ==================== Apps ====================
+
+// --- File Manager ---
+function createFileManager(container, win) {
+  let currentPath = '/Home';
+  let selected = null;
+
+  container.innerHTML = `
+    <div class="app-toolbar">
+      <button class="btn" data-act="up">↑ 上へ</button>
+      <button class="btn" data-act="newfile">新規ファイル</button>
+      <button class="btn" data-act="newfolder">新規フォルダ</button>
+      <button class="btn" data-act="rename">名前変更</button>
+      <button class="btn danger" data-act="delete">削除</button>
+      <input type="text" id="fm-search" placeholder="検索..." style="margin-left:auto;width:140px">
+    </div>
+    <div class="fm-layout">
+      <div class="fm-sidebar" id="fm-side"></div>
+      <div class="fm-main">
+        <div class="path-bar" id="fm-path" style="padding:6px 12px"></div>
+        <div class="fm-list" id="fm-list"></div>
+      </div>
+    </div>
+  `;
+
+  const listEl = $('#fm-list', container);
+  const pathEl = $('#fm-path', container);
+  const sideEl = $('#fm-side', container);
+
+  function renderSidebar() {
+    const roots = ['/', '/Home', '/Documents', '/Pictures', '/System'];
+    sideEl.innerHTML = roots.map(p => {
+      const n = fsGet(p);
+      if (!n) return '';
+      return `<div class="fm-sidebar-item ${p === currentPath || currentPath.startsWith(p + '/') ? 'active' : ''}" data-path="${p}">
+        <span>${p === '/' ? '💾' : '📂'}</span> ${n.name === '/' ? 'ルート' : n.name}
+      </div>`;
+    }).join('');
+    $$('.fm-sidebar-item', sideEl).forEach(el => {
+      el.onclick = () => { currentPath = el.dataset.path; selected = null; render(); };
+    });
+  }
+
+  function render() {
+    pathEl.textContent = currentPath;
+    renderSidebar();
+    const items = fsList(currentPath);
+    listEl.innerHTML = items.map(item => `
+      <div class="fm-item ${selected === item.path ? 'selected' : ''}" data-path="${item.path}" data-type="${item.type}">
+        <span class="icon">${item.type === 'dir' ? '📁' : '📄'}</span>
+        <span class="name">${item.name}</span>
+        <span class="meta">${item.type === 'file' ? formatSize(item.content) : ''}</span>
+      </div>
+    `).join('') || '<div style="padding:20px;color:var(--text-muted);font-size:13px">空のフォルダ</div>';
+
+    $$('.fm-item', listEl).forEach(el => {
+      el.onclick = (e) => {
+        selected = el.dataset.path;
+        $$('.fm-item', listEl).forEach(x => x.classList.remove('selected'));
+        el.classList.add('selected');
+      };
+      el.ondblclick = () => {
+        if (el.dataset.type === 'dir') {
+          currentPath = el.dataset.path;
+          selected = null;
+          render();
+        } else {
+          openFileInEditor(el.dataset.path);
+        }
+      };
+    });
+  }
+
+  function formatSize(c) {
+    if (c == null) return '';
+    const n = String(c).length;
+    return n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+  }
+
+  container.querySelector('[data-act="up"]').onclick = () => {
+    if (currentPath !== '/') {
+      currentPath = pathDirname(currentPath);
+      selected = null;
+      render();
+    }
+  };
+  container.querySelector('[data-act="newfile"]').onclick = () => {
+    const name = prompt('ファイル名:', '新規ファイル.txt');
+    if (!name) return;
+    try {
+      fsWrite(pathJoin(currentPath, name), '');
+      render();
+      notify('ファイルを作成しました');
+    } catch (e) { notify(e.message, 'error'); }
+  };
+  container.querySelector('[data-act="newfolder"]').onclick = () => {
+    const name = prompt('フォルダ名:', '新しいフォルダ');
+    if (!name) return;
+    try {
+      fsMkdir(pathJoin(currentPath, name));
+      render();
+      notify('フォルダを作成しました');
+    } catch (e) { notify(e.message, 'error'); }
+  };
+  container.querySelector('[data-act="rename"]').onclick = () => {
+    if (!selected) return notify('項目を選択してください');
+    const old = pathBasename(selected);
+    const name = prompt('新しい名前:', old);
+    if (!name || name === old) return;
+    try {
+      fsRename(selected, name);
+      selected = pathJoin(pathDirname(selected), name);
+      render();
+      notify('名前を変更しました');
+    } catch (e) { notify(e.message, 'error'); }
+  };
+  container.querySelector('[data-act="delete"]').onclick = () => {
+    if (!selected) return notify('項目を選択してください');
+    if (!confirm(`「${pathBasename(selected)}」を削除しますか？`)) return;
+    try {
+      fsDelete(selected);
+      selected = null;
+      render();
+      notify('削除しました');
+    } catch (e) { notify(e.message, 'error'); }
+  };
+  $('#fm-search', container).oninput = (e) => {
+    const q = e.target.value.trim();
+    if (!q) { render(); return; }
+    const results = fsSearch(q);
+    listEl.innerHTML = results.map(item => `
+      <div class="fm-item" data-path="${item.path}" data-type="${item.type}">
+        <span class="icon">${item.type === 'dir' ? '📁' : '📄'}</span>
+        <span class="name">${item.path}</span>
+      </div>
+    `).join('') || '<div style="padding:20px;color:var(--text-muted)">見つかりません</div>';
+    $$('.fm-item', listEl).forEach(el => {
+      el.ondblclick = () => {
+        if (el.dataset.type === 'dir') {
+          currentPath = el.dataset.path; selected = null; e.target.value = ''; render();
+        } else openFileInEditor(el.dataset.path);
+      };
+    });
+  };
+
+  render();
+}
+
+function openFileInEditor(path) {
+  const w = launchApp('editor', { title: pathBasename(path) });
+  // Delay to let editor init, then load
+  setTimeout(() => {
+    const el = $(`.window[data-id="${w.id}"]`);
+    if (el && el._loadFile) el._loadFile(path);
+  }, 50);
+}
+
+// --- Text Editor ---
+function createEditor(container, win, winEl) {
+  let currentPath = null;
+  let dirty = false;
+  let saveTimer = null;
+
+  container.innerHTML = `
+    <div class="app-toolbar">
+      <button class="btn" data-act="open">開く</button>
+      <button class="btn primary" data-act="save">保存</button>
+      <button class="btn" data-act="saveas">名前を付けて保存</button>
+      <span style="margin-left:auto;font-size:12px;color:var(--text-muted)" id="ed-path">未保存</span>
+    </div>
+    <textarea class="editor-area" id="ed-area" spellcheck="false"></textarea>
+    <div class="editor-status" id="ed-status">行 1, 列 1</div>
+  `;
+
+  const area = $('#ed-area', container);
+  const pathLabel = $('#ed-path', container);
+  const status = $('#ed-status', container);
+
+  function updateStatus() {
+    const pos = area.selectionStart;
+    const lines = area.value.slice(0, pos).split('\n');
+    status.textContent = `行 ${lines.length}, 列 ${lines[lines.length - 1].length + 1}` + (dirty ? '  • 未保存' : '');
+  }
+
+  area.addEventListener('input', () => {
+    dirty = true;
+    updateStatus();
+    clearTimeout(saveTimer);
+    if (currentPath) {
+      saveTimer = setTimeout(() => {
+        try {
+          fsWrite(currentPath, area.value);
+          dirty = false;
+          updateStatus();
+        } catch (e) { notify('自動保存に失敗: ' + e.message, 'error'); }
+      }, 800);
+    }
+  });
+  area.addEventListener('keyup', updateStatus);
+  area.addEventListener('click', updateStatus);
+
+  function loadFile(path) {
+    try {
+      area.value = fsRead(path);
+      currentPath = path;
+      pathLabel.textContent = path;
+      dirty = false;
+      win.title = pathBasename(path);
+      const t = winEl.querySelector('.title');
+      if (t) t.textContent = `📝 ${win.title}`;
+      updateStatus();
+    } catch (e) { notify(e.message, 'error'); }
+  }
+
+  winEl._loadFile = loadFile;
+
+  container.querySelector('[data-act="open"]').onclick = () => {
+    const path = prompt('開くファイルのパス:', currentPath || '/Home/');
+    if (path) loadFile(path);
+  };
+  container.querySelector('[data-act="save"]').onclick = () => {
+    if (!currentPath) {
+      container.querySelector('[data-act="saveas"]').click();
+      return;
+    }
+    try {
+      fsWrite(currentPath, area.value);
+      dirty = false;
+      updateStatus();
+      notify('保存しました');
+    } catch (e) { notify(e.message, 'error'); }
+  };
+  container.querySelector('[data-act="saveas"]').onclick = () => {
+    const path = prompt('保存先パス:', currentPath || '/Home/untitled.txt');
+    if (!path) return;
+    try {
+      fsWrite(path, area.value);
+      currentPath = normalizePath(path);
+      pathLabel.textContent = currentPath;
+      dirty = false;
+      win.title = pathBasename(currentPath);
+      const t = winEl.querySelector('.title');
+      if (t) t.textContent = `📝 ${win.title}`;
+      updateStatus();
+      notify('保存しました');
+    } catch (e) { notify(e.message, 'error'); }
+  };
+}
+
+// --- Calculator ---
+function createCalculator(container) {
+  let expr = '';
+  let history = [];
+
+  container.innerHTML = `
+    <div class="calc-display" id="calc-disp">0</div>
+    <div class="calc-history" id="calc-hist"></div>
+    <div class="calc-keys">
+      <button class="calc-key fn" data-k="C">C</button>
+      <button class="calc-key fn" data-k="⌫">⌫</button>
+      <button class="calc-key fn" data-k="%">%</button>
+      <button class="calc-key op" data-k="/">÷</button>
+      <button class="calc-key" data-k="7">7</button>
+      <button class="calc-key" data-k="8">8</button>
+      <button class="calc-key" data-k="9">9</button>
+      <button class="calc-key op" data-k="*">×</button>
+      <button class="calc-key" data-k="4">4</button>
+      <button class="calc-key" data-k="5">5</button>
+      <button class="calc-key" data-k="6">6</button>
+      <button class="calc-key op" data-k="-">−</button>
+      <button class="calc-key" data-k="1">1</button>
+      <button class="calc-key" data-k="2">2</button>
+      <button class="calc-key" data-k="3">3</button>
+      <button class="calc-key op" data-k="+">+</button>
+      <button class="calc-key" data-k="0">0</button>
+      <button class="calc-key" data-k=".">.</button>
+      <button class="calc-key fn" data-k="sqrt">√</button>
+      <button class="calc-key fn" data-k="sq">x²</button>
+      <button class="calc-key eq" data-k="=">=</button>
+    </div>
+  `;
+
+  const disp = $('#calc-disp', container);
+  const hist = $('#calc-hist', container);
+
+  function update() {
+    disp.textContent = expr || '0';
+    hist.innerHTML = history.slice(-5).reverse().map(h => `<div>${h}</div>`).join('');
+  }
+
+  function safeEval(s) {
+    // Very restricted evaluator
+    s = s.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+    if (!/^[\d+\-*/().%\s]+$/.test(s)) throw new Error('Invalid');
+    // eslint-disable-next-line no-new-func
+    return Function(`"use strict"; return (${s})`)();
+  }
+
+  container.querySelectorAll('.calc-key').forEach(btn => {
+    btn.onclick = () => {
+      const k = btn.dataset.k;
+      try {
+        if (k === 'C') { expr = ''; }
+        else if (k === '⌫') { expr = expr.slice(0, -1); }
+        else if (k === '=') {
+          const result = safeEval(expr);
+          history.push(`${expr} = ${result}`);
+          expr = String(result);
+        } else if (k === 'sqrt') {
+          const v = safeEval(expr || '0');
+          history.push(`√(${expr || 0}) = ${Math.sqrt(v)}`);
+          expr = String(Math.sqrt(v));
+        } else if (k === 'sq') {
+          const v = safeEval(expr || '0');
+          history.push(`(${expr || 0})² = ${v * v}`);
+          expr = String(v * v);
+        } else if (k === '%') {
+          expr += '/100';
+        } else {
+          expr += k;
+        }
+      } catch (e) {
+        expr = 'Error';
+        setTimeout(() => { expr = ''; update(); }, 800);
+      }
+      update();
+    };
+  });
+  update();
+}
+
+// --- Terminal ---
+function createTerminal(container) {
+  let cwd = '/Home';
+  let history = [];
+  let histIdx = -1;
+
+  container.style.display = 'flex';
+  container.style.flexDirection = 'column';
+  container.style.height = '100%';
+  container.innerHTML = `
+    <div class="term-output" id="term-out"></div>
+    <div class="term-input-line">
+      <span class="term-prompt" id="term-prompt"></span>
+      <input class="term-input" id="term-in" autocomplete="off" spellcheck="false">
+    </div>
+  `;
+
+  const out = $('#term-out', container);
+  const input = $('#term-in', container);
+  const promptEl = $('#term-prompt', container);
+
+  function print(text, cls = '') {
+    const line = document.createElement('div');
+    line.className = 'term-line ' + cls;
+    line.textContent = text;
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function setPrompt() {
+    promptEl.textContent = `nebula:${cwd}$ `;
+  }
+
+  const commands = {
+    help() {
+      print('Available commands:');
+      print('  help              このヘルプ');
+      print('  clear             画面クリア');
+      print('  ls [path]         一覧表示');
+      print('  cd <path>         ディレクトリ移動');
+      print('  pwd               現在のパス');
+      print('  cat <file>        ファイル内容表示');
+      print('  touch <file>      空ファイル作成');
+      print('  mkdir <dir>       フォルダ作成');
+      print('  rm <path>         削除');
+      print('  echo <text>       テキスト出力');
+      print('  date              日時');
+      print('  whoami            ユーザー名');
+      print('  neofetch          システム情報');
+      print('  history           コマンド履歴');
+    },
+    clear() { out.innerHTML = ''; },
+    ls(args) {
+      const p = args[0] ? resolve(args[0]) : cwd;
+      try {
+        const items = fsList(p);
+        if (!items.length) print('(empty)');
+        else items.forEach(i => print(`${i.type === 'dir' ? 'd' : '-'}  ${i.name}`));
+      } catch (e) { print('ls: ' + e.message); }
+    },
+    cd(args) {
+      if (!args[0]) { cwd = '/Home'; return; }
+      let target = resolve(args[0]);
+      const node = fsGet(target);
+      if (!node) { print('cd: no such directory'); return; }
+      if (node.type !== 'dir') { print('cd: not a directory'); return; }
+      cwd = target;
+    },
+    pwd() { print(cwd); },
+    cat(args) {
+      if (!args[0]) { print('cat: missing operand'); return; }
+      try { print(fsRead(resolve(args[0]))); }
+      catch (e) { print('cat: ' + e.message); }
+    },
+    touch(args) {
+      if (!args[0]) { print('touch: missing operand'); return; }
+      try { fsWrite(resolve(args[0]), fsExists(resolve(args[0])) ? fsRead(resolve(args[0])) : ''); print('OK'); }
+      catch (e) { print('touch: ' + e.message); }
+    },
+    mkdir(args) {
+      if (!args[0]) { print('mkdir: missing operand'); return; }
+      try { fsMkdir(resolve(args[0])); print('OK'); }
+      catch (e) { print('mkdir: ' + e.message); }
+    },
+    rm(args) {
+      if (!args[0]) { print('rm: missing operand'); return; }
+      try { fsDelete(resolve(args[0])); print('OK'); }
+      catch (e) { print('rm: ' + e.message); }
+    },
+    echo(args) { print(args.join(' ')); },
+    date() { print(new Date().toString()); },
+    whoami() { print('nebula-user'); },
+    neofetch() {
+      print('        ▄▄▄▄▄▄▄');
+      print('      ▄█▀▀▀▀▀▀▀█▄     Nebula OS');
+      print('     █▀  ▄▄▄▄  ▀█    --------');
+      print('     █  █    █  █    OS: Nebula Web OS');
+      print('     █  █▄▄▄▄█  █    Shell: nebula-sh');
+      print('     ▀█▄▄▄▄▄▄▄█▀     Resolution: ' + window.innerWidth + 'x' + window.innerHeight);
+      print('                     Theme: ' + settings.theme);
+    },
+    history() { history.forEach((h, i) => print(`  ${i + 1}  ${h}`)); },
+  };
+
+  function resolve(p) {
+    if (p.startsWith('/')) return normalizePath(p);
+    return pathJoin(cwd, p);
+  }
+
+  function run(line) {
+    line = line.trim();
+    if (!line) return;
+    history.push(line);
+    histIdx = history.length;
+    print(`nebula:${cwd}$ ${line}`);
+    const parts = line.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
+    const cmd = parts[0];
+    const args = parts.slice(1).map(a => a.replace(/^"|"$/g, ''));
+    if (commands[cmd]) {
+      try { commands[cmd](args); } catch (e) { print('Error: ' + e.message); }
+    } else {
+      print(`command not found: ${cmd}. Type 'help' for list.`);
+    }
+    setPrompt();
+  }
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      run(input.value);
+      input.value = '';
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (histIdx > 0) { histIdx--; input.value = history[histIdx] || ''; }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (histIdx < history.length - 1) { histIdx++; input.value = history[histIdx] || ''; }
+      else { histIdx = history.length; input.value = ''; }
+    }
+  });
+
+  setPrompt();
+  print('Nebula Shell v1.0 — type "help" for commands.');
+  input.focus();
+  container.addEventListener('click', () => input.focus());
+}
+
+// --- Settings ---
+function createSettings(container) {
+  container.innerHTML = `
+    <div class="settings-section">
+      <h3>外観</h3>
+      <div class="settings-row">
+        <label>テーマ</label>
+        <select id="set-theme">
+          <option value="dark">ダーク</option>
+          <option value="light">ライト</option>
+        </select>
+      </div>
+      <div class="settings-row" style="flex-direction:column;align-items:stretch">
+        <label style="margin-bottom:8px">壁紙</label>
+        <div class="wallpaper-grid" id="wp-grid"></div>
+      </div>
+      <div class="settings-row">
+        <label>フォントサイズ</label>
+        <input type="number" id="set-font" min="12" max="20" style="width:70px">
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>時計</h3>
+      <div class="settings-row">
+        <label>表示形式</label>
+        <select id="set-clock">
+          <option value="24h">24時間</option>
+          <option value="12h">12時間</option>
+        </select>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>データ</h3>
+      <div class="settings-row">
+        <label>仮想ファイルシステムをリセット</label>
+        <button class="btn danger" id="set-reset-fs">リセット</button>
+      </div>
+      <div class="settings-row">
+        <label>ウィンドウ状態をクリア</label>
+        <button class="btn" id="set-clear-win">クリア</button>
+      </div>
+    </div>
+    <div class="settings-section">
+      <h3>アプリ一覧</h3>
+      <div id="set-apps" style="font-size:13px;line-height:1.8"></div>
+    </div>
+  `;
+
+  const themeSel = $('#set-theme', container);
+  const fontIn = $('#set-font', container);
+  const clockSel = $('#set-clock', container);
+  themeSel.value = settings.theme;
+  fontIn.value = settings.fontSize;
+  clockSel.value = settings.clockFormat;
+
+  const grid = $('#wp-grid', container);
+  Object.entries(wallpapers).forEach(([k, v]) => {
+    const d = document.createElement('div');
+    d.className = 'wallpaper-opt' + (settings.wallpaper === k ? ' active' : '');
+    d.style.background = v;
+    d.title = k;
+    d.onclick = () => {
+      settings.wallpaper = k;
+      applySettings();
+      saveSettings();
+      $$('.wallpaper-opt', grid).forEach(x => x.classList.remove('active'));
+      d.classList.add('active');
+    };
+    grid.appendChild(d);
+  });
+
+  themeSel.onchange = () => { settings.theme = themeSel.value; applySettings(); saveSettings(); };
+  fontIn.onchange = () => { settings.fontSize = clamp(+fontIn.value, 12, 20); applySettings(); saveSettings(); };
+  clockSel.onchange = () => { settings.clockFormat = clockSel.value; applySettings(); saveSettings(); };
+
+  $('#set-reset-fs', container).onclick = async () => {
+    if (!confirm('ファイルシステムを初期状態に戻しますか？')) return;
+    fs = structuredClone(defaultFS);
+    await saveFS();
+    notify('ファイルシステムをリセットしました');
+  };
+  $('#set-clear-win', container).onclick = async () => {
+    windows.slice().forEach(w => closeWindow(w.id));
+    await idbSet('windows', []);
+    notify('ウィンドウ状態をクリアしました');
+  };
+
+  $('#set-apps', container).innerHTML = Object.values(apps).map(a =>
+    `${a.icon} ${a.name}`
+  ).join('<br>');
+}
+
+// ==================== Desktop & Start Menu ====================
+function renderDesktopIcons() {
+  const el = $('#desktop-icons');
+  el.innerHTML = Object.values(apps).map(a => `
+    <div class="desktop-icon" data-app="${a.id}">
+      <div class="icon-img">${a.icon}</div>
+      <span>${a.name}</span>
+    </div>
+  `).join('');
+  $$('.desktop-icon', el).forEach(icon => {
+    icon.ondblclick = () => launchApp(icon.dataset.app);
+  });
+}
+
+function renderStartMenu() {
+  const el = $('#start-apps');
+  el.innerHTML = Object.values(apps).map(a => `
+    <div class="start-app" data-app="${a.id}">
+      <div class="icon">${a.icon}</div>
+      <div class="name">${a.name}</div>
+    </div>
+  `).join('');
+  $$('.start-app', el).forEach(item => {
+    item.onclick = () => {
+      launchApp(item.dataset.app);
+      $('#start-menu').classList.remove('open');
+    };
+  });
+}
+
+// ==================== Clock ====================
+function updateClock() {
+  const now = new Date();
+  let h = now.getHours();
+  const m = String(now.getMinutes()).padStart(2, '0');
+  let str;
+  if (settings.clockFormat === '12h') {
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    str = `${h}:${m} ${ampm}`;
+  } else {
+    str = `${String(h).padStart(2, '0')}:${m}`;
+  }
+  const d = `${now.getMonth() + 1}/${now.getDate()}`;
+  $('#clock').textContent = `${d} ${str}`;
+}
+
+// ==================== Boot ====================
+async function boot() {
+  try {
+    await openDB();
+  } catch (e) {
+    console.error(e);
+    notify('データベースを開けませんでした。データは保存されません。', 'error', 6000);
+  }
+  await loadSettings();
+  await loadFS();
+  renderDesktopIcons();
+  renderStartMenu();
+  await loadWindowState();
+  updateClock();
+  setInterval(updateClock, 10000);
+
+  // Start button
+  $('#start-btn').onclick = (e) => {
+    e.stopPropagation();
+    $('#start-menu').classList.toggle('open');
+  };
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#start-menu') && !e.target.closest('#start-btn')) {
+      $('#start-menu').classList.remove('open');
+    }
+  });
+
+  // Desktop context (simple)
+  $('#desktop').addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.window')) return;
+    e.preventDefault();
+  });
+
+  // Welcome if first run
+  const greeted = await idbGet('greeted');
+  if (!greeted) {
+    setTimeout(() => {
+      notify('Nebula OS へようこそ！スタートメニューからアプリを起動できます。', 'info', 5000);
+      idbSet('greeted', true);
+    }, 600);
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

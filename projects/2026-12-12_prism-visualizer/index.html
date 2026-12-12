@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="D3.jsを用いたCSV/JSON対応のインタラクティブデータ可視化・マルチチャートダッシュボード構築ツール">
+<meta name="keywords" content="Data Visualization, D3.js, Dashboard, CSV, JSON, Analytics, Charts">
+<title>Prism Visualizer</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<style>
+:root {
+  --bg: #0b0e14;
+  --panel: #12161f;
+  --panel2: #1a2030;
+  --border: #2a3344;
+  --text: #e6eaf2;
+  --muted: #8b95a8;
+  --accent: #5b8def;
+  --accent2: #3dceac;
+  --danger: #e55c5c;
+  --warning: #e5a84b;
+  --radius: 10px;
+  --sidebar-w: 320px;
+  --font: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+}
+[data-theme="light"] {
+  --bg: #f0f2f7;
+  --panel: #ffffff;
+  --panel2: #f7f9fc;
+  --border: #d8dee9;
+  --text: #1a2030;
+  --muted: #6b7280;
+  --accent: #3b6fd9;
+  --accent2: #0d9f7e;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; font-family: var(--font); background: var(--bg); color: var(--text); overflow: hidden; }
+button, select, input, textarea { font-family: inherit; font-size: 13px; }
+button { cursor: pointer; border: none; background: var(--panel2); color: var(--text); border-radius: 6px; padding: 7px 12px; transition: 0.15s; border: 1px solid var(--border); }
+button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel2)); }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover { filter: brightness(1.08); }
+button.danger { color: var(--danger); }
+button.sm { padding: 4px 8px; font-size: 12px; }
+button.active { background: color-mix(in srgb, var(--accent) 20%, var(--panel2)); border-color: var(--accent); color: var(--accent); }
+input, select, textarea {
+  background: var(--panel2); border: 1px solid var(--border); color: var(--text);
+  border-radius: 6px; padding: 7px 10px; outline: none; width: 100%;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+.field { margin-bottom: 12px; }
+
+/* Layout */
+#app { display: grid; grid-template-columns: var(--sidebar-w) 1fr; height: 100vh; }
+#sidebar {
+  background: var(--panel); border-right: 1px solid var(--border);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+#sidebar-header {
+  padding: 14px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+#sidebar-header h1 { font-size: 15px; font-weight: 650; letter-spacing: -0.02em; }
+#sidebar-header .badge { font-size: 10px; background: var(--accent); color: #fff; padding: 2px 7px; border-radius: 99px; }
+#sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); }
+#sidebar-tabs button {
+  flex: 1; border: none; border-radius: 0; background: transparent;
+  padding: 10px 6px; font-size: 12px; color: var(--muted); border-bottom: 2px solid transparent;
+}
+#sidebar-tabs button.active { color: var(--accent); border-bottom-color: var(--accent); background: transparent; }
+#sidebar-body { flex: 1; overflow-y: auto; padding: 14px; }
+#main { display: flex; flex-direction: column; min-width: 0; }
+#toolbar {
+  height: 48px; background: var(--panel); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; padding: 0 12px; gap: 8px; flex-shrink: 0;
+}
+#toolbar .spacer { flex: 1; }
+#canvas-wrap { flex: 1; overflow: auto; padding: 12px; position: relative; background: var(--bg); }
+#dashboard {
+  display: grid; gap: 12px; min-height: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-auto-rows: minmax(280px, auto);
+}
+.chart-panel {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  display: flex; flex-direction: column; overflow: hidden; min-height: 280px;
+  position: relative;
+}
+.chart-panel.selected { outline: 2px solid var(--accent); outline-offset: -1px; }
+.chart-panel.span2 { grid-column: span 2; }
+.chart-panel.span-full { grid-column: 1 / -1; }
+.chart-header {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border-bottom: 1px solid var(--border); background: var(--panel2); flex-shrink: 0;
+}
+.chart-header .title { font-size: 13px; font-weight: 600; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: text; }
+.chart-header .title[contenteditable="true"] { outline: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+.chart-body { flex: 1; position: relative; min-height: 0; }
+.chart-body svg, .chart-body canvas { width: 100%; height: 100%; display: block; }
+.chart-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); font-size: 13px; text-align: center; padding: 20px;
+}
+.tooltip {
+  position: fixed; pointer-events: none; z-index: 9999;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+  max-width: 260px; display: none;
+}
+.tooltip strong { display: block; margin-bottom: 4px; }
+.tooltip .row-t { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+.tooltip .row-t span:last-child { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.section-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
+.chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font-size: 11px; padding: 3px 8px; border-radius: 99px; background: var(--panel2);
+  border: 1px solid var(--border); color: var(--muted); cursor: pointer;
+}
+.chip:hover, .chip.on { border-color: var(--accent); color: var(--accent); }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat-card {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+}
+.stat-card .label { font-size: 11px; color: var(--muted); }
+.stat-card .value { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.table-wrap { max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+table.data-preview { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--mono); }
+table.data-preview th, table.data-preview td { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+table.data-preview th { position: sticky; top: 0; background: var(--panel2); color: var(--muted); font-weight: 600; }
+.drop-zone {
+  border: 1.5px dashed var(--border); border-radius: 10px; padding: 18px; text-align: center;
+  color: var(--muted); font-size: 13px; cursor: pointer; transition: 0.15s;
+}
+.drop-zone:hover, .drop-zone.drag { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.msg { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.msg.error { color: var(--danger); }
+.msg.ok { color: var(--accent2); }
+.divider { height: 1px; background: var(--border); margin: 12px 0; }
+#status {
+  height: 28px; border-top: 1px solid var(--border); background: var(--panel);
+  display: flex; align-items: center; padding: 0 12px; font-size: 11px; color: var(--muted); gap: 12px;
+}
+.legend { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 4px 8px 8px; font-size: 11px; }
+.legend-item { display: flex; align-items: center; gap: 5px; }
+.legend-swatch { width: 10px; height: 10px; border-radius: 2px; }
+
+/* Time controls */
+#time-bar {
+  display: none; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--panel); border-bottom: 1px solid var(--border);
+}
+#time-bar.visible { display: flex; }
+#time-slider { flex: 1; }
+.axis path, .axis line { stroke: var(--border); }
+.axis text { fill: var(--muted); font-size: 10px; }
+.grid line { stroke: var(--border); stroke-opacity: 0.5; }
+.brush .selection { fill: var(--accent); fill-opacity: 0.15; stroke: var(--accent); }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+@media (max-width: 900px) {
+  #app { grid-template-columns: 1fr; }
+  #sidebar { display: none; }
+  #sidebar.open { display: flex; position: fixed; inset: 0; z-index: 100; width: 100%; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div id="sidebar-header">
+      <h1>Prism Visualizer</h1>
+      <span class="badge">D3</span>
+    </div>
+    <div id="sidebar-tabs">
+      <button data-tab="data" class="active">データ</button>
+      <button data-tab="chart">チャート</button>
+      <button data-tab="dash">ダッシュボード</button>
+      <button data-tab="stats">分析</button>
+    </div>
+    <div id="sidebar-body">
+      <!-- Data tab -->
+      <div id="tab-data">
+        <div class="field">
+          <label>サンプルデータ</label>
+          <select id="sample-select">
+            <option value="sales">売上時系列</option>
+            <option value="iris">アヤメ（多変量）</option>
+            <option value="hierarchy">製品階層</option>
+            <option value="network">ネットワーク</option>
+            <option value="geo">地域別指標</option>
+          </select>
+        </div>
+        <button class="primary" id="btn-load-sample" style="width:100%;margin-bottom:12px">サンプルを読み込む</button>
+        <div class="drop-zone" id="drop-zone">
+          CSV / JSON ファイルをドロップ<br>またはクリックして選択
+          <input type="file" id="file-input" accept=".csv,.json,text/csv,application/json" hidden>
+        </div>
+        <div class="field" style="margin-top:12px">
+          <label>または貼り付け（CSV / JSON）</label>
+          <textarea id="paste-area" rows="5" placeholder="CSVまたはJSONを貼り付け..."></textarea>
+        </div>
+        <button id="btn-parse-paste" style="width:100%">貼り付けを解析</button>
+        <div id="data-msg" class="msg" style="margin-top:10px"></div>
+        <div class="section-title">データ概要</div>
+        <div class="stat-grid" id="data-stats"></div>
+        <div class="section-title">プレビュー</div>
+        <div class="table-wrap"><table class="data-preview" id="preview-table"></table></div>
+        <div class="section-title">列</div>
+        <div class="chip-list" id="col-chips"></div>
+      </div>
+
+      <!-- Chart tab -->
+      <div id="tab-chart" style="display:none">
+        <div class="field">
+          <label>チャート種類</label>
+          <select id="chart-type">
+            <option value="bar">棒グラフ</option>
+            <option value="line">折れ線</option>
+            <option value="scatter">散布図</option>
+            <option value="bubble">バブル</option>
+            <option value="heatmap">ヒートマップ</option>
+            <option value="treemap">ツリーマップ</option>
+            <option value="sunburst">サンバースト</option>
+            <option value="network">ネットワーク</option>
+            <option value="geo">地域マップ（簡易）</option>
+          </select>
+        </div>
+        <div class="field"><label>X軸 / カテゴリ</label><select id="map-x"></select></div>
+        <div class="field"><label>Y軸 / 値</label><select id="map-y"></select></div>
+        <div class="field"><label>色 / グループ</label><select id="map-color"><option value="">（なし）</option></select></div>
+        <div class="field"><label>サイズ（バブル等）</label><select id="map-size"><option value="">（なし）</option></select></div>
+        <div class="field"><label>集計</label>
+          <select id="agg-fn">
+            <option value="sum">合計</option>
+            <option value="mean">平均</option>
+            <option value="count">件数</option>
+            <option value="min">最小</option>
+            <option value="max">最大</option>
+            <option value="median">中央値</option>
+          </select>
+        </div>
+        <div class="field"><label>フィルタ（数値列 ≥）</label>
+          <div class="row">
+            <select id="filter-col" style="flex:1"><option value="">なし</option></select>
+            <input type="number" id="filter-val" style="width:90px" placeholder="閾値">
+          </div>
+        </div>
+        <div class="field"><label>ソート</label>
+          <select id="sort-mode">
+            <option value="none">なし</option>
+            <option value="asc">昇順</option>
+            <option value="desc">降順</option>
+          </select>
+        </div>
+        <button class="primary" id="btn-add-chart" style="width:100%;margin-top:4px">チャートを追加</button>
+        <button id="btn-update-chart" style="width:100%;margin-top:8px">選択中を更新</button>
+        <div class="divider"></div>
+        <div class="msg">パネルをクリックして選択し、マッピングを変更して「更新」できます。ドラッグでパン、ホイールでズーム（散布・折れ線）。</div>
+      </div>
+
+      <!-- Dashboard tab -->
+      <div id="tab-dash" style="display:none">
+        <div class="field">
+          <label>テーマ</label>
+          <select id="theme-select">
+            <option value="dark">ダーク</option>
+            <option value="light">ライト</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>カラーパレット</label>
+          <select id="palette-select">
+            <option value="prism">Prism</option>
+            <option value="viridis">Viridis風</option>
+            <option value="warm">Warm</option>
+            <option value="cool">Cool</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>グリッド最小幅</label>
+          <input type="range" id="grid-min" min="280" max="560" value="360">
+        </div>
+        <button id="btn-clear-charts" class="danger" style="width:100%;margin-bottom:8px">全チャート削除</button>
+        <button id="btn-export-json" style="width:100%;margin-bottom:8px">ダッシュボード JSON 出力</button>
+        <button id="btn-import-json" style="width:100%">JSON から復元</button>
+        <textarea id="export-area" rows="6" style="margin-top:10px;font-family:var(--mono);font-size:11px" placeholder="エクスポート結果 / インポート用"></textarea>
+        <div class="section-title">レイアウト</div>
+        <div class="msg">各パネルのヘッダー右のボタンで幅を切り替え（1列 / 2列 / 全幅）。タイトルはクリックで編集。</div>
+      </div>
+
+      <!-- Stats tab -->
+      <div id="tab-stats" style="display:none">
+        <div class="section-title">要約統計</div>
+        <div id="summary-stats" class="msg">データを読み込んでください</div>
+        <div class="section-title">相関（数値列）</div>
+        <div id="corr-matrix" class="table-wrap"></div>
+        <div class="section-title">グループ集計</div>
+        <div class="field"><label>グループ列</label><select id="group-col"></select></div>
+        <div class="field"><label>集計列</label><select id="group-val"></select></div>
+        <button id="btn-group" style="width:100%">集計を実行</button>
+        <div id="group-result" class="table-wrap" style="margin-top:10px"></div>
+        <div class="section-title">時系列再生</div>
+        <div class="field"><label>時刻列</label><select id="time-col"><option value="">自動検出</option></select></div>
+        <button id="btn-time-enable" style="width:100%">タイムバーを表示</button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="toolbar">
+      <button id="btn-toggle-side" class="sm">メニュー</button>
+      <span style="font-size:13px;font-weight:600">ダッシュボード</span>
+      <span class="msg" id="data-name" style="margin-left:8px"></span>
+      <div class="spacer"></div>
+      <button class="sm" id="btn-add-bar">+ 棒</button>
+      <button class="sm" id="btn-add-line">+ 線</button>
+      <button class="sm" id="btn-add-scatter">+ 散布</button>
+      <button class="sm primary" id="btn-quick-dashboard">クイックダッシュボード</button>
+    </div>
+    <div id="time-bar">
+      <button class="sm" id="time-play">▶</button>
+      <input type="range" id="time-slider" min="0" max="100" value="0">
+      <span id="time-label" style="font-size:12px;min-width:90px;font-variant-numeric:tabular-nums">—</span>
+    </div>
+    <div id="canvas-wrap">
+      <div id="dashboard"></div>
+    </div>
+    <div id="status">
+      <span id="status-text">準備完了</span>
+      <span id="status-rows"></span>
+    </div>
+  </main>
+</div>
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+// ===================== State =====================
+const state = {
+  raw: [],
+  columns: [],
+  numeric: [],
+  categorical: [],
+  temporal: [],
+  name: "",
+  charts: [], // { id, type, title, mappings, span, filter, sort, agg }
+  selectedId: null,
+  theme: "dark",
+  palette: "prism",
+  time: { enabled: false, col: null, values: [], index: 0, playing: false, timer: null },
+  brushExtent: null,
+};
+
+const PALETTES = {
+  prism: ["#5b8def", "#3dceac", "#e5a84b", "#e55c5c", "#a78bfa", "#f472b6", "#38bdf8", "#84cc16"],
+  viridis: ["#440154", "#3b528b", "#21918c", "#5ec962", "#fde725", "#31688e", "#35b779", "#90d743"],
+  warm: ["#c2410c", "#ea580c", "#f59e0b", "#eab308", "#f97316", "#dc2626", "#b45309", "#fbbf24"],
+  cool: ["#0e7490", "#0284c7", "#2563eb", "#4f46e5", "#7c3aed", "#0891b2", "#6366f1", "#06b6d4"],
+};
+
+// ===================== Sample data =====================
+function sampleSales() {
+  const regions = ["北", "東", "西", "南"];
+  const products = ["A", "B", "C"];
+  const rows = [];
+  const start = new Date("2024-01-01");
+  for (let d = 0; d < 120; d++) {
+    const date = new Date(start); date.setDate(start.getDate() + d);
+    for (const r of regions) {
+      for (const p of products) {
+        const base = 40 + regions.indexOf(r) * 12 + products.indexOf(p) * 8;
+        const seasonal = 15 * Math.sin((d / 30) * Math.PI * 2);
+        const noise = (Math.random() - 0.5) * 20;
+        rows.push({
+          date: date.toISOString().slice(0, 10),
+          region: r,
+          product: p,
+          sales: Math.max(5, Math.round(base + seasonal + noise)),
+          units: Math.max(1, Math.round((base + noise) / 4)),
+          margin: +(0.15 + Math.random() * 0.25).toFixed(3),
+        });
+      }
+    }
+  }
+  return { name: "売上時系列", rows };
+}
+
+function sampleIris() {
+  // Compact iris-like synthetic
+  const species = ["setosa", "versicolor", "virginica"];
+  const centers = [[5.0, 3.4, 1.5, 0.2], [6.0, 2.8, 4.3, 1.3], [6.5, 3.0, 5.5, 2.0]];
+  const rows = [];
+  for (let s = 0; s < 3; s++) {
+    for (let i = 0; i < 50; i++) {
+      const c = centers[s];
+      rows.push({
+        sepal_length: +(c[0] + (Math.random() - 0.5) * 1.2).toFixed(2),
+        sepal_width: +(c[1] + (Math.random() - 0.5) * 0.9).toFixed(2),
+        petal_length: +(c[2] + (Math.random() - 0.5) * 1.0).toFixed(2),
+        petal_width: +(c[3] + (Math.random() - 0.5) * 0.6).toFixed(2),
+        species: species[s],
+      });
+    }
+  }
+  return { name: "アヤメ風多変量", rows };
+}
+
+function sampleHierarchy() {
+  const rows = [];
+  const cats = {
+    電子機器: { スマホ: ["X1", "X2"], ノートPC: ["Pro", "Air"] },
+    家具: { 机: ["木製", "スチール"], 椅子: ["オフィス", "リラックス"] },
+    食品: { 飲料: ["茶", "コーヒー"], 菓子: ["チョコ", "クッキー"] },
+  };
+  for (const [cat, subs] of Object.entries(cats)) {
+    for (const [sub, items] of Object.entries(subs)) {
+      for (const item of items) {
+        rows.push({
+          category: cat,
+          subcategory: sub,
+          item,
+          value: Math.round(20 + Math.random() * 180),
+          growth: +((Math.random() - 0.3) * 40).toFixed(1),
+        });
+      }
+    }
+  }
+  return { name: "製品階層", rows };
+}
+
+function sampleNetwork() {
+  const nodes = ["A", "B", "C", "D", "E", "F", "G", "H"].map((id) => ({
+    id, group: id < "E" ? "α" : "β", size: 5 + Math.random() * 15,
+  }));
+  const links = [];
+  for (let i = 0; i < 18; i++) {
+    const s = nodes[Math.floor(Math.random() * nodes.length)].id;
+    let t = nodes[Math.floor(Math.random() * nodes.length)].id;
+    if (s === t) t = nodes[(nodes.findIndex(n => n.id === s) + 1) % nodes.length].id;
+    links.push({ source: s, target: t, weight: 1 + Math.random() * 4 });
+  }
+  return { name: "ネットワーク", rows: nodes, meta: { links, mode: "network" } };
+}
+
+function sampleGeo() {
+  const prefs = ["東京", "大阪", "愛知", "福岡", "北海道", "宮城", "広島", "沖縄", "京都", "神奈川"];
+  return {
+    name: "地域別指標",
+    rows: prefs.map((p, i) => ({
+      region: p,
+      population: Math.round(500 + Math.random() * 9000),
+      gdp_index: +(50 + Math.random() * 80).toFixed(1),
+      score: +(40 + Math.random() * 60).toFixed(1),
+    })),
+  };
+}
+
+// ===================== Data pipeline =====================
+function inferColumns(rows) {
+  if (!rows.length) return { columns: [], numeric: [], categorical: [], temporal: [] };
+  const columns = Object.keys(rows[0]);
+  const numeric = [], categorical = [], temporal = [];
+  for (const c of columns) {
+    const vals = rows.map(r => r[c]).filter(v => v != null && v !== "");
+    const nums = vals.filter(v => typeof v === "number" || (typeof v === "string" && v.trim() !== "" && !isNaN(+v)));
+    const dates = vals.filter(v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v));
+    if (dates.length > vals.length * 0.6) temporal.push(c);
+    else if (nums.length > vals.length * 0.7) numeric.push(c);
+    else categorical.push(c);
+  }
+  return { columns, numeric, categorical, temporal };
+}
+
+function coerceTypes(rows, numeric, temporal) {
+  return rows.map(r => {
+    const o = { ...r };
+    for (const c of numeric) {
+      if (o[c] != null && o[c] !== "") o[c] = +o[c];
+    }
+    return o;
+  });
+}
+
+function setData(rows, name, meta = null) {
+  if (!Array.isArray(rows) || !rows.length) {
+    setMsg("有効な行がありません", true);
+    return;
+  }
+  // normalize keys
+  rows = rows.map(r => {
+    if (typeof r !== "object" || r == null) return null;
+    const o = {};
+    for (const [k, v] of Object.entries(r)) o[String(k).trim()] = v;
+    return o;
+  }).filter(Boolean);
+
+  const inf = inferColumns(rows);
+  rows = coerceTypes(rows, inf.numeric, inf.temporal);
+  state.raw = rows;
+  state.columns = inf.columns;
+  state.numeric = inf.numeric;
+  state.categorical = inf.categorical;
+  state.temporal = inf.temporal;
+  state.name = name || "データセット";
+  state.meta = meta;
+  state.brushExtent = null;
+
+  $("#data-name").textContent = state.name + `（${rows.length} 行）`;
+  $("#status-rows").textContent = `${rows.length} rows · ${state.columns.length} cols`;
+  setMsg(`読み込み完了: ${rows.length} 行`, false);
+  renderDataUI();
+  populateMappingSelects();
+  renderSummaryStats();
+  setStatus("データ準備完了");
+}
+
+function parseCSV(text) {
+  const lines = text.replace(/\r/g, "").trim().split("\n");
+  if (lines.length < 2) throw new Error("CSV行が不足");
+  const headers = parseCSVLine(lines[0]);
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const cells = parseCSVLine(lines[i]);
+    const obj = {};
+    headers.forEach((h, j) => { obj[h] = cells[j] ?? ""; });
+    rows.push(obj);
+  }
+  return rows;
+}
+function parseCSVLine(line) {
+  const out = []; let cur = ""; let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { q = !q; continue; }
+    if (ch === "," && !q) { out.push(cur); cur = ""; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map(s => s.trim());
+}
+
+function parseJSONData(text) {
+  const data = JSON.parse(text);
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.data)) return data.data;
+  if (data && Array.isArray(data.rows)) return data.rows;
+  throw new Error("JSONはオブジェクト配列である必要があります");
+}
+
+// ===================== Stats =====================
+function mean(arr) { return arr.length ? d3.mean(arr) : NaN; }
+function median(arr) { return arr.length ? d3.median(arr) : NaN; }
+function sum(arr) { return d3.sum(arr); }
+function corr(x, y) {
+  const n = Math.min(x.length, y.length);
+  if (n < 3) return NaN;
+  const mx = d3.mean(x), my = d3.mean(y);
+  let num = 0, dx = 0, dy = 0;
+  for (let i = 0; i < n; i++) {
+    const a = x[i] - mx, b = y[i] - my;
+    num += a * b; dx += a * a; dy += b * b;
+  }
+  const den = Math.sqrt(dx * dy);
+  return den ? num / den : NaN;
+}
+
+function aggregate(rows, key, val, fn) {
+  const groups = d3.group(rows, d => d[key]);
+  const out = [];
+  for (const [k, vals] of groups) {
+    const nums = vals.map(d => +d[val]).filter(v => !isNaN(v));
+    let v;
+    switch (fn) {
+      case "sum": v = d3.sum(nums); break;
+      case "mean": v = d3.mean(nums); break;
+      case "count": v = vals.length; break;
+      case "min": v = d3.min(nums); break;
+      case "max": v = d3.max(nums); break;
+      case "median": v = d3.median(nums); break;
+      default: v = d3.sum(nums);
+    }
+    out.push({ key: k, value: v, count: vals.length });
+  }
+  return out;
+}
+
+function applyFilter(rows) {
+  const col = $("#filter-col").value;
+  const thr = parseFloat($("#filter-val").value);
+  if (!col || isNaN(thr)) return rows;
+  return rows.filter(r => +r[col] >= thr);
+}
+
+function applyTimeFilter(rows) {
+  if (!state.time.enabled || !state.time.col) return rows;
+  const v = state.time.values[state.time.index];
+  if (v == null) return rows;
+  return rows.filter(r => String(r[state.time.col]) === String(v));
+}
+
+function getWorkingRows() {
+  let rows = applyFilter(state.raw);
+  rows = applyTimeFilter(rows);
+  return rows;
+}
+
+// ===================== Chart factory =====================
+function uid() { return Math.random().toString(36).slice(2, 9); }
+
+function addChart(type, mappings = {}) {
+  const id = uid();
+  const defaults = defaultMappings(type);
+  const chart = {
+    id,
+    type,
+    title: chartTitle(type),
+    mappings: { ...defaults, ...mappings },
+    span: 1,
+    agg: $("#agg-fn")?.value || "sum",
+    sort: $("#sort-mode")?.value || "none",
+  };
+  state.charts.push(chart);
+  state.selectedId = id;
+  renderDashboard();
+  return chart;
+}
+
+function defaultMappings(type) {
+  const cat = state.categorical[0] || state.columns[0] || "";
+  const num = state.numeric[0] || state.columns[1] || "";
+  const num2 = state.numeric[1] || num;
+  const color = state.categorical[1] || state.categorical[0] || "";
+  switch (type) {
+    case "bar": return { x: cat, y: num, color: "" };
+    case "line": return { x: state.temporal[0] || cat, y: num, color };
+    case "scatter": return { x: num, y: num2, color };
+    case "bubble": return { x: num, y: num2, size: state.numeric[2] || num, color };
+    case "heatmap": return { x: cat, y: state.categorical[1] || cat, color: num };
+    case "treemap":
+    case "sunburst": return { x: cat, y: num, color: state.categorical[1] || "" };
+    case "network": return { x: "id", y: "size", color: "group" };
+    case "geo": return { x: cat, y: num, color: num };
+    default: return { x: cat, y: num, color: "" };
+  }
+}
+
+function chartTitle(type) {
+  const map = { bar: "棒グラフ", line: "折れ線", scatter: "散布図", bubble: "バブル", heatmap: "ヒートマップ", treemap: "ツリーマップ", sunburst: "サンバースト", network: "ネットワーク", geo: "地域" };
+  return map[type] || type;
+}
+
+// ===================== Render charts =====================
+const tooltip = d3.select("#tooltip");
+
+function showTip(html, event) {
+  tooltip.style("display", "block").html(html);
+  moveTip(event);
+}
+function moveTip(event) {
+  const pad = 12;
+  let x = event.clientX + pad, y = event.clientY + pad;
+  const tw = tooltip.node().offsetWidth, th = tooltip.node().offsetHeight;
+  if (x + tw > window.innerWidth) x = event.clientX - tw - pad;
+  if (y + th > window.innerHeight) y = event.clientY - th - pad;
+  tooltip.style("left", x + "px").style("top", y + "px");
+}
+function hideTip() { tooltip.style("display", "none"); }
+
+function colorScale(domain) {
+  const pal = PALETTES[state.palette] || PALETTES.prism;
+  if (!domain || !domain.length) return () => pal[0];
+  if (typeof domain[0] === "number") {
+    return d3.scaleSequential(d3.interpolateTurbo).domain(d3.extent(domain));
+  }
+  return d3.scaleOrdinal(pal).domain(domain);
+}
+
+function renderChart(panel, chart) {
+  const body = panel.querySelector(".chart-body");
+  body.innerHTML = "";
+  const rect = body.getBoundingClientRect();
+  const width = Math.max(200, rect.width);
+  const height = Math.max(180, rect.height);
+  if (!state.raw.length && chart.type !== "network") {
+    body.innerHTML = `<div class="chart-empty">データがありません</div>`;
+    return;
+  }
+
+  try {
+    switch (chart.type) {
+      case "bar": renderBar(body, chart, width, height); break;
+      case "line": renderLine(body, chart, width, height); break;
+      case "scatter":
+      case "bubble": renderScatter(body, chart, width, height); break;
+      case "heatmap": renderHeatmap(body, chart, width, height); break;
+      case "treemap": renderTreemap(body, chart, width, height); break;
+      case "sunburst": renderSunburst(body, chart, width, height); break;
+      case "network": renderNetwork(body, chart, width, height); break;
+      case "geo": renderGeo(body, chart, width, height); break;
+      default: body.innerHTML = `<div class="chart-empty">未対応</div>`;
+    }
+  } catch (e) {
+    console.error(e);
+    body.innerHTML = `<div class="chart-empty">描画エラー: ${e.message}</div>`;
+  }
+}
+
+function marginConv(w, h) {
+  return { top: 20, right: 16, bottom: 44, left: 52, w, h, iw: w - 52 - 16, ih: h - 20 - 44 };
+}
+
+function renderBar(el, chart, w, h) {
+  const m = marginConv(w, h);
+  const { x: xk, y: yk, color: ck } = chart.mappings;
+  if (!xk || !yk) { el.innerHTML = emptyMap(); return; }
+  let rows = getWorkingRows();
+  let data;
+  if (ck) {
+    // grouped: aggregate by x+color
+    const grouped = d3.rollups(rows, v => {
+      const nums = v.map(d => +d[yk]).filter(n => !isNaN(n));
+      return aggValue(nums, chart.agg);
+    }, d => d[xk], d => d[ck]);
+    data = [];
+    for (const [x, arr] of grouped) for (const [c, val] of arr) data.push({ x, c, y: val });
+  } else {
+    data = aggregate(rows, xk, yk, chart.agg).map(d => ({ x: d.key, y: d.value, c: null }));
+  }
+  if (chart.sort === "asc") data.sort((a, b) => a.y - b.y);
+  if (chart.sort === "desc") data.sort((a, b) => b.y - a.y);
+
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
+  const xs = [...new Set(data.map(d => d.x))];
+  const x = d3.scaleBand().domain(xs).range([0, m.iw]).padding(0.2);
+  const y = d3.scaleLinear().domain([0, d3.max(data, d => d.y) || 1]).nice().range([m.ih, 0]);
+  const cols = ck ? [...new Set(data.map(d => d.c))] : [];
+  const col = colorScale(cols.length ? cols : ["_"]);
+
+  g.append("g").attr("class", "grid").call(d3.axisLeft(y).tickSize(-m.iw).tickFormat("")).select(".domain").remove();
+  g.append("g").attr("transform", `translate(0,${m.ih})`).attr("class", "axis")
+    .call(d3.axisBottom(x).tickValues(xs.length > 12 ? xs.filter((_, i) => i % Math.ceil(xs.length / 10) === 0) : xs))
+    .selectAll("text").attr("transform", "rotate(-25)").style("text-anchor", "end");
+  g.append("g").attr("class", "axis").call(d3.axisLeft(y).ticks(5));
+
+  if (ck) {
+    const x1 = d3.scaleBand().domain(cols).range([0, x.bandwidth()]).padding(0.05);
+    g.selectAll("rect").data(data).join("rect")
+      .attr("x", d => x(d.x) + x1(d.c)).attr("y", d => y(d.y))
+      .attr("width", x1.bandwidth()).attr("height", d => Math.max(0, m.ih - y(d.y)))
+      .attr("fill", d => col(d.c)).attr("rx", 2)
+      .on("pointerenter", (e, d) => showTip(`<strong>${d.x}</strong><div class="row-t"><span>${d.c}</span><span>${fmt(d.y)}</span></div>`, e))
+      .on("pointermove", moveTip).on("pointerleave", hideTip);
+  } else {
+    g.selectAll("rect").data(data).join("rect")
+      .attr("x", d => x(d.x)).attr("y", d => y(d.y))
+      .attr("width", x.bandwidth()).attr("height", d => Math.max(0, m.ih - y(d.y)))
+      .attr("fill", col("_")).attr("rx", 3)
+      .on("pointerenter", (e, d) => showTip(`<strong>${d.x}</strong><div class="row-t"><span>${yk}</span><span>${fmt(d.y)}</span></div>`, e))
+      .on("pointermove", moveTip).on("pointerleave", hideTip);
+  }
+}
+
+function renderLine(el, chart, w, h) {
+  const m = marginConv(w, h);
+  const { x: xk, y: yk, color: ck } = chart.mappings;
+  if (!xk || !yk) { el.innerHTML = emptyMap(); return; }
+  let rows = getWorkingRows().filter(r => r[xk] != null && !isNaN(+r[yk]));
+  const isTime = state.temporal.includes(xk);
+  const parseX = isTime ? d => new Date(d[xk]) : d => d[xk];
+
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
+
+  const seriesKeys = ck ? [...new Set(rows.map(d => d[ck]))] : ["_"];
+  const col = colorScale(seriesKeys);
+
+  let xDomain;
+  if (isTime) xDomain = d3.extent(rows, d => new Date(d[xk]));
+  else {
+    const xs = [...new Set(rows.map(d => d[xk]))];
+    xDomain = xs;
+  }
+  const x = isTime
+    ? d3.scaleTime().domain(xDomain).range([0, m.iw])
+    : d3.scalePoint().domain(xDomain).range([0, m.iw]);
+  const y = d3.scaleLinear().domain(d3.extent(rows, d => +d[yk])).nice().range([m.ih, 0]);
+
+  g.append("g").attr("class", "grid").call(d3.axisLeft(y).tickSize(-m.iw).tickFormat("")).select(".domain").remove();
+  g.append("g").attr("transform", `translate(0,${m.ih})`).attr("class", "axis")
+    .call(isTime ? d3.axisBottom(x).ticks(6) : d3.axisBottom(x));
+  g.append("g").attr("class", "axis").call(d3.axisLeft(y).ticks(5));
+
+  const line = d3.line()
+    .defined(d => !isNaN(+d[yk]))
+    .x(d => x(isTime ? new Date(d[xk]) : d[xk]))
+    .y(d => y(+d[yk]));
+
+  for (const sk of seriesKeys) {
+    const sr = (ck ? rows.filter(d => d[ck] === sk) : rows)
+      .slice().sort((a, b) => {
+        const av = isTime ? +new Date(a[xk]) : a[xk];
+        const bv = isTime ? +new Date(b[xk]) : b[xk];
+        return av < bv ? -1 : av > bv ? 1 : 0;
+      });
+    // aggregate if many points same x
+    const rolled = d3.rollups(sr, v => d3.mean(v, d => +d[yk]), d => d[xk])
+      .map(([xv, yv]) => ({ [xk]: xv, [yk]: yv }));
+    rolled.sort((a, b) => (isTime ? +new Date(a[xk]) - +new Date(b[xk]) : String(a[xk]).localeCompare(String(b[xk]))));
+
+    g.append("path").datum(rolled).attr("fill", "none").attr("stroke", col(sk)).attr("stroke-width", 2)
+      .attr("d", line);
+    g.selectAll(null).data(rolled.filter((_, i) => rolled.length < 80 || i % Math.ceil(rolled.length / 40) === 0))
+      .join("circle")
+      .attr("cx", d => x(isTime ? new Date(d[xk]) : d[xk]))
+      .attr("cy", d => y(+d[yk]))
+      .attr("r", 3).attr("fill", col(sk))
+      .on("pointerenter", (e, d) => showTip(`<strong>${ck ? sk + " · " : ""}${d[xk]}</strong><div class="row-t"><span>${yk}</span><span>${fmt(d[yk])}</span></div>`, e))
+      .on("pointermove", moveTip).on("pointerleave", hideTip);
+  }
+
+  // zoom
+  const zoom = d3.zoom().scaleExtent([1, 20]).translateExtent([[0, 0], [m.iw, m.ih]]).on("zoom", (ev) => {
+    const xz = isTime ? ev.transform.rescaleX(x) : x;
+    // simplified: only for time
+    if (isTime) {
+      g.select(".axis").call(d3.axisBottom(xz).ticks(6));
+    }
+  });
+  svg.call(zoom);
+}
+
+function renderScatter(el, chart, w, h) {
+  const m = marginConv(w, h);
+  const { x: xk, y: yk, color: ck, size: sk } = chart.mappings;
+  if (!xk || !yk) { el.innerHTML = emptyMap(); return; }
+  let rows = getWorkingRows().filter(r => !isNaN(+r[xk]) && !isNaN(+r[yk]));
+  if (rows.length > 5000) rows = rows.filter((_, i) => i % Math.ceil(rows.length / 5000) === 0);
+
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
+  const x = d3.scaleLinear().domain(d3.extent(rows, d => +d[xk])).nice().range([0, m.iw]);
+  const y = d3.scaleLinear().domain(d3.extent(rows, d => +d[yk])).nice().range([m.ih, 0]);
+  const colorDom = ck ? [...new Set(rows.map(d => d[ck]))] : null;
+  const col = colorScale(colorDom || d3.extent(rows, d => +d[yk]));
+  const size = sk
+    ? d3.scaleSqrt().domain(d3.extent(rows, d => +d[sk] || 0)).range([3, 18])
+    : () => chart.type === "bubble" ? 8 : 4;
+
+  g.append("g").attr("class", "grid").call(d3.axisLeft(y).tickSize(-m.iw).tickFormat("")).select(".domain").remove();
+  g.append("g").attr("transform", `translate(0,${m.ih})`).attr("class", "axis").call(d3.axisBottom(x).ticks(6));
+  g.append("g").attr("class", "axis").call(d3.axisLeft(y).ticks(5));
+
+  const dots = g.selectAll("circle").data(rows).join("circle")
+    .attr("cx", d => x(+d[xk])).attr("cy", d => y(+d[yk]))
+    .attr("r", d => sk ? size(+d[sk] || 0) : size())
+    .attr("fill", d => ck ? col(d[ck]) : col(+d[yk]))
+    .attr("fill-opacity", 0.75).attr("stroke", "var(--panel)").attr("stroke-width", 0.5)
+    .on("pointerenter", (e, d) => {
+      let html = `<strong>${ck ? d[ck] : "点"}</strong>`;
+      html += `<div class="row-t"><span>${xk}</span><span>${fmt(d[xk])}</span></div>`;
+      html += `<div class="row-t"><span>${yk}</span><span>${fmt(d[yk])}</span></div>`;
+      if (sk) html += `<div class="row-t"><span>${sk}</span><span>${fmt(d[sk])}</span></div>`;
+      showTip(html, e);
+    })
+    .on("pointermove", moveTip).on("pointerleave", hideTip);
+
+  // brush
+  const brush = d3.brush().extent([[0, 0], [m.iw, m.ih]]).on("end", (ev) => {
+    if (!ev.selection) { state.brushExtent = null; dots.attr("fill-opacity", 0.75); return; }
+    const [[x0, y0], [x1, y1]] = ev.selection;
+    state.brushExtent = { xk, yk, x0: x.invert(x0), x1: x.invert(x1), y0: y.invert(y1), y1: y.invert(y0) };
+    dots.attr("fill-opacity", d => {
+      const xv = +d[xk], yv = +d[yk];
+      return xv >= state.brushExtent.x0 && xv <= state.brushExtent.x1 && yv >= state.brushExtent.y0 && yv <= state.brushExtent.y1 ? 0.9 : 0.12;
+    });
+  });
+  g.append("g").attr("class", "brush").call(brush);
+
+  const zoom = d3.zoom().scaleExtent([0.5, 20]).on("zoom", (ev) => {
+    const xz = ev.transform.rescaleX(x), yz = ev.transform.rescaleY(y);
+    dots.attr("cx", d => xz(+d[xk])).attr("cy", d => yz(+d[yk]));
+    g.selectAll(".axis").remove();
+    g.append("g").attr("transform", `translate(0,${m.ih})`).attr("class", "axis").call(d3.axisBottom(xz).ticks(6));
+    g.append("g").attr("class", "axis").call(d3.axisLeft(yz).ticks(5));
+  });
+  svg.call(zoom);
+}
+
+function renderHeatmap(el, chart, w, h) {
+  const m = { top: 20, right: 16, bottom: 60, left: 70 };
+  const { x: xk, y: yk, color: vk } = chart.mappings;
+  if (!xk || !yk || !vk) { el.innerHTML = emptyMap(); return; }
+  const rows = getWorkingRows();
+  const rolled = d3.rollups(rows, v => d3.mean(v, d => +d[vk]), d => d[xk], d => d[yk]);
+  const data = [];
+  for (const [x, arr] of rolled) for (const [y, val] of arr) data.push({ x, y, v: val });
+  const xs = [...new Set(data.map(d => d.x))];
+  const ys = [...new Set(data.map(d => d.y))];
+  const iw = w - m.left - m.right, ih = h - m.top - m.bottom;
+  const x = d3.scaleBand().domain(xs).range([0, iw]).padding(0.05);
+  const y = d3.scaleBand().domain(ys).range([0, ih]).padding(0.05);
+  const col = d3.scaleSequential(d3.interpolateTurbo).domain(d3.extent(data, d => d.v));
+
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
+  g.selectAll("rect").data(data).join("rect")
+    .attr("x", d => x(d.x)).attr("y", d => y(d.y))
+    .attr("width", x.bandwidth()).attr("height", y.bandwidth())
+    .attr("fill", d => col(d.v)).attr("rx", 2)
+    .on("pointerenter", (e, d) => showTip(`<strong>${d.x} × ${d.y}</strong><div class="row-t"><span>${vk}</span><span>${fmt(d.v)}</span></div>`, e))
+    .on("pointermove", moveTip).on("pointerleave", hideTip);
+  g.append("g").attr("transform", `translate(0,${ih})`).attr("class", "axis")
+    .call(d3.axisBottom(x)).selectAll("text").attr("transform", "rotate(-30)").style("text-anchor", "end");
+  g.append("g").attr("class", "axis").call(d3.axisLeft(y));
+}
+
+function renderTreemap(el, chart, w, h) {
+  const { x: xk, y: yk, color: ck } = chart.mappings;
+  if (!xk || !yk) { el.innerHTML = emptyMap(); return; }
+  const rows = getWorkingRows();
+  const leaves = aggregate(rows, xk, yk, chart.agg || "sum").map(d => ({ name: String(d.key), value: Math.max(0, d.value) }));
+  const root = d3.hierarchy({ name: "root", children: leaves }).sum(d => d.value).sort((a, b) => b.value - a.value);
+  d3.treemap().size([w, h]).paddingInner(3).paddingOuter(4)(root);
+  const col = colorScale(leaves.map(d => d.name));
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const nodes = svg.selectAll("g").data(root.leaves()).join("g").attr("transform", d => `translate(${d.x0},${d.y0})`);
+  nodes.append("rect").attr("width", d => d.x1 - d.x0).attr("height", d => d.y1 - d.y0)
+    .attr("fill", d => col(d.data.name)).attr("rx", 4)
+    .on("pointerenter", (e, d) => showTip(`<strong>${d.data.name}</strong><div class="row-t"><span>値</span><span>${fmt(d.value)}</span></div>`, e))
+    .on("pointermove", moveTip).on("pointerleave", hideTip);
+  nodes.append("text").attr("x", 6).attr("y", 16).text(d => d.data.name)
+    .attr("fill", "#fff").attr("font-size", 11).attr("pointer-events", "none")
+    .each(function(d) { if (d.x1 - d.x0 < 40 || d.y1 - d.y0 < 22) d3.select(this).remove(); });
+}
+
+function renderSunburst(el, chart, w, h) {
+  const { x: xk, y: yk, color: ck } = chart.mappings;
+  if (!xk || !yk) { el.innerHTML = emptyMap(); return; }
+  const rows = getWorkingRows();
+  // build hierarchy category > subcategory|item
+  const hasSub = state.categorical.includes("subcategory") || state.columns.includes("subcategory");
+  const nest = {};
+  for (const r of rows) {
+    const a = r[xk] ?? r.category;
+    const b = hasSub ? (r.subcategory || r[ck] || "その他") : null;
+    const val = +r[yk] || 0;
+    if (!nest[a]) nest[a] = { name: a, children: {}, value: 0 };
+    if (b) {
+      if (!nest[a].children[b]) nest[a].children[b] = { name: b, value: 0 };
+      nest[a].children[b].value += val;
+    } else nest[a].value += val;
+  }
+  const children = Object.values(nest).map(n => ({
+    name: n.name,
+    children: Object.keys(n.children).length ? Object.values(n.children) : undefined,
+    value: Object.keys(n.children).length ? undefined : n.value,
+  }));
+  const root = d3.partition().size([2 * Math.PI, Math.min(w, h) / 2 - 4])(
+    d3.hierarchy({ name: "root", children }).sum(d => d.value || 0).sort((a, b) => b.value - a.value)
+  );
+  const radius = Math.min(w, h) / 2;
+  const col = colorScale(root.children ? root.children.map(d => d.data.name) : []);
+  const arc = d3.arc().startAngle(d => d.x0).endAngle(d => d.x1)
+    .innerRadius(d => d.y0).outerRadius(d => d.y1);
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const g = svg.append("g").attr("transform", `translate(${w / 2},${h / 2})`);
+  g.selectAll("path").data(root.descendants().filter(d => d.depth)).join("path")
+    .attr("d", arc).attr("fill", d => col(d.ancestors().reverse()[1]?.data.name || d.data.name))
+    .attr("stroke", "var(--panel)").attr("stroke-width", 1)
+    .on("pointerenter", (e, d) => showTip(`<strong>${d.ancestors().map(a => a.data.name).filter(n => n !== "root").join(" / ")}</strong><div class="row-t"><span>値</span><span>${fmt(d.value)}</span></div>`, e))
+    .on("pointermove", moveTip).on("pointerleave", hideTip);
+}
+
+function renderNetwork(el, chart, w, h) {
+  let nodes, links;
+  if (state.meta && state.meta.mode === "network") {
+    nodes = state.raw.map(d => ({ ...d }));
+    links = state.meta.links.map(l => ({ ...l }));
+  } else {
+    // synthesize from categorical co-occurrence
+    const ck = chart.mappings.color || state.categorical[0];
+    const groups = [...new Set(state.raw.map(d => d[ck]))].slice(0, 12);
+    nodes = groups.map(id => ({ id, group: id, size: 10 }));
+    links = [];
+    for (let i = 0; i < Math.min(20, groups.length * 2); i++) {
+      const a = groups[Math.floor(Math.random() * groups.length)];
+      const b = groups[Math.floor(Math.random() * groups.length)];
+      if (a !== b) links.push({ source: a, target: b, weight: 1 });
+    }
+  }
+  const col = colorScale([...new Set(nodes.map(d => d.group))]);
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const sim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id(d => d.id).distance(60))
+    .force("charge", d3.forceManyBody().strength(-180))
+    .force("center", d3.forceCenter(w / 2, h / 2))
+    .force("collide", d3.forceCollide(16));
+  const link = svg.append("g").selectAll("line").data(links).join("line")
+    .attr("stroke", "var(--muted)").attr("stroke-opacity", 0.5).attr("stroke-width", d => Math.sqrt(d.weight || 1));
+  const node = svg.append("g").selectAll("circle").data(nodes).join("circle")
+    .attr("r", d => 6 + (d.size || 5) / 3).attr("fill", d => col(d.group))
+    .attr("stroke", "var(--panel)").attr("stroke-width", 1.5)
+    .call(d3.drag()
+      .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }))
+    .on("pointerenter", (e, d) => showTip(`<strong>${d.id}</strong><div class="row-t"><span>group</span><span>${d.group}</span></div>`, e))
+    .on("pointermove", moveTip).on("pointerleave", hideTip);
+  svg.append("g").selectAll("text").data(nodes).join("text")
+    .text(d => d.id).attr("font-size", 10).attr("fill", "var(--text)").attr("dx", 10).attr("dy", 3);
+  const labels = svg.selectAll("text");
+  sim.on("tick", () => {
+    link.attr("x1", d => d.source.x).attr("y1", d => d.source.y).attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+    node.attr("cx", d => d.x).attr("cy", d => d.y);
+    labels.attr("x", d => d.x).attr("y", d => d.y);
+  });
+}
+
+function renderGeo(el, chart, w, h) {
+  // Simple ranked bar-map style (no external topojson dependency for reliability)
+  const { x: xk, y: yk } = chart.mappings;
+  if (!xk || !yk) { el.innerHTML = emptyMap(); return; }
+  const data = aggregate(getWorkingRows(), xk, yk, chart.agg || "mean")
+    .sort((a, b) => b.value - a.value);
+  const m = marginConv(w, h);
+  const svg = d3.select(el).append("svg").attr("viewBox", `0 0 ${w} ${h}`);
+  const g = svg.append("g").attr("transform", `translate(${m.left},${m.top})`);
+  const y = d3.scaleBand().domain(data.map(d => d.key)).range([0, m.ih]).padding(0.15);
+  const x = d3.scaleLinear().domain([0, d3.max(data, d => d.value) || 1]).nice().range([0, m.iw]);
+  const col = d3.scaleSequential(d3.interpolateYlGnBu).domain([0, d3.max(data, d => d.value) || 1]);
+  g.append("g").attr("class", "axis").call(d3.axisLeft(y));
+  g.append("g").attr("transform", `translate(0,${m.ih})`).attr("class", "axis").call(d3.axisBottom(x).ticks(5));
+  g.selectAll("rect").data(data).join("rect")
+    .attr("y", d => y(d.key)).attr("height", y.bandwidth())
+    .attr("x", 0).attr("width", d => x(d.value))
+    .attr("fill", d => col(d.value)).attr("rx", 3)
+    .on("pointerenter", (e, d) => showTip(`<strong>${d.key}</strong><div class="row-t"><span>${yk}</span><span>${fmt(d.value)}</span></div>`, e))
+    .on("pointermove", moveTip).on("pointerleave", hideTip);
+  // note
+  d3.select(el).append("div").style("position", "absolute").style("bottom", "6px").style("right", "8px")
+    .style("font-size", "10px").style("color", "var(--muted)").text("地理タイルの代わりに地域ランキング表示");
+}
+
+function emptyMap() {
+  return `<div class="chart-empty">軸マッピングを設定してください</div>`;
+}
+function aggValue(nums, fn) {
+  if (!nums.length) return 0;
+  switch (fn) {
+    case "mean": return d3.mean(nums);
+    case "count": return nums.length;
+    case "min": return d3.min(nums);
+    case "max": return d3.max(nums);
+    case "median": return d3.median(nums);
+    default: return d3.sum(nums);
+  }
+}
+function fmt(v) {
+  if (v == null || v === "") return "—";
+  if (typeof v === "number") return Math.abs(v) >= 1000 ? d3.format(",.2~f")(v) : d3.format("~g")(v);
+  return String(v);
+}
+
+// ===================== Dashboard UI =====================
+function renderDashboard() {
+  const root = $("#dashboard");
+  root.innerHTML = "";
+  if (!state.charts.length) {
+    root.innerHTML = `<div class="chart-empty" style="grid-column:1/-1;min-height:240px">チャートを追加するか「クイックダッシュボード」を押してください</div>`;
+    return;
+  }
+  for (const chart of state.charts) {
+    const panel = document.createElement("div");
+    panel.className = "chart-panel" + (chart.id === state.selectedId ? " selected" : "")
+      + (chart.span === 2 ? " span2" : chart.span === 3 ? " span-full" : "");
+    panel.dataset.id = chart.id;
+    panel.innerHTML = `
+      <div class="chart-header">
+        <div class="title" contenteditable="false">${chart.title}</div>
+        <button class="sm" data-act="span" title="幅切替">幅</button>
+        <button class="sm" data-act="dup" title="複製">⧉</button>
+        <button class="sm danger" data-act="close" title="削除">✕</button>
+      </div>
+      <div class="chart-body"></div>`;
+    root.appendChild(panel);
+    panel.addEventListener("click", (e) => {
+      if (e.target.closest("button")) return;
+      state.selectedId = chart.id;
+      syncChartForm(chart);
+      renderDashboard();
+    });
+    const titleEl = panel.querySelector(".title");
+    titleEl.addEventListener("dblclick", () => {
+      titleEl.contentEditable = "true"; titleEl.focus();
+    });
+    titleEl.addEventListener("blur", () => {
+      titleEl.contentEditable = "false";
+      chart.title = titleEl.textContent.trim() || chart.title;
+    });
+    titleEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); titleEl.blur(); } });
+    panel.querySelector('[data-act="close"]').onclick = (e) => {
+      e.stopPropagation();
+      state.charts = state.charts.filter(c => c.id !== chart.id);
+      if (state.selectedId === chart.id) state.selectedId = null;
+      renderDashboard();
+    };
+    panel.querySelector('[data-act="span"]').onclick = (e) => {
+      e.stopPropagation();
+      chart.span = chart.span === 1 ? 2 : chart.span === 2 ? 3 : 1;
+      renderDashboard();
+    };
+    panel.querySelector('[data-act="dup"]').onclick = (e) => {
+      e.stopPropagation();
+      const copy = { ...chart, id: uid(), title: chart.title + " コピー", mappings: { ...chart.mappings } };
+      state.charts.push(copy);
+      renderDashboard();
+    };
+    // render after layout
+    requestAnimationFrame(() => renderChart(panel, chart));
+  }
+}
+
+function syncChartForm(chart) {
+  $("#chart-type").value = chart.type;
+  populateMappingSelects();
+  $("#map-x").value = chart.mappings.x || "";
+  $("#map-y").value = chart.mappings.y || "";
+  $("#map-color").value = chart.mappings.color || "";
+  $("#map-size").value = chart.mappings.size || "";
+  $("#agg-fn").value = chart.agg || "sum";
+  $("#sort-mode").value = chart.sort || "none";
+}
+
+// ===================== Sidebar helpers =====================
+function $(s) { return document.querySelector(s); }
+function setMsg(t, err) {
+  const el = $("#data-msg");
+  el.textContent = t;
+  el.className = "msg " + (err ? "error" : "ok");
+}
+function setStatus(t) { $("#status-text").textContent = t; }
+
+function renderDataUI() {
+  const stats = $("#data-stats");
+  stats.innerHTML = `
+    <div class="stat-card"><div class="label">行数</div><div class="value">${state.raw.length}</div></div>
+    <div class="stat-card"><div class="label">列数</div><div class="value">${state.columns.length}</div></div>
+    <div class="stat-card"><div class="label">数値列</div><div class="value">${state.numeric.length}</div></div>
+    <div class="stat-card"><div class="label">カテゴリ列</div><div class="value">${state.categorical.length}</div></div>`;
+  const chips = $("#col-chips");
+  chips.innerHTML = state.columns.map(c => {
+    const kind = state.numeric.includes(c) ? "num" : state.temporal.includes(c) ? "time" : "cat";
+    return `<span class="chip" title="${kind}">${c}</span>`;
+  }).join("");
+
+  // preview
+  const table = $("#preview-table");
+  const cols = state.columns.slice(0, 8);
+  const rows = state.raw.slice(0, 30);
+  table.innerHTML = `<thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${cols.map(c => `<td>${r[c]}</td>`).join("")}</tr>`).join("")}</tbody>`;
+}
+
+function populateMappingSelects() {
+  const opts = (arr, empty = false) =>
+    (empty ? `<option value="">（なし）</option>` : "") +
+    arr.map(c => `<option value="${c}">${c}</option>`).join("");
+  const all = state.columns;
+  $("#map-x").innerHTML = opts(all);
+  $("#map-y").innerHTML = opts(all);
+  $("#map-color").innerHTML = opts(all, true);
+  $("#map-size").innerHTML = opts(state.numeric, true);
+  $("#filter-col").innerHTML = `<option value="">なし</option>` + state.numeric.map(c => `<option value="${c}">${c}</option>`).join("");
+  $("#group-col").innerHTML = opts(state.categorical.concat(state.temporal));
+  $("#group-val").innerHTML = opts(state.numeric);
+  $("#time-col").innerHTML = `<option value="">自動検出</option>` + state.temporal.concat(state.columns).map(c => `<option value="${c}">${c}</option>`).join("");
+}
+
+function renderSummaryStats() {
+  const box = $("#summary-stats");
+  if (!state.numeric.length) { box.textContent = "数値列がありません"; return; }
+  let html = `<table class="data-preview"><thead><tr><th>列</th><th>平均</th><th>中央値</th><th>最小</th><th>最大</th></tr></thead><tbody>`;
+  for (const c of state.numeric.slice(0, 8)) {
+    const vals = state.raw.map(r => +r[c]).filter(v => !isNaN(v));
+    html += `<tr><td>${c}</td><td>${fmt(d3.mean(vals))}</td><td>${fmt(d3.median(vals))}</td><td>${fmt(d3.min(vals))}</td><td>${fmt(d3.max(vals))}</td></tr>`;
+  }
+  html += `</tbody></table>`;
+  box.innerHTML = html;
+
+  // correlation matrix
+  const nums = state.numeric.slice(0, 6);
+  const cm = $("#corr-matrix");
+  if (nums.length < 2) { cm.innerHTML = ""; return; }
+  let ch = `<table class="data-preview"><thead><tr><th></th>${nums.map(n => `<th>${n}</th>`).join("")}</tr></thead><tbody>`;
+  for (const a of nums) {
+    ch += `<tr><th>${a}</th>`;
+    const xa = state.raw.map(r => +r[a]);
+    for (const b of nums) {
+      const yb = state.raw.map(r => +r[b]);
+      const r = corr(xa, yb);
+      const bg = isNaN(r) ? "" : `background:rgba(91,141,239,${Math.abs(r) * 0.45})`;
+      ch += `<td style="${bg}">${isNaN(r) ? "—" : r.toFixed(2)}</td>`;
+    }
+    ch += `</tr>`;
+  }
+  ch += `</tbody></table>`;
+  cm.innerHTML = ch;
+}
+
+// ===================== Events =====================
+function bind() {
+  // tabs
+  $$("#sidebar-tabs button").forEach(btn => {
+    btn.onclick = () => {
+      $$("#sidebar-tabs button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      ["data", "chart", "dash", "stats"].forEach(t => {
+        $(`#tab-${t}`).style.display = btn.dataset.tab === t ? "block" : "none";
+      });
+    };
+  });
+
+  $("#btn-load-sample").onclick = () => {
+    const v = $("#sample-select").value;
+    let pack;
+    if (v === "sales") pack = sampleSales();
+    else if (v === "iris") pack = sampleIris();
+    else if (v === "hierarchy") pack = sampleHierarchy();
+    else if (v === "network") pack = sampleNetwork();
+    else pack = sampleGeo();
+    setData(pack.rows, pack.name, pack.meta);
+  };
+
+  const drop = $("#drop-zone");
+  const fileInput = $("#file-input");
+  drop.onclick = () => fileInput.click();
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("drag"); };
+  drop.ondragleave = () => drop.classList.remove("drag");
+  drop.ondrop = async (e) => {
+    e.preventDefault(); drop.classList.remove("drag");
+    const f = e.dataTransfer.files[0];
+    if (f) await loadFile(f);
+  };
+  fileInput.onchange = async () => { if (fileInput.files[0]) await loadFile(fileInput.files[0]); };
+
+  async function loadFile(f) {
+    try {
+      const text = await f.text();
+      let rows;
+      if (f.name.endsWith(".json") || text.trim().startsWith("[") || text.trim().startsWith("{")) {
+        rows = parseJSONData(text);
+      } else {
+        rows = parseCSV(text);
+      }
+      setData(rows, f.name);
+    } catch (e) { setMsg("読み込み失敗: " + e.message, true); }
+  }
+
+  $("#btn-parse-paste").onclick = () => {
+    const text = $("#paste-area").value.trim();
+    if (!text) return setMsg("テキストが空です", true);
+    try {
+      let rows;
+      if (text.startsWith("[") || text.startsWith("{")) rows = parseJSONData(text);
+      else rows = parseCSV(text);
+      setData(rows, "貼り付けデータ");
+    } catch (e) { setMsg("解析失敗: " + e.message, true); }
+  };
+
+  $("#btn-add-chart").onclick = () => {
+    if (!state.raw.length && $("#chart-type").value !== "network") return setMsg("先にデータを読み込んでください", true);
+    const type = $("#chart-type").value;
+    addChart(type, {
+      x: $("#map-x").value,
+      y: $("#map-y").value,
+      color: $("#map-color").value,
+      size: $("#map-size").value,
+    });
+    setStatus("チャートを追加しました");
+  };
+
+  $("#btn-update-chart").onclick = () => {
+    const c = state.charts.find(x => x.id === state.selectedId);
+    if (!c) return setStatus("更新するチャートを選択してください");
+    c.type = $("#chart-type").value;
+    c.mappings = {
+      x: $("#map-x").value,
+      y: $("#map-y").value,
+      color: $("#map-color").value,
+      size: $("#map-size").value,
+    };
+    c.agg = $("#agg-fn").value;
+    c.sort = $("#sort-mode").value;
+    renderDashboard();
+    setStatus("チャートを更新しました");
+  };
+
+  $("#btn-add-bar").onclick = () => addChart("bar");
+  $("#btn-add-line").onclick = () => addChart("line");
+  $("#btn-add-scatter").onclick = () => addChart("scatter");
+
+  $("#btn-quick-dashboard").onclick = () => {
+    if (!state.raw.length) {
+      const pack = sampleSales();
+      setData(pack.rows, pack.name);
+    }
+    state.charts = [];
+    if (state.categorical.length && state.numeric.length) addChart("bar");
+    if ((state.temporal.length || state.categorical.length) && state.numeric.length) addChart("line");
+    if (state.numeric.length >= 2) addChart("scatter");
+    if (state.categorical.length && state.numeric.length) addChart("treemap");
+    setStatus("クイックダッシュボードを生成しました");
+  };
+
+  $("#theme-select").onchange = (e) => {
+    state.theme = e.target.value;
+    document.documentElement.setAttribute("data-theme", state.theme === "light" ? "light" : "");
+    renderDashboard();
+  };
+  $("#palette-select").onchange = (e) => { state.palette = e.target.value; renderDashboard(); };
+  $("#grid-min").oninput = (e) => {
+    $("#dashboard").style.gridTemplateColumns = `repeat(auto-fill, minmax(${e.target.value}px, 1fr))`;
+  };
+
+  $("#btn-clear-charts").onclick = () => { state.charts = []; state.selectedId = null; renderDashboard(); };
+
+  $("#btn-export-json").onclick = () => {
+    const payload = {
+      version: 1,
+      name: state.name,
+      theme: state.theme,
+      palette: state.palette,
+      charts: state.charts,
+    };
+    $("#export-area").value = JSON.stringify(payload, null, 2);
+  };
+  $("#btn-import-json").onclick = () => {
+    try {
+      const payload = JSON.parse($("#export-area").value);
+      if (payload.charts) {
+        state.charts = payload.charts;
+        state.theme = payload.theme || "dark";
+        state.palette = payload.palette || "prism";
+        document.documentElement.setAttribute("data-theme", state.theme === "light" ? "light" : "");
+        $("#theme-select").value = state.theme;
+        $("#palette-select").value = state.palette;
+        renderDashboard();
+        setStatus("レイアウトを復元しました");
+      }
+    } catch (e) { setStatus("JSONが不正です"); }
+  };
+
+  $("#btn-group").onclick = () => {
+    const gk = $("#group-col").value, vk = $("#group-val").value;
+    if (!gk || !vk) return;
+    const data = aggregate(state.raw, gk, vk, "mean").sort((a, b) => b.value - a.value);
+    $("#group-result").innerHTML = `<table class="data-preview"><thead><tr><th>${gk}</th><th>平均 ${vk}</th><th>件数</th></tr></thead>
+      <tbody>${data.map(d => `<tr><td>${d.key}</td><td>${fmt(d.value)}</td><td>${d.count}</td></tr>`).join("")}</tbody></table>`;
+  };
+
+  $("#btn-time-enable").onclick = () => {
+    let col = $("#time-col").value || state.temporal[0];
+    if (!col) { setStatus("時刻列がありません"); return; }
+    const vals = [...new Set(state.raw.map(r => r[col]))].sort();
+    state.time = { enabled: true, col, values: vals, index: 0, playing: false, timer: null };
+    $("#time-bar").classList.add("visible");
+    $("#time-slider").max = Math.max(0, vals.length - 1);
+    $("#time-slider").value = 0;
+    $("#time-label").textContent = String(vals[0] ?? "—");
+    renderDashboard();
+  };
+  $("#time-slider").oninput = (e) => {
+    state.time.index = +e.target.value;
+    $("#time-label").textContent = String(state.time.values[state.time.index] ?? "—");
+    renderDashboard();
+  };
+  $("#time-play").onclick = () => {
+    if (!state.time.enabled) return;
+    if (state.time.playing) {
+      clearInterval(state.time.timer);
+      state.time.playing = false;
+      $("#time-play").textContent = "▶";
+      return;
+    }
+    state.time.playing = true;
+    $("#time-play").textContent = "❚❚";
+    state.time.timer = setInterval(() => {
+      state.time.index = (state.time.index + 1) % state.time.values.length;
+      $("#time-slider").value = state.time.index;
+      $("#time-label").textContent = String(state.time.values[state.time.index]);
+      renderDashboard();
+    }, 600);
+  };
+
+  $("#btn-toggle-side").onclick = () => $("#sidebar").classList.toggle("open");
+
+  window.addEventListener("resize", () => {
+    clearTimeout(window.__rz);
+    window.__rz = setTimeout(renderDashboard, 150);
+  });
+}
+
+function $$(s) { return [...document.querySelectorAll(s)]; }
+
+// boot
+bind();
+// auto load sample
+const pack = sampleSales();
+setData(pack.rows, pack.name);
+addChart("bar");
+addChart("line");
+addChart("scatter");
+setStatus("サンプル売上データを表示中");
+</script>
+</body>
+</html>
