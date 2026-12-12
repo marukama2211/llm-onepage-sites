@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="余白と線だけで組み立てた、都市のためのミニマルなスタジオ・ポートフォリオ／インデックスサイト。">
+<meta name="keywords" content="NORTH LINE, portfolio, minimal, typography, Tokyo, index">
+<title>NORTH LINE — Index</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#e9e9e6; --ink:#101113; --mute:#6d6f73; --line:#101113; --accent:#2338ff; --panel:#f4f4f1;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#0e0f11;--ink:#ecece8;--mute:#8b8d92;--line:#ecece8;--accent:#7f8cff;--panel:#16171a;color-scheme:dark}
+}
+:root[data-theme="dark"]{--bg:#0e0f11;--ink:#ecece8;--mute:#8b8d92;--line:#ecece8;--accent:#7f8cff;--panel:#16171a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px);scroll-behavior:smooth}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic",system-ui,sans-serif;font-weight:300;line-height:1.7;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.mono,.label{font-family:"Archivo",system-ui,sans-serif;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:14px clamp(16px,4vw,48px);border-bottom:1px solid var(--line)}
+header b{font-family:"Archivo",sans-serif;font-weight:800;letter-spacing:.06em}
+nav{display:flex;gap:clamp(12px,3vw,32px)}
+nav a{color:var(--ink);text-decoration:none;position:relative}
+nav a::after{content:"";position:absolute;left:0;bottom:-3px;height:1px;width:0;background:var(--accent);transition:width .25s}
+nav a:hover::after{width:100%}
+button.theme{all:unset;cursor:pointer;border:1px solid var(--line);padding:4px 10px;font-family:"Archivo",sans-serif;font-size:11px;letter-spacing:.14em}
+button.theme:hover{background:var(--ink);color:var(--bg)}
+main{max-width:1280px;margin:0 auto;padding:0 clamp(16px,4vw,48px)}
+.hero{display:grid;grid-template-columns:repeat(12,1fr);gap:0 24px;padding:clamp(40px,9vw,112px) 0 56px;border-bottom:1px solid var(--line)}
+.hero .meta{grid-column:1/-1;display:flex;justify-content:space-between;color:var(--mute);margin-bottom:32px;flex-wrap:wrap;gap:8px}
+h1{grid-column:1/-1;margin:0;font-family:"Archivo",sans-serif;font-weight:800;font-size:clamp(52px,13.5vw,176px);line-height:.88;letter-spacing:-.045em}
+h1 span{color:var(--accent)}
+.hero p{grid-column:7/-1;margin:48px 0 0;max-width:34em;font-size:15px}
+.rows{border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:64px 1fr 1.4fr 40px;gap:24px;align-items:baseline;padding:22px 0;border-top:1px solid var(--line);text-decoration:none;color:inherit;transition:padding .25s,background .25s}
+.row:first-child{border-top:0}
+.row:hover{background:var(--panel);padding-left:12px;padding-right:12px}
+.row .n{color:var(--mute)}
+.row h2{margin:0;font-family:"Archivo",sans-serif;font-weight:600;font-size:clamp(20px,3vw,32px);letter-spacing:-.02em}
+.row p{margin:0;color:var(--mute);font-size:14px}
+.row .arr{text-align:right;color:var(--accent);transition:transform .25s}
+.row:hover .arr{transform:translateX(4px)}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+.cols div{padding:40px 24px 40px 0}
+.cols div+div{border-left:1px solid var(--line);padding-left:24px}
+.cols .big{font-family:"Archivo",sans-serif;font-weight:800;font-size:clamp(34px,5vw,64px);letter-spacing:-.04em;line-height:1}
+.cols .label{color:var(--mute);margin-top:10px}
+footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:28px 0 40px;color:var(--mute)}
+@media (max-width:720px){
+  .hero p{grid-column:1/-1}
+  .row{grid-template-columns:36px 1fr 24px}
+  .row p{grid-column:2/3;grid-row:2}
+  nav{display:none}
+  .cols{grid-template-columns:1fr}
+  .cols div+div{border-left:0;border-top:1px solid var(--line);padding-left:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <b>NORTH LINE</b>
+  <nav class="mono"><a href="#work">Work</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
+  <button class="theme mono" id="theme" type="button">Theme</button>
+</header>
+<main>
+  <section class="hero" id="about">
+    <div class="meta mono"><span>Studio / Tokyo</span><span>35.7528° N, 139.7360° E</span><span id="clock">--:--:-- JST</span></div>
+    <h1>Quiet<br>city <span>/</span> index.</h1>
+    <p>余白と線だけで組み立てた、都市のためのミニマルなインデックス。このサンプルは土台です。文言・色・間隔を自由に書き換えて使ってください。</p>
+  </section>
+
+  <section class="rows" id="work">
+    <a class="row" href="#"><span class="n mono">01</span><h2>Architecture</h2><p>建築・空間のドキュメンテーション</p><span class="arr">→</span></a>
+    <a class="row" href="#"><span class="n mono">02</span><h2>Identity</h2><p>ブランドとタイポグラフィの設計</p><span class="arr">→</span></a>
+    <a class="row" href="#"><span class="n mono">03</span><h2>Interface</h2><p>Webとプロダクトのインターフェース</p><span class="arr">→</span></a>
+    <a class="row" href="#"><span class="n mono">04</span><h2>Journal</h2><p>街の記録と短いエッセイ</p><span class="arr">→</span></a>
+  </section>
+
+  <section class="cols">
+    <div><div class="big">24</div><div class="label">Projects</div></div>
+    <div><div class="big">08</div><div class="label">Cities</div></div>
+    <div><div class="big">2019</div><div class="label">Since</div></div>
+  </section>
+
+  <footer class="mono" id="contact"><span>hello@example.com</span><span>© 2026 North Line</span></footer>
+</main>
+<script>
+const root=document.documentElement;
+document.getElementById('theme').addEventListener('click',()=>{
+  const dark=getComputedStyle(root).colorScheme==='dark';
+  root.dataset.theme=dark?'light':'dark';
+});
+const clock=document.getElementById('clock');
+function tick(){
+  clock.textContent=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Tokyo',hour12:false})+' JST';
+}
+tick(); setInterval(tick,1000);
+</script>
+</body>
+</html>
