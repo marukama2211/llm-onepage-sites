@@ -94,6 +94,26 @@
     "relativePath": "projects/2026-12-12_orbitweave/index.html"
   },
   {
+    "id": "2026-12-12_orbitalis",
+    "slug": "orbitalis",
+    "date": "2026-12-12",
+    "title": "ORBITALIS — Interactive 3D Astrophysics Simulator",
+    "description": "Three.jsとVelocity Verlet数値積分による単一HTML完結型の3D宇宙・天体物理シミュレーター。万有引力、衝突判定、重力場可視化、状態履歴巻き戻し、リアルタイムエネルギー分析を搭載。",
+    "tags": [
+      "Astrophysics",
+      "N-Body Simulator",
+      "Three.js",
+      "Velocity Verlet",
+      "Gravity",
+      "3D",
+      "Single HTML"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_orbitalis/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_orbitalis",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_orbitalis/README.md",
+    "relativePath": "projects/2026-12-12_orbitalis/index.html"
+  },
+  {
     "id": "2026-12-12_orbital-garden",
     "slug": "orbital-garden",
     "date": "2026-12-12",
