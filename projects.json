@@ -12,6 +12,18 @@
     "relativePath": "projects/2026-12-12_yohaku-to-kozo-blog/index.html"
   },
   {
+    "id": "2026-12-12_worldforge",
+    "slug": "worldforge",
+    "date": "2026-12-12",
+    "title": "WORLDFORGE — 3D World Editor",
+    "description": "Three.js（CDN・バージョン固定 r128）によるブラウザ完結型の3Dシーンエディタです。プリミティブ配置・TransformControlsによる移動/回転/スケール・PBRマテリアル編集・4種類のライトとシャドウ・シーンJSON入出力・IndexedDB自動保存・Undo/Redoを単一HTMLに収めていま",
+    "tags": [],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_worldforge/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_worldforge",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_worldforge/README.md",
+    "relativePath": "projects/2026-12-12_worldforge/index.html"
+  },
+  {
     "id": "2026-12-12_waveforge",
     "slug": "waveforge",
     "date": "2026-12-12",
