@@ -45,7 +45,7 @@ flowchart LR
 | 公開日 | タイトル | 概要 | リンク |
 | :--- | :--- | :--- | :--- |
 | 2026-12-12 | **余白と構造 — 技術と暮らしの雑記** | 技術と暮らしのあわいを考える個人ブログ。フロントエンド設計、道具の記録、読書と山歩きのノートを静かなトーンで綴ります。 | [Pages](https://marukama2211.github.io/htmls/projects/2026-12-12_yohaku-to-kozo-blog/) / [Code](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_yohaku-to-kozo-blog) / [README](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_yohaku-to-kozo-blog/README.md) |
-| 2026-12-12 | **KINETIC ARCHIVE — Publisher & Works** | ノイズを削ぎ落とした静謐なトップ・一覧ページから、記事ごとに専用のアートディレクションと高密度UIへ切り替わるデジタル・パブリッシャー＆ポートフォリオ。 | [Pages](https://marukama2211.github.io/htmls/projects/2026-12-12_kinetic-archive/) / [Code](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_kinetic-archive) |
+| 2026-12-12 | **KINETIC ARCHIVE — Publisher & Works** | ノイズを削ぎ落とした静謐なトップ・一覧ページから、記事ごとに専用のアートディレクションと高密度UIへ切り替わるデジタル・パブリッシャー＆ポートフォリオ。 | [Pages](https://marukama2211.github.io/htmls/projects/2026-12-12_kinetic-archive/) / [Code](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_kinetic-archive) / [README](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_kinetic-archive/README.md) |
 | 2026-12-12 | **CHRONOS — Temporal Intelligence Lab** | 活動記録をタイムラインと統計で読み解く、単一HTMLのインタラクティブ分析ラボ。 | [Pages](https://marukama2211.github.io/htmls/projects/2026-12-12_chronos/) / [Code](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_chronos) / [README](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_chronos/README.md) |
 <!-- AGENT_PAGES_END -->
 
