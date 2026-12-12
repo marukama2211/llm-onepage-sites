@@ -247,6 +247,18 @@
     "relativePath": "projects/2026-12-12_kinetic-archive/index.html"
   },
   {
+    "id": "2026-12-12_flowforge",
+    "slug": "flowforge",
+    "date": "2026-12-12",
+    "title": "FLOWFORGE — ビジュアルプログラミング・ノードエディタ",
+    "description": "ブラウザ単体で動作するノードベースのビジュアルプログラミング環境。型チェック・循環検出・トポロジカル実行エンジン、Undo/Redo、JSON保存に対応。",
+    "tags": [],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_flowforge/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_flowforge",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_flowforge/README.md",
+    "relativePath": "projects/2026-12-12_flowforge/index.html"
+  },
+  {
     "id": "2026-12-12_cosmos-forge",
     "slug": "cosmos-forge",
     "date": "2026-12-12",
