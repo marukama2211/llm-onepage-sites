@@ -257,25 +257,6 @@
     "relativePath": "projects/2026-12-12_nodecraft/index.html"
   },
   {
-    "id": "2026-12-12_nebula-os",
-    "slug": "nebula-os",
-    "date": "2026-12-12",
-    "title": "Nebula OS",
-    "description": "IndexedDB永続化の仮想ファイルシステム、ウィンドウマネージャー、ファイラー、テキストエディタ、電卓、ターミナルを備えたブラウザ完結型Web OS",
-    "tags": [
-      "Web OS",
-      "Desktop Environment",
-      "Virtual File System",
-      "IndexedDB",
-      "Terminal",
-      "Single Page App"
-    ],
-    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_nebula-os/",
-    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_nebula-os",
-    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_nebula-os/README.md",
-    "relativePath": "projects/2026-12-12_nebula-os/index.html"
-  },
-  {
     "id": "2026-12-12_lumen-os",
     "slug": "lumen-os",
     "date": "2026-12-12",
