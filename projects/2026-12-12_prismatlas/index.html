@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRISMATLAS — Interactive Data Visualization Platform</title>
+  <meta name="description" content="D3.js・Canvas適応描画・Web Worker統計処理（相関分析・K-Meansクラスタリング・集計・データセット比較）を備えた単一HTML完結型の高度データ可視化ダッシュボード。" />
+  <meta name="keywords" content="Data Visualization, D3.js, Canvas, Web Worker, Dashboard, Clustering, Correlation, Single HTML" />
+  <style>
+    /* === 1. CSS Variables & Themes === */
+    :root {
+      --bg-app: #F3F4F6;
+      --bg-panel: #FFFFFF;
+      --bg-subtle: #F9FAFB;
+      --bg-hover: rgba(17, 24, 39, 0.05);
+      --border: #E5E7EB;
+      --border-strong: #D1D5DB;
+      --text: #111827;
+      --text-sec: #4B5563;
+      --text-muted: #6B7280;
+      --accent: #0F766E;
+      --accent-hover: #0D9488;
+      --accent-ink: #FFFFFF;
+      --danger: #DC2626;
+      --radius: 12px;
+      --radius-sm: 7px;
+      --shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      --font-mono: "JetBrains Mono", Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg-app: #0B0F17;
+      --bg-panel: #131A26;
+      --bg-subtle: #1A2232;
+      --bg-hover: rgba(255, 255, 255, 0.06);
+      --border: #252F42;
+      --border-strong: #37455F;
+      --text: #F3F4F6;
+      --text-sec: #9CA3AF;
+      --text-muted: #6B7280;
+      --accent: #14B8A6;
+      --accent-hover: #2DD4BF;
+      --accent-ink: #042F2E;
+      --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="contrast"] {
+      --bg-app: #000000;
+      --bg-panel: #0A0A0A;
+      --bg-subtle: #141414;
+      --bg-hover: rgba(255, 255, 255, 0.12);
+      --border: #404040;
+      --border-strong: #737373;
+      --text: #FFFFFF;
+      --text-sec: #E5E5E5;
+      --text-muted: #A3A3A3;
+      --accent: #FACC15;
+      --accent-hover: #FDE047;
+      --accent-ink: #000000;
+      --shadow: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* === 2. Base Resets === */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg-app);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .skip-link {
+      position: fixed;
+      top: -100px;
+      left: 12px;
+      z-index: 9999;
+      background: var(--accent);
+      color: var(--accent-ink);
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .skip-link:focus { top: 12px; }
+    button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; padding: 0; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* === 3. Layout Shell === */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 10px clamp(14px, 3vw, 28px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-badge {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .title-input {
+      font-size: 16px;
+      font-weight: 700;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 3px 7px;
+      min-width: 140px;
+      max-width: 320px;
+    }
+    .title-input:hover, .title-input:focus {
+      border-color: var(--border-strong);
+      background: var(--bg-subtle);
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn.primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .btn.primary:hover { background: var(--accent-hover); }
+    .btn.danger { color: var(--danger); border-color: rgba(220, 38, 38, 0.4); }
+    .input, .select {
+      height: 32px;
+      padding: 0 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-panel);
+      font-size: 12.5px;
+      min-width: 0;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      min-height: 0;
+    }
+    .sidebar {
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      max-height: calc(100vh - 54px);
+      position: sticky;
+      top: 54px;
+    }
+    .side-section {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px;
+      background: var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .side-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .main-area {
+      padding: clamp(14px, 2.5vw, 24px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    /* KPI / Status Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .kpi-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 14px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label { font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+    .kpi-val { font-size: 20px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11px; color: var(--text-sec); margin-top: 2px; }
+
+    /* Time-Series Playback Bar */
+    .playback-bar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Dashboard Grid */
+    .dash-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .chart-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .chart-card.span-2 {
+      grid-column: span 2;
+    }
+    .chart-card-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chart-title-input {
+      font-weight: 700;
+      font-size: 13.5px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 2px 5px;
+      min-width: 110px;
+    }
+    .chart-title-input:hover, .chart-title-input:focus {
+      border-color: var(--border-strong);
+      background: var(--bg-panel);
+    }
+    .chart-controls {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .chart-stage {
+      position: relative;
+      width: 100%;
+      height: 330px;
+      overflow: hidden;
+    }
+    .chart-card.tall .chart-stage {
+      height: 440px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--bg-hover);
+      border: 1px solid var(--border);
+    }
+    .badge.canvas-mode {
+      background: rgba(15, 118, 110, 0.14);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    /* Tooltip */
+    .viz-tooltip {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 8px 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+      font-size: 12px;
+      max-width: 260px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      background: rgba(0, 0, 0, 0.5);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: min(680px, 100%);
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* SVG Axis & Text */
+    .d3-axis text { fill: var(--text-sec); font-size: 11px; }
+    .d3-axis path, .d3-axis line { stroke: var(--border-strong); }
+    .d3-grid line { stroke: var(--border); stroke-dasharray: 2,3; }
+
+    @media (max-width: 960px) {
+      .workspace { grid-template-columns: 1fr; }
+      .sidebar { position: static; max-height: none; border-right: none; border-bottom: 1px solid var(--border); }
+      .dash-grid { grid-template-columns: 1fr; }
+      .chart-card.span-2 { grid-column: span 1; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">メインコンテンツへスキップ</a>
+  <div id="app"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+
+  <script type="application/json" id="config">
+  {
+    "appName": "PRISMATLAS",
+    "canvasThreshold": 800,
+    "chartTypes": [
+      { "id": "bar", "label": "棒グラフ (集計)" },
+      { "id": "line", "label": "折れ線グラフ (複数系列)" },
+      { "id": "scatter", "label": "散布図 (SVG/Canvas)" },
+      { "id": "bubble", "label": "バブルチャート" },
+      { "id": "heatmap", "label": "ヒートマップ (相関/行列)" },
+      { "id": "treemap", "label": "ツリーマップ" },
+      { "id": "sunburst", "label": "サンバースト" },
+      { "id": "network", "label": "ネットワークグラフ" },
+      { "id": "geo", "label": "地理的データ (世界地図)" }
+    ],
+    "palettes": {
+      "okabe": ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442"],
+      "teal": ["#0F766E", "#D97706", "#2563EB", "#DC2626", "#7C3AED", "#059669", "#DB2777"],
+      "viridis": ["#440154", "#3B528B", "#21918C", "#5EC962", "#FDE725", "#31688E", "#90D743"]
+    }
+  }
+  </script>
+
+  <script type="application/json" id="seed-data">
+  {
+    "dashboardTitle": "グローバル都市・サステナビリティ分析",
+    "theme": "light",
+    "palette": "okabe",
+    "panels": [
+      { "id": "p1", "title": "GDP vs イノベーション指数 (散布図)", "type": "scatter", "xCol": "gdp_index", "yCol": "innovation_score", "rCol": "population_m", "catCol": "region", "agg": "avg", "sort": "none", "span": 1, "tall": false },
+      { "id": "p2", "title": "地域別 再生可能エネルギー比率推移", "type": "line", "xCol": "year", "yCol": "renewable_pct", "rCol": "population_m", "catCol": "region", "agg": "avg", "sort": "asc", "span": 1, "tall": false },
+      { "id": "p3", "title": "都市別指標比較 (棒グラフ)", "type": "bar", "xCol": "city", "yCol": "innovation_score", "rCol": "population_m", "catCol": "region", "agg": "avg", "sort": "desc", "span": 1, "tall": false },
+      { "id": "p4", "title": "指標間 ピアソン相関ヒートマップ", "type": "heatmap", "xCol": "gdp_index", "yCol": "innovation_score", "rCol": "population_m", "catCol": "region", "agg": "avg", "sort": "none", "span": 1, "tall": false },
+      { "id": "p5", "title": "グローバル都市分布 (地理マップ)", "type": "geo", "xCol": "lng", "yCol": "lat", "rCol": "population_m", "catCol": "region", "agg": "avg", "sort": "none", "span": 2, "tall": false }
+    ],
+    "records": [
+      { "year": 2020, "city": "Tokyo", "region": "Asia", "lat": 35.68, "lng": 139.69, "gdp_index": 94, "population_m": 37.4, "renewable_pct": 21, "innovation_score": 89, "co2_per_capita": 8.4 },
+      { "year": 2022, "city": "Tokyo", "region": "Asia", "lat": 35.68, "lng": 139.69, "gdp_index": 96, "population_m": 37.2, "renewable_pct": 24, "innovation_score": 91, "co2_per_capita": 8.0 },
+      { "year": 2024, "city": "Tokyo", "region": "Asia", "lat": 35.68, "lng": 139.69, "gdp_index": 98, "population_m": 37.1, "renewable_pct": 28, "innovation_score": 93, "co2_per_capita": 7.5 },
+      { "year": 2026, "city": "Tokyo", "region": "Asia", "lat": 35.68, "lng": 139.69, "gdp_index": 101, "population_m": 37.0, "renewable_pct": 33, "innovation_score": 95, "co2_per_capita": 6.9 },
+
+      { "year": 2020, "city": "Singapore", "region": "Asia", "lat": 1.35, "lng": 103.82, "gdp_index": 97, "population_m": 5.7, "renewable_pct": 12, "innovation_score": 90, "co2_per_capita": 8.9 },
+      { "year": 2022, "city": "Singapore", "region": "Asia", "lat": 1.35, "lng": 103.82, "gdp_index": 100, "population_m": 5.8, "renewable_pct": 16, "innovation_score": 92, "co2_per_capita": 8.5 },
+      { "year": 2024, "city": "Singapore", "region": "Asia", "lat": 1.35, "lng": 103.82, "gdp_index": 103, "population_m": 5.9, "renewable_pct": 21, "innovation_score": 94, "co2_per_capita": 7.9 },
+      { "year": 2026, "city": "Singapore", "region": "Asia", "lat": 1.35, "lng": 103.82, "gdp_index": 106, "population_m": 6.0, "renewable_pct": 26, "innovation_score": 96, "co2_per_capita": 7.3 },
+
+      { "year": 2020, "city": "London", "region": "Europe", "lat": 51.51, "lng": -0.13, "gdp_index": 91, "population_m": 9.3, "renewable_pct": 42, "innovation_score": 88, "co2_per_capita": 5.2 },
+      { "year": 2022, "city": "London", "region": "Europe", "lat": 51.51, "lng": -0.13, "gdp_index": 93, "population_m": 9.5, "renewable_pct": 47, "innovation_score": 90, "co2_per_capita": 4.8 },
+      { "year": 2024, "city": "London", "region": "Europe", "lat": 51.51, "lng": -0.13, "gdp_index": 95, "population_m": 9.7, "renewable_pct": 54, "innovation_score": 91, "co2_per_capita": 4.3 },
+      { "year": 2026, "city": "London", "region": "Europe", "lat": 51.51, "lng": -0.13, "gdp_index": 98, "population_m": 9.8, "renewable_pct": 61, "innovation_score": 93, "co2_per_capita": 3.8 },
+
+      { "year": 2020, "city": "Stockholm", "region": "Europe", "lat": 59.33, "lng": 18.07, "gdp_index": 89, "population_m": 1.6, "renewable_pct": 68, "innovation_score": 92, "co2_per_capita": 3.5 },
+      { "year": 2022, "city": "Stockholm", "region": "Europe", "lat": 59.33, "lng": 18.07, "gdp_index": 91, "population_m": 1.7, "renewable_pct": 74, "innovation_score": 94, "co2_per_capita": 3.1 },
+      { "year": 2024, "city": "Stockholm", "region": "Europe", "lat": 59.33, "lng": 18.07, "gdp_index": 94, "population_m": 1.7, "renewable_pct": 80, "innovation_score": 95, "co2_per_capita": 2.7 },
+      { "year": 2026, "city": "Stockholm", "region": "Europe", "lat": 59.33, "lng": 18.07, "gdp_index": 97, "population_m": 1.8, "renewable_pct": 86, "innovation_score": 97, "co2_per_capita": 2.2 },
+
+      { "year": 2020, "city": "San Francisco", "region": "Americas", "lat": 37.77, "lng": -122.42, "gdp_index": 102, "population_m": 3.3, "renewable_pct": 36, "innovation_score": 95, "co2_per_capita": 11.2 },
+      { "year": 2022, "city": "San Francisco", "region": "Americas", "lat": 37.77, "lng": -122.42, "gdp_index": 105, "population_m": 3.3, "renewable_pct": 42, "innovation_score": 96, "co2_per_capita": 10.4 },
+      { "year": 2024, "city": "San Francisco", "region": "Americas", "lat": 37.77, "lng": -122.42, "gdp_index": 109, "population_m": 3.4, "renewable_pct": 49, "innovation_score": 98, "co2_per_capita": 9.6 },
+      { "year": 2026, "city": "San Francisco", "region": "Americas", "lat": 37.77, "lng": -122.42, "gdp_index": 112, "population_m": 3.4, "renewable_pct": 56, "innovation_score": 99, "co2_per_capita": 8.8 },
+
+      { "year": 2020, "city": "Sao Paulo", "region": "Americas", "lat": -23.55, "lng": -46.63, "gdp_index": 64, "population_m": 22.0, "renewable_pct": 52, "innovation_score": 68, "co2_per_capita": 2.4 },
+      { "year": 2022, "city": "Sao Paulo", "region": "Americas", "lat": -23.55, "lng": -46.63, "gdp_index": 67, "population_m": 22.4, "renewable_pct": 55, "innovation_score": 71, "co2_per_capita": 2.3 },
+      { "year": 2024, "city": "Sao Paulo", "region": "Americas", "lat": -23.55, "lng": -46.63, "gdp_index": 70, "population_m": 22.8, "renewable_pct": 59, "innovation_score": 74, "co2_per_capita": 2.1 },
+      { "year": 2026, "city": "Sao Paulo", "region": "Americas", "lat": -23.55, "lng": -46.63, "gdp_index": 74, "population_m": 23.1, "renewable_pct": 63, "innovation_score": 77, "co2_per_capita": 2.0 },
+
+      { "year": 2020, "city": "Nairobi", "region": "Africa", "lat": -1.29, "lng": 36.82, "gdp_index": 48, "population_m": 4.9, "renewable_pct": 76, "innovation_score": 62, "co2_per_capita": 0.9 },
+      { "year": 2022, "city": "Nairobi", "region": "Africa", "lat": -1.29, "lng": 36.82, "gdp_index": 52, "population_m": 5.1, "renewable_pct": 80, "innovation_score": 66, "co2_per_capita": 0.9 },
+      { "year": 2024, "city": "Nairobi", "region": "Africa", "lat": -1.29, "lng": 36.82, "gdp_index": 56, "population_m": 5.4, "renewable_pct": 84, "innovation_score": 70, "co2_per_capita": 0.8 },
+      { "year": 2026, "city": "Nairobi", "region": "Africa", "lat": -1.29, "lng": 36.82, "gdp_index": 61, "population_m": 5.7, "renewable_pct": 88, "innovation_score": 74, "co2_per_capita": 0.8 }
+    ]
+  }
+  </script>
+
+  <!-- === Module 1: Inline Web Worker for Heavy Statistical Processing === -->
+  <script type="text/plain" id="mod-worker">
+    // Creates and manages an inline Blob Web Worker for correlation, clustering, grouping, and comparison.
+    const AnalyticsWorker = {
+      worker: null,
+
+      // Initializes the Web Worker from an inline Blob script.
+      init() {
+        if (this.worker) return this.worker;
+        const code = `
+          // Computes Pearson correlation between two numeric arrays.
+          function pearson(xs, ys) {
+            const n = xs.length;
+            if (n < 2) return 0;
+            let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+            for (let i = 0; i < n; i++) {
+              const x = xs[i], y = ys[i];
+              sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+            }
+            const num = n * sxy - sx * sy;
+            const den = Math.sqrt((n * sxx - sx * sx) * (n * syy - sy * sy));
+            return den === 0 ? 0 : Math.round((num / den) * 1000) / 1000;
+          }
+
+          // Computes summary statistics for a numeric array.
+          function summarize(arr) {
+            if (!arr.length) return { count: 0, mean: 0, median: 0, min: 0, max: 0, std: 0 };
+            const sorted = [...arr].sort((a, b) => a - b);
+            const sum = arr.reduce((a, b) => a + b, 0);
+            const mean = sum / arr.length;
+            const mid = Math.floor(sorted.length / 2);
+            const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+            const variance = arr.reduce((a, v) => a + (v - mean) ** 2, 0) / arr.length;
+            return {
+              count: arr.length,
+              sum: Math.round(sum * 100) / 100,
+              mean: Math.round(mean * 100) / 100,
+              median: Math.round(median * 100) / 100,
+              min: sorted[0],
+              max: sorted[sorted.length - 1],
+              std: Math.round(Math.sqrt(variance) * 100) / 100
+            };
+          }
+
+          // Runs deterministic K-Means clustering on 2D numeric columns.
+          function kMeans(rows, xCol, yCol, k) {
+            const pts = [];
+            rows.forEach((r, idx) => {
+              const x = Number(r[xCol]), y = Number(r[yCol]);
+              if (Number.isFinite(x) && Number.isFinite(y)) pts.push({ idx, x, y });
+            });
+            if (pts.length < k) return { assignments: {}, centroids: [] };
+
+            const step = Math.max(1, Math.floor(pts.length / k));
+            let centroids = Array.from({ length: k }, (_, i) => ({ x: pts[i * step].x, y: pts[i * step].y }));
+            const assign = new Array(pts.length).fill(0);
+
+            for (let iter = 0; iter < 20; iter++) {
+              let changed = false;
+              for (let i = 0; i < pts.length; i++) {
+                let best = 0, bestD = Infinity;
+                for (let c = 0; c < k; c++) {
+                  const d = (pts[i].x - centroids[c].x) ** 2 + (pts[i].y - centroids[c].y) ** 2;
+                  if (d < bestD) { bestD = d; best = c; }
+                }
+                if (assign[i] !== best) { assign[i] = best; changed = true; }
+              }
+              const sums = Array.from({ length: k }, () => ({ sx: 0, sy: 0, n: 0 }));
+              for (let i = 0; i < pts.length; i++) {
+                const c = assign[i];
+                sums[c].sx += pts[i].x;
+                sums[c].sy += pts[i].y;
+                sums[c].n += 1;
+              }
+              centroids = sums.map((s, c) => s.n ? { x: s.sx / s.n, y: s.sy / s.n } : centroids[c]);
+              if (!changed) break;
+            }
+            const assignments = {};
+            pts.forEach((p, i) => { assignments[p.idx] = assign[i]; });
+            return { assignments, centroids };
+          }
+
+          self.onmessage = (e) => {
+            const { reqId, rows, numCols, xCol, yCol, k, groupCol, aggCol, aggFn, compareA, compareB } = e.data;
+            const corrMatrix = [];
+            for (let i = 0; i < numCols.length; i++) {
+              for (let j = 0; j < numCols.length; j++) {
+                const xs = [], ys = [];
+                for (const r of rows) {
+                  const a = Number(r[numCols[i]]), b = Number(r[numCols[j]]);
+                  if (Number.isFinite(a) && Number.isFinite(b)) { xs.push(a); ys.push(b); }
+                }
+                corrMatrix.push({ x: numCols[i], y: numCols[j], r: pearson(xs, ys) });
+              }
+            }
+
+            const clusters = (xCol && yCol && k >= 2) ? kMeans(rows, xCol, yCol, k) : { assignments: {}, centroids: [] };
+
+            const groupsMap = new Map();
+            if (groupCol && aggCol) {
+              for (const r of rows) {
+                const key = String(r[groupCol] ?? "N/A");
+                const val = Number(r[aggCol]);
+                if (!groupsMap.has(key)) groupsMap.set(key, []);
+                if (Number.isFinite(val)) groupsMap.get(key).push(val);
+              }
+            }
+            const grouped = Array.from(groupsMap.entries()).map(([key, vals]) => {
+              const s = summarize(vals);
+              let metric = s.mean;
+              if (aggFn === "sum") metric = s.sum;
+              else if (aggFn === "count") metric = s.count;
+              else if (aggFn === "min") metric = s.min;
+              else if (aggFn === "max") metric = s.max;
+              else if (aggFn === "median") metric = s.median;
+              return { key, value: Math.round(metric * 100) / 100, count: s.count };
+            });
+
+            const compValsA = compareA ? rows.map((r) => Number(r[compareA])).filter(Number.isFinite) : [];
+            const compValsB = compareB ? rows.map((r) => Number(r[compareB])).filter(Number.isFinite) : [];
+            const comparison = {
+              a: { col: compareA, ...summarize(compValsA) },
+              b: { col: compareB, ...summarize(compValsB) }
+            };
+
+            self.postMessage({ reqId, corrMatrix, clusters, grouped, comparison });
+          };
+        `;
+        const blob = new Blob([code], { type: "application/javascript" });
+        this.worker = new Worker(URL.createObjectURL(blob));
+        return this.worker;
+      },
+
+      // Dispatches an analytics job to the Web Worker and returns a Promise.
+      run(payload) {
+        const w = this.init();
+        const reqId = "req_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        return new Promise((resolve) => {
+          const handler = (ev) => {
+            if (ev.data && ev.data.reqId === reqId) {
+              w.removeEventListener("message", handler);
+              resolve(ev.data);
+            }
+          };
+          w.addEventListener("message", handler);
+          w.postMessage({ ...payload, reqId });
+        });
+      }
+    };
+    return AnalyticsWorker;
+  </script>
+
+  <!-- === Module 2: Data Parser, Validator & Sample Generators === -->
+  <script type="text/plain" id="mod-data">
+    // Parses, validates, and generates datasets for the visualization platform.
+    const DataUtils = {
+      // Parses CSV text into validated record objects.
+      parseCSV(text) {
+        const rows = d3.csvParse(String(text || "").trim());
+        if (!rows || !rows.length) throw new Error("CSVデータが空、またはヘッダーが認識できません。");
+        return rows.map((r) => {
+          const obj = {};
+          for (const k of Object.keys(r)) {
+            const v = r[k];
+            const num = Number(v);
+            obj[k] = v !== "" && Number.isFinite(num) ? num : v;
+          }
+          return obj;
+        });
+      },
+
+      // Parses JSON text and validates it as a non-empty array of objects.
+      parseJSON(text) {
+        const parsed = JSON.parse(String(text || ""));
+        const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.records) ? parsed.records : null);
+        if (!arr || !arr.length || typeof arr[0] !== "object") {
+          throw new Error("JSONはオブジェクトの配列（例: [{...}, {...}]）である必要があります。");
+        }
+        return arr;
+      },
+
+      // Detects numeric and categorical columns from records.
+      analyzeSchema(records) {
+        if (!records || !records.length) return { cols: [], numCols: [], catCols: [] };
+        const cols = Object.keys(records[0]);
+        const numCols = [];
+        const catCols = [];
+        for (const c of cols) {
+          let numCount = 0;
+          const sample = records.slice(0, 40);
+          for (const r of sample) {
+            if (r[c] !== "" && r[c] !== null && r[c] !== undefined && Number.isFinite(Number(r[c]))) numCount++;
+          }
+          if (numCount >= sample.length * 0.7) numCols.push(c);
+          else catCols.push(c);
+        }
+        return { cols, numCols, catCols };
+      },
+
+      // Generates a 5,000-point clustered dataset to demonstrate Canvas auto-switching.
+      generateBigCloud(count = 5000) {
+        const centers = [
+          { name: "Cluster-Alpha", x: 25, y: 30, lat: 35.6, lng: 139.7 },
+          { name: "Cluster-Beta", x: 72, y: 28, lat: 51.5, lng: -0.1 },
+          { name: "Cluster-Gamma", x: 48, y: 76, lat: 37.7, lng: -122.4 }
+        ];
+        const out = [];
+        let seed = 1337;
+        const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+        for (let i = 0; i < count; i++) {
+          const c = centers[i % centers.length];
+          const angle = rand() * Math.PI * 2;
+          const rad = (rand() + rand()) * 14;
+          out.push({
+            id: i + 1,
+            year: 2020 + (i % 7),
+            region: c.name,
+            city: `${c.name}-${(i % 12) + 1}`,
+            x_val: Math.round((c.x + Math.cos(angle) * rad) * 100) / 100,
+            y_val: Math.round((c.y + Math.sin(angle) * rad) * 100) / 100,
+            magnitude: Math.round((10 + rand() * 90) * 10) / 10,
+            lat: Math.round((c.lat + (rand() - 0.5) * 18) * 100) / 100,
+            lng: Math.round((c.lng + (rand() - 0.5) * 28) * 100) / 100
+          });
+        }
+        return out;
+      },
+
+      // Generates a network-oriented dataset for force-directed & hierarchical exploration.
+      generateNetworkSample() {
+        const hubs = ["Core-API", "DataLake", "ML-Engine", "Auth-GW", "Edge-CDN"];
+        const out = [];
+        for (let i = 0; i < 24; i++) {
+          const src = hubs[i % hubs.length];
+          const tgt = hubs[(i + 1 + (i % 3)) % hubs.length];
+          out.push({
+            year: 2022 + (i % 5),
+            source: src,
+            target: tgt,
+            region: i % 2 === 0 ? "Backend" : "Infra",
+            city: `${src}->${tgt}`,
+            latency_ms: 12 + ((i * 17) % 85),
+            throughput: 180 + ((i * 43) % 620),
+            weight: 1 + (i % 5),
+            lat: 30 + (i % 25),
+            lng: -80 + (i * 14)
+          });
+        }
+        return out;
+      }
+    };
+    return DataUtils;
+  </script>
+
+  <!-- === Module 3: D3 & Canvas Chart Renderer === -->
+  <script type="text/plain" id="mod-charts">
+    // Renders all 9 chart types cleanly with D3.js (SVG) and adaptive HTML5 Canvas.
+    const ChartRenderer = {
+      SHAPES: [d3.symbolCircle, d3.symbolSquare, d3.symbolTriangle, d3.symbolDiamond, d3.symbolCross, d3.symbolStar],
+      DASHES: ["none", "6,3", "2,2", "8,3,2,3", "10,4"],
+      worldTopoCache: null,
+
+      // Fetches and caches world-atlas TopoJSON for geographic visualization.
+      async getWorldGeo() {
+        if (this.worldTopoCache) return this.worldTopoCache;
+        try {
+          const res = await fetch("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json");
+          if (res.ok) {
+            const topo = await res.json();
+            this.worldTopoCache = topojson.feature(topo, topo.objects.countries);
+            return this.worldTopoCache;
+          }
+        } catch (_) {}
+        return null;
+      },
+
+      // Main entry point that clears stage and dispatches to the selected chart renderer.
+      async render(container, opts) {
+        const {
+          panel, records, numCols, palette, clusters, corrMatrix,
+          selectedKey, onSelect, showTip, hideTip, renderMode, worldThreshold
+        } = opts;
+
+        container.innerHTML = "";
+        const width = Math.max(280, container.clientWidth || 420);
+        const height = Math.max(220, container.clientHeight || 330);
+        const margin = { top: 24, right: 24, bottom: 44, left: 54 };
+        const iw = width - margin.left - margin.right;
+        const ih = height - margin.top - margin.bottom;
+
+        if (!records.length) {
+          container.innerHTML = `<div style="display:grid;place-items:center;height:100%;color:var(--text-muted);">データがありません</div>`;
+          return "SVG";
+        }
+
+        const useCanvas = (panel.type === "scatter" || panel.type === "bubble") &&
+          (renderMode === "canvas" || (renderMode === "auto" && records.length > worldThreshold));
+
+        const categories = Array.from(new Set(records.map((r) => String(r[panel.catCol] ?? "All"))));
+        const colorOf = (cat, clusterIdx) => {
+          if (clusterIdx !== undefined && clusterIdx !== null) return palette[clusterIdx % palette.length];
+          const idx = categories.indexOf(String(cat ?? "All"));
+          return palette[(idx >= 0 ? idx : 0) % palette.length];
+        };
+
+        // 1. Canvas Scatter / Bubble for large datasets
+        if (useCanvas) {
+          const canvas = document.createElement("canvas");
+          const dpr = window.devicePixelRatio || 1;
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+          canvas.style.width = width + "px";
+          canvas.style.height = height + "px";
+          container.appendChild(canvas);
+          const ctx = canvas.getContext("2d");
+          ctx.scale(dpr, dpr);
+
+          const xVals = records.map((r) => Number(r[panel.xCol])).filter(Number.isFinite);
+          const yVals = records.map((r) => Number(r[panel.yCol])).filter(Number.isFinite);
+          const xScale = d3.scaleLinear().domain(d3.extent(xVals)).nice().range([margin.left, width - margin.right]);
+          const yScale = d3.scaleLinear().domain(d3.extent(yVals)).nice().range([height - margin.bottom, margin.top]);
+          const rVals = records.map((r) => Number(r[panel.rCol]) || 4);
+          const rScale = d3.scaleSqrt().domain(d3.extent(rVals)).range([3, 14]);
+
+          const drawCanvas = (transform) => {
+            ctx.clearRect(0, 0, width, height);
+            const zx = transform ? transform.rescaleX(xScale) : xScale;
+            const zy = transform ? transform.rescaleY(yScale) : yScale;
+
+            // Grid & Axes
+            ctx.strokeStyle = "rgba(128,128,128,0.22)";
+            ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--text-sec") || "#666";
+            ctx.font = "11px sans-serif";
+            zx.ticks(5).forEach((t) => {
+              const px = zx(t);
+              ctx.beginPath(); ctx.moveTo(px, margin.top); ctx.lineTo(px, height - margin.bottom); ctx.stroke();
+              ctx.fillText(String(t), px - 8, height - margin.bottom + 15);
+            });
+            zy.ticks(5).forEach((t) => {
+              const py = zy(t);
+              ctx.beginPath(); ctx.moveTo(margin.left, py); ctx.lineTo(width - margin.right, py); ctx.stroke();
+              ctx.fillText(String(t), 8, py + 4);
+            });
+
+            // Points with shape differentiation
+            records.forEach((r, i) => {
+              const xv = Number(r[panel.xCol]), yv = Number(r[panel.yCol]);
+              if (!Number.isFinite(xv) || !Number.isFinite(yv)) return;
+              const px = zx(xv), py = zy(yv);
+              if (px < margin.left || px > width - margin.right || py < margin.top || py > height - margin.bottom) return;
+              const cIdx = clusters && clusters.assignments ? clusters.assignments[i] : undefined;
+              ctx.fillStyle = colorOf(r[panel.catCol], cIdx);
+              ctx.globalAlpha = 0.78;
+              const rad = panel.type === "bubble" ? rScale(Number(r[panel.rCol]) || 4) : 3.2;
+              const shapeIdx = (cIdx !== undefined ? cIdx : categories.indexOf(String(r[panel.catCol]))) % 3;
+              ctx.beginPath();
+              if (shapeIdx === 1) ctx.rect(px - rad, py - rad, rad * 2, rad * 2);
+              else if (shapeIdx === 2) { ctx.moveTo(px, py - rad); ctx.lineTo(px + rad, py + rad); ctx.lineTo(px - rad, py + rad); ctx.closePath(); }
+              else ctx.arc(px, py, rad, 0, Math.PI * 2);
+              ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+          };
+
+          drawCanvas(null);
+          const zoom = d3.zoom().scaleExtent([0.5, 16]).on("zoom", (ev) => drawCanvas(ev.transform));
+          d3.select(canvas).call(zoom);
+          return "Canvas";
+        }
+
+        // Standard D3 SVG Container
+        const svg = d3.select(container).append("svg")
+          .attr("width", width)
+          .attr("height", height)
+          .attr("viewBox", `0 0 ${width} ${height}`);
+
+        const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
+
+        // 2. Bar Chart (Aggregated & Sorted)
+        if (panel.type === "bar") {
+          const grouped = d3.rollups(
+            records,
+            (v) => {
+              const vals = v.map((d) => Number(d[panel.yCol])).filter(Number.isFinite);
+              if (!vals.length) return 0;
+              if (panel.agg === "sum") return d3.sum(vals);
+              if (panel.agg === "count") return vals.length;
+              if (panel.agg === "max") return d3.max(vals);
+              if (panel.agg === "min") return d3.min(vals);
+              return d3.mean(vals);
+            },
+            (d) => String(d[panel.xCol] ?? "N/A")
+          ).map(([key, val]) => ({ key, val: Math.round(val * 100) / 100 }));
+
+          if (panel.sort === "asc") grouped.sort((a, b) => a.val - b.val);
+          else if (panel.sort === "desc") grouped.sort((a, b) => b.val - a.val);
+
+          const x = d3.scaleBand().domain(grouped.map((d) => d.key)).range([0, iw]).padding(0.24);
+          const y = d3.scaleLinear().domain([0, (d3.max(grouped, (d) => d.val) || 1) * 1.12]).nice().range([ih, 0]);
+
+          g.append("g").attr("class", "d3-grid").call(d3.axisLeft(y).tickSize(-iw).tickFormat(""));
+          g.append("g").attr("class", "d3-axis").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x))
+            .selectAll("text").attr("transform", "rotate(-18)").style("text-anchor", "end");
+          g.append("g").attr("class", "d3-axis").call(d3.axisLeft(y));
+
+          g.selectAll("rect.bar")
+            .data(grouped)
+            .join("rect")
+            .attr("class", "bar")
+            .attr("x", (d) => x(d.key))
+            .attr("y", (d) => y(d.val))
+            .attr("width", x.bandwidth())
+            .attr("height", (d) => ih - y(d.val))
+            .attr("rx", 4)
+            .attr("fill", (d, i) => palette[i % palette.length])
+            .attr("stroke", (d) => selectedKey === d.key ? "var(--text)" : "none")
+            .attr("stroke-width", 2)
+            .style("cursor", "pointer")
+            .on("mousemove", (ev, d) => showTip(ev, `<strong>${d.key}</strong><br/>${panel.yCol} (${panel.agg}): ${d.val}`))
+            .on("mouseleave", hideTip)
+            .on("click", (_, d) => onSelect(d.key));
+
+          g.selectAll("text.val-lbl")
+            .data(grouped.slice(0, 20))
+            .join("text")
+            .attr("x", (d) => x(d.key) + x.bandwidth() / 2)
+            .attr("y", (d) => y(d.val) - 5)
+            .attr("text-anchor", "middle")
+            .attr("font-size", "10.5px")
+            .attr("fill", "var(--text-sec)")
+            .text((d) => d.val);
+
+          return "SVG";
+        }
+
+        // 3. Multi-Series Line Chart (with dash patterns + point symbols)
+        if (panel.type === "line") {
+          const seriesMap = d3.group(records, (d) => String(d[panel.catCol] ?? "Series"));
+          const xVals = Array.from(new Set(records.map((d) => Number(d[panel.xCol])).filter(Number.isFinite))).sort((a, b) => a - b);
+          const x = d3.scaleLinear().domain(d3.extent(xVals)).range([0, iw]);
+          const yMax = d3.max(records, (d) => Number(d[panel.yCol])) || 100;
+          const y = d3.scaleLinear().domain([0, yMax * 1.1]).nice().range([ih, 0]);
+
+          g.append("g").attr("class", "d3-grid").call(d3.axisLeft(y).tickSize(-iw).tickFormat(""));
+          g.append("g").attr("class", "d3-axis").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x).ticks(6).tickFormat(d3.format("d")));
+          g.append("g").attr("class", "d3-axis").call(d3.axisLeft(y));
+
+          const lineGen = d3.line().x((d) => x(d.x)).y((d) => y(d.y));
+          let sIdx = 0;
+          seriesMap.forEach((rows, sName) => {
+            const pts = d3.rollups(rows, (v) => d3.mean(v, (d) => Number(d[panel.yCol])), (d) => Number(d[panel.xCol]))
+              .map(([xv, yv]) => ({ x: xv, y: Math.round(yv * 100) / 100 }))
+              .sort((a, b) => a.x - b.x);
+            const col = palette[sIdx % palette.length];
+            const dash = this.DASHES[sIdx % this.DASHES.length];
+            const sym = d3.symbol().type(this.SHAPES[sIdx % this.SHAPES.length]).size(48);
+
+            g.append("path")
+              .datum(pts)
+              .attr("fill", "none")
+              .attr("stroke", col)
+              .attr("stroke-width", 2.3)
+              .attr("stroke-dasharray", dash)
+              .attr("d", lineGen);
+
+            g.selectAll(`.pt-${sIdx}`)
+              .data(pts)
+              .join("path")
+              .attr("d", sym)
+              .attr("transform", (d) => `translate(${x(d.x)},${y(d.y)})`)
+              .attr("fill", col)
+              .style("cursor", "pointer")
+              .on("mousemove", (ev, d) => showTip(ev, `<strong>${sName}</strong><br/>${panel.xCol}: ${d.x}<br/>${panel.yCol}: ${d.y}`))
+              .on("mouseleave", hideTip)
+              .on("click", () => onSelect(sName));
+
+            sIdx++;
+          });
+          return "SVG";
+        }
+
+        // 4. SVG Scatter / Bubble with Zoom, Pan & Brush
+        if (panel.type === "scatter" || panel.type === "bubble") {
+          const xVals = records.map((r) => Number(r[panel.xCol])).filter(Number.isFinite);
+          const yVals = records.map((r) => Number(r[panel.yCol])).filter(Number.isFinite);
+          const x = d3.scaleLinear().domain(d3.extent(xVals)).nice().range([0, iw]);
+          const y = d3.scaleLinear().domain(d3.extent(yVals)).nice().range([ih, 0]);
+          const rScale = d3.scaleSqrt().domain(d3.extent(records, (r) => Number(r[panel.rCol]) || 5)).range([4, 18]);
+
+          const xAxisG = g.append("g").attr("class", "d3-axis").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x));
+          const yAxisG = g.append("g").attr("class", "d3-axis").call(d3.axisLeft(y));
+
+          const plotArea = g.append("g");
+          const nodes = plotArea.selectAll("path.pt")
+            .data(records.map((r, i) => ({ r, i })).filter((d) => Number.isFinite(Number(d.r[panel.xCol])) && Number.isFinite(Number(d.r[panel.yCol]))))
+            .join("path")
+            .attr("class", "pt")
+            .attr("d", (d) => {
+              const cIdx = clusters && clusters.assignments ? clusters.assignments[d.i] : undefined;
+              const sIdx = (cIdx !== undefined ? cIdx : categories.indexOf(String(d.r[panel.catCol]))) % this.SHAPES.length;
+              const sz = panel.type === "bubble" ? Math.PI * (rScale(Number(d.r[panel.rCol]) || 5) ** 2) : 64;
+              return d3.symbol().type(this.SHAPES[Math.max(0, sIdx)]).size(sz)();
+            })
+            .attr("transform", (d) => `translate(${x(Number(d.r[panel.xCol]))},${y(Number(d.r[panel.yCol]))})`)
+            .attr("fill", (d) => colorOf(d.r[panel.catCol], clusters && clusters.assignments ? clusters.assignments[d.i] : undefined))
+            .attr("fill-opacity", 0.8)
+            .attr("stroke", "var(--bg-panel)")
+            .attr("stroke-width", 1)
+            .style("cursor", "pointer")
+            .on("mousemove", (ev, d) => {
+              const cIdx = clusters && clusters.assignments ? clusters.assignments[d.i] : undefined;
+              showTip(ev, `<strong>${d.r.city || d.r[panel.catCol] || "Point"}</strong>${cIdx !== undefined ? ` (Cluster ${cIdx + 1})` : ""}<br/>${panel.xCol}: ${d.r[panel.xCol]}<br/>${panel.yCol}: ${d.r[panel.yCol]}`);
+            })
+            .on("mouseleave", hideTip)
+            .on("click", (_, d) => onSelect(d.r.city || d.r[panel.catCol]));
+
+          const zoom = d3.zoom().scaleExtent([0.5, 12]).on("zoom", (ev) => {
+            const zx = ev.transform.rescaleX(x);
+            const zy = ev.transform.rescaleY(y);
+            xAxisG.call(d3.axisBottom(zx));
+            yAxisG.call(d3.axisLeft(zy));
+            nodes.attr("transform", (d) => `translate(${zx(Number(d.r[panel.xCol]))},${zy(Number(d.r[panel.yCol]))})`);
+          });
+          svg.call(zoom);
+          return "SVG";
+        }
+
+        // 5. Heatmap (Correlation Matrix from Web Worker)
+        if (panel.type === "heatmap") {
+          const cols = numCols.slice(0, 7);
+          const x = d3.scaleBand().domain(cols).range([0, iw]).padding(0.06);
+          const y = d3.scaleBand().domain(cols).range([0, ih]).padding(0.06);
+          const color = d3.scaleDiverging(d3.interpolateRdBu).domain([-1, 0, 1]);
+
+          g.append("g").attr("class", "d3-axis").attr("transform", `translate(0,${ih})`).call(d3.axisBottom(x))
+            .selectAll("text").attr("transform", "rotate(-18)").style("text-anchor", "end");
+          g.append("g").attr("class", "d3-axis").call(d3.axisLeft(y));
+
+          const cells = (corrMatrix || []).filter((c) => cols.includes(c.x) && cols.includes(c.y));
+          g.selectAll("rect.cell")
+            .data(cells)
+            .join("rect")
+            .attr("x", (d) => x(d.x))
+            .attr("y", (d) => y(d.y))
+            .attr("width", x.bandwidth())
+            .attr("height", y.bandwidth())
+            .attr("rx", 4)
+            .attr("fill", (d) => color(d.r))
+            .on("mousemove", (ev, d) => showTip(ev, `<strong>${d.x} × ${d.y}</strong><br/>相関係数 r = ${d.r}`))
+            .on("mouseleave", hideTip);
+
+          g.selectAll("text.cell-txt")
+            .data(cells)
+            .join("text")
+            .attr("x", (d) => x(d.x) + x.bandwidth() / 2)
+            .attr("y", (d) => y(d.y) + y.bandwidth() / 2 + 4)
+            .attr("text-anchor", "middle")
+            .attr("font-size", "10.5px")
+            .attr("font-weight", "700")
+            .attr("fill", (d) => Math.abs(d.r) > 0.55 ? "#FFFFFF" : "#111827")
+            .text((d) => d.r.toFixed(2));
+          return "SVG";
+        }
+
+        // 6. Treemap
+        if (panel.type === "treemap") {
+          const grouped = d3.groups(records, (d) => String(d[panel.catCol] ?? "Root"));
+          const rootData = {
+            name: "Root",
+            children: grouped.map(([cat, rows]) => ({
+              name: cat,
+              children: rows.slice(0, 15).map((r, i) => ({
+                name: String(r.city || r[panel.xCol] || `Item-${i}`),
+                value: Math.max(0.1, Number(r[panel.yCol]) || 1)
+              }))
+            }))
+          };
+          const root = d3.hierarchy(rootData).sum((d) => d.value).sort((a, b) => b.value - a.value);
+          d3.treemap().size([iw, ih]).padding(2)(root);
+
+          const leaf = g.selectAll("g.leaf").data(root.leaves()).join("g").attr("transform", (d) => `translate(${d.x0},${d.y0})`);
+          leaf.append("rect")
+            .attr("width", (d) => Math.max(0, d.x1 - d.x0))
+            .attr("height", (d) => Math.max(0, d.y1 - d.y0))
+            .attr("rx", 3)
+            .attr("fill", (d) => colorOf(d.parent.data.name))
+            .attr("fill-opacity", 0.85)
+            .on("mousemove", (ev, d) => showTip(ev, `<strong>${d.data.name}</strong> (${d.parent.data.name})<br/>${panel.yCol}: ${d.data.value}`))
+            .on("mouseleave", hideTip);
+
+          leaf.append("text")
+            .attr("x", 5).attr("y", 15).attr("font-size", "10.5px").attr("fill", "#FFFFFF").attr("font-weight", "600")
+            .text((d) => (d.x1 - d.x0 > 46 && d.y1 - d.y0 > 22) ? d.data.name : "");
+          return "SVG";
+        }
+
+        // 7. Sunburst
+        if (panel.type === "sunburst") {
+          const radius = Math.min(width, height) / 2 - 14;
+          const sg = svg.append("g").attr("transform", `translate(${width / 2},${height / 2})`);
+          const grouped = d3.groups(records, (d) => String(d[panel.catCol] ?? "Root"));
+          const rootData = {
+            name: "All",
+            children: grouped.map(([cat, rows]) => ({
+              name: cat,
+              children: rows.slice(0, 12).map((r, i) => ({
+                name: String(r.city || r[panel.xCol] || `Item-${i}`),
+                value: Math.max(0.1, Number(r[panel.yCol]) || 1)
+              }))
+            }))
+          };
+          const root = d3.hierarchy(rootData).sum((d) => d.value);
+          d3.partition().size([2 * Math.PI, radius])(root);
+          const arc = d3.arc().startAngle((d) => d.x0).endAngle((d) => d.x1).innerRadius((d) => d.y0).outerRadius((d) => d.y1);
+
+          sg.selectAll("path")
+            .data(root.descendants().filter((d) => d.depth > 0))
+            .join("path")
+            .attr("d", arc)
+            .attr("fill", (d) => colorOf(d.depth === 1 ? d.data.name : d.parent.data.name))
+            .attr("fill-opacity", (d) => d.depth === 1 ? 0.9 : 0.7)
+            .attr("stroke", "var(--bg-panel)")
+            .on("mousemove", (ev, d) => showTip(ev, `<strong>${d.data.name}</strong><br/>合計: ${Math.round(d.value * 100) / 100}`))
+            .on("mouseleave", hideTip);
+          return "SVG";
+        }
+
+        // 8. Force-Directed Network Graph
+        if (panel.type === "network") {
+          const nodeMap = new Map();
+          const links = [];
+          records.slice(0, 60).forEach((r, idx) => {
+            const s = String(r.source || r[panel.catCol] || `Node-${idx % 6}`);
+            const t = String(r.target || r.city || `Node-${(idx + 2) % 9}`);
+            if (!nodeMap.has(s)) nodeMap.set(s, { id: s, group: r[panel.catCol] || s });
+            if (!nodeMap.has(t)) nodeMap.set(t, { id: t, group: r[panel.catCol] || t });
+            links.push({ source: s, target: t, weight: Number(r.weight || r[panel.rCol] || 1) });
+          });
+          const nodes = Array.from(nodeMap.values());
+          const sim = d3.forceSimulation(nodes)
+            .force("link", d3.forceLink(links).id((d) => d.id).distance(55))
+            .force("charge", d3.forceManyBody().strength(-130))
+            .force("center", d3.forceCenter(iw / 2, ih / 2));
+
+          const linkEl = g.append("g").selectAll("line").data(links).join("line")
+            .attr("stroke", "var(--border-strong)").attr("stroke-width", (d) => Math.min(4, Math.max(1, d.weight)));
+
+          const nodeEl = g.append("g").selectAll("circle").data(nodes).join("circle")
+            .attr("r", 8)
+            .attr("fill", (d, i) => palette[i % palette.length])
+            .attr("stroke", "var(--bg-panel)").attr("stroke-width", 1.5)
+            .on("mousemove", (ev, d) => showTip(ev, `<strong>${d.id}</strong>`))
+            .on("mouseleave", hideTip)
+            .call(d3.drag()
+              .on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+              .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+              .on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0); d.fx = null; d.fy = null; })
+            );
+
+          const labelEl = g.append("g").selectAll("text").data(nodes).join("text")
+            .attr("font-size", "10px").attr("dx", 10).attr("dy", 3).attr("fill", "var(--text-sec)").text((d) => d.id);
+
+          sim.on("tick", () => {
+            linkEl.attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y).attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+            nodeEl.attr("cx", (d) => d.x).attr("cy", (d) => d.y);
+            labelEl.attr("x", (d) => d.x).attr("y", (d) => d.y);
+          });
+          return "SVG";
+        }
+
+        // 9. Geographic Map (World Atlas + Lat/Lng Bubbles + Zoom/Pan)
+        if (panel.type === "geo") {
+          const projection = d3.geoNaturalEarth1().fitSize([width - 20, height - 20], { type: "Sphere" }).translate([width / 2, height / 2]);
+          const pathGen = d3.geoPath(projection);
+          const mapG = svg.append("g");
+
+          mapG.append("path").datum(d3.geoGraticule10()).attr("d", pathGen).attr("fill", "none").attr("stroke", "var(--border)").attr("stroke-width", 0.6);
+
+          const world = await this.getWorldGeo();
+          if (world) {
+            mapG.selectAll("path.country").data(world.features).join("path")
+              .attr("class", "country")
+              .attr("d", pathGen)
+              .attr("fill", "var(--bg-subtle)")
+              .attr("stroke", "var(--border-strong)")
+              .attr("stroke-width", 0.5);
+          }
+
+          const rScale = d3.scaleSqrt().domain(d3.extent(records, (r) => Number(r[panel.rCol]) || 5)).range([4, 16]);
+          const geoPts = records.filter((r) => Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng)));
+          mapG.selectAll("circle.geo-pt")
+            .data(geoPts)
+            .join("circle")
+            .attr("cx", (d) => (projection([Number(d.lng), Number(d.lat)]) || [0, 0])[0])
+            .attr("cy", (d) => (projection([Number(d.lng), Number(d.lat)]) || [0, 0])[1])
+            .attr("r", (d) => rScale(Number(d[panel.rCol]) || 5))
+            .attr("fill", (d) => colorOf(d[panel.catCol]))
+            .attr("fill-opacity", 0.78)
+            .attr("stroke", "#FFFFFF")
+            .attr("stroke-width", 1.2)
+            .on("mousemove", (ev, d) => showTip(ev, `<strong>${d.city || d[panel.catCol]}</strong><br/>Lat: ${d.lat}, Lng: ${d.lng}<br/>${panel.rCol}: ${d[panel.rCol]}`))
+            .on("mouseleave", hideTip);
+
+          svg.call(d3.zoom().scaleExtent([1, 8]).on("zoom", (ev) => mapG.attr("transform", ev.transform)));
+          return "SVG";
+        }
+
+        return "SVG";
+      }
+    };
+    return ChartRenderer;
+  </script>
+
+  <!-- === Module 4: Main Dashboard App === -->
+  <script type="text/plain" id="mod-app">
+    // Main PRISMATLAS application orchestrating data ingestion, Web Worker analytics, and multi-chart dashboard.
+    const App = ({ config, seedData }) => {
+      const { useState, useEffect, useRef, useMemo } = preactHooks;
+      const [dashboardTitle, setDashboardTitle] = useState(seedData.dashboardTitle);
+      const [theme, setTheme] = useState(seedData.theme);
+      const [paletteId, setPaletteId] = useState(seedData.palette);
+      const [records, setRecords] = useState(seedData.records);
+      const [panels, setPanels] = useState(seedData.panels);
+      const [renderMode, setRenderMode] = useState("auto");
+
+      // Filters & Time-Series Playback
+      const [catFilter, setCatFilter] = useState("ALL");
+      const [clusterK, setClusterK] = useState(0);
+      const [groupCol, setGroupCol] = useState("region");
+      const [aggFn, setAggFn] = useState("avg");
+      const [compareA, setCompareA] = useState("gdp_index");
+      const [compareB, setCompareB] = useState("innovation_score");
+      const [selectedKey, setSelectedKey] = useState(null);
+
+      const [timePlay, setTimePlay] = useState(false);
+      const [timeIdx, setTimeIdx] = useState(-1);
+      const [workerRes, setWorkerRes] = useState({ corrMatrix: [], clusters: {}, grouped: [], comparison: null });
+      const [tooltip, setTooltip] = useState(null);
+      const [importModal, setImportModal] = useState(false);
+      const [manualText, setManualText] = useState("");
+      const [inputErr, setInputErr] = useState("");
+      const [statusMsg, setStatusMsg] = useState("");
+
+      const schema = useMemo(() => DataUtils.analyzeSchema(records), [records]);
+      const years = useMemo(() => Array.from(new Set(records.map((r) => Number(r.year)).filter(Number.isFinite))).sort((a, b) => a - b), [records]);
+      const catValues = useMemo(() => {
+        const cCol = schema.catCols[0] || "region";
+        return Array.from(new Set(records.map((r) => String(r[cCol] ?? "")).filter(Boolean)));
+      }, [records, schema]);
+
+      const filteredRecords = useMemo(() => {
+        let res = records;
+        const cCol = schema.catCols[0] || "region";
+        if (catFilter !== "ALL") res = res.filter((r) => String(r[cCol]) === catFilter);
+        if (timeIdx >= 0 && years[timeIdx] !== undefined) res = res.filter((r) => Number(r.year) === years[timeIdx]);
+        return res;
+      }, [records, catFilter, timeIdx, years, schema]);
+
+      // Applies theme attribute to document root.
+      useEffect(() => {
+        document.documentElement.setAttribute("data-theme", theme);
+      }, [theme]);
+
+      // Restores saved dashboard layout from localStorage if present.
+      useEffect(() => {
+        try {
+          const saved = localStorage.getItem("prismatlas_layout_v1");
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.panels) setPanels(parsed.panels);
+            if (parsed.dashboardTitle) setDashboardTitle(parsed.dashboardTitle);
+            if (parsed.theme) setTheme(parsed.theme);
+            if (parsed.paletteId) setPaletteId(parsed.paletteId);
+          }
+        } catch (_) {}
+      }, []);
+
+      // Runs Web Worker statistical calculations whenever data or parameters change.
+      useEffect(() => {
+        const xCol = schema.numCols[0];
+        const yCol = schema.numCols[1] || schema.numCols[0];
+        AnalyticsWorker.run({
+          rows: filteredRecords,
+          numCols: schema.numCols,
+          xCol,
+          yCol,
+          k: clusterK,
+          groupCol: schema.catCols.includes(groupCol) ? groupCol : (schema.catCols[0] || schema.cols[0]),
+          aggCol: yCol,
+          aggFn,
+          compareA: schema.numCols.includes(compareA) ? compareA : xCol,
+          compareB: schema.numCols.includes(compareB) ? compareB : yCol
+        }).then(setWorkerRes);
+      }, [filteredRecords, schema, clusterK, groupCol, aggFn, compareA, compareB]);
+
+      // Advances time-series animation when playing.
+      useEffect(() => {
+        if (!timePlay || !years.length) return;
+        const t = setInterval(() => setTimeIdx((i) => (i + 1) % years.length), 1100);
+        return () => clearInterval(t);
+      }, [timePlay, years]);
+
+      // Saves layout to localStorage.
+      const saveLayout = () => {
+        try {
+          localStorage.setItem("prismatlas_layout_v1", JSON.stringify({ dashboardTitle, theme, paletteId, panels }));
+          setStatusMsg("レイアウトを保存しました");
+          setTimeout(() => setStatusMsg(""), 3000);
+        } catch (err) {
+          setStatusMsg("保存に失敗: " + err.message);
+        }
+      };
+
+      // Exports dashboard config + summary as JSON file.
+      const exportDashboardJSON = () => {
+        const payload = { dashboardTitle, theme, paletteId, panels, analytics: workerRes, recordCount: filteredRecords.length };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "prismatlas-dashboard.json";
+        a.click();
+        URL.revokeObjectURL(url);
+      };
+
+      // Loads CSV or JSON text into the active dataset with validation.
+      const loadRawData = (text, format) => {
+        try {
+          setInputErr("");
+          const next = format === "json" ? DataUtils.parseJSON(text) : DataUtils.parseCSV(text);
+          const nextSchema = DataUtils.analyzeSchema(next);
+          setRecords(next);
+          setCatFilter("ALL");
+          setTimeIdx(-1);
+          setPanels((prev) => prev.map((p) => ({
+            ...p,
+            xCol: nextSchema.numCols[0] || nextSchema.cols[0],
+            yCol: nextSchema.numCols[1] || nextSchema.numCols[0],
+            rCol: nextSchema.numCols[2] || nextSchema.numCols[0],
+            catCol: nextSchema.catCols[0] || nextSchema.cols[0]
+          })));
+          setImportModal(false);
+          setStatusMsg(`${next.length} 件のデータを読み込みました`);
+        } catch (err) {
+          setInputErr(err.message || "入力データの解析に失敗しました");
+        }
+      };
+
+      // Handles file upload for CSV or JSON.
+      const handleFile = (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => loadRawData(String(reader.result || ""), f.name.endsWith(".json") ? "json" : "csv");
+        reader.readAsText(f);
+        e.target.value = "";
+      };
+
+      // Updates a specific chart panel configuration.
+      const updatePanel = (id, patch) => setPanels((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+
+      // Moves a panel earlier or later in the dashboard grid.
+      const movePanel = (idx, dir) => {
+        setPanels((prev) => {
+          const next = [...prev];
+          const target = idx + dir;
+          if (target < 0 || target >= next.length) return prev;
+          [next[idx], next[target]] = [next[target], next[idx]];
+          return next;
+        });
+      };
+
+      // Adds a new chart panel to the dashboard.
+      const addPanel = () => {
+        const id = "p_" + Date.now().toString(36);
+        setPanels((prev) => [...prev, {
+          id,
+          title: "新規グラフ",
+          type: "bar",
+          xCol: schema.catCols[0] || schema.cols[0],
+          yCol: schema.numCols[0] || schema.cols[0],
+          rCol: schema.numCols[1] || schema.cols[0],
+          catCol: schema.catCols[0] || schema.cols[0],
+          agg: "avg",
+          sort: "desc",
+          span: 1,
+          tall: false
+        }]);
+      };
+
+      const palette = config.palettes[paletteId] || config.palettes.okabe;
+
+      return html`
+        <div class="app-shell">
+          <header class="topbar">
+            <div class="brand">
+              <div class="brand-badge">P</div>
+              <input class="title-input" value=${dashboardTitle} onInput=${(e) => setDashboardTitle(e.target.value)} aria-label="ダッシュボードタイトル" />
+              ${statusMsg && html`<span class="badge canvas-mode">${statusMsg}</span>`}
+            </div>
+            <div class="toolbar-group">
+              <button class="btn primary" onClick=${() => setImportModal(true)}>+ データ読込 / 手動入力</button>
+              <button class="btn" onClick=${addPanel}>+ グラフ追加</button>
+              <select class="select" value=${theme} onChange=${(e) => setTheme(e.target.value)} aria-label="テーマ">
+                <option value="light">Light テーマ</option>
+                <option value="dark">Dark テーマ</option>
+                <option value="contrast">高コントラスト</option>
+              </select>
+              <select class="select" value=${paletteId} onChange=${(e) => setPaletteId(e.target.value)} aria-label="配色パレット">
+                <option value="okabe">Okabe-Ito (色覚多様性対応)</option>
+                <option value="teal">Teal & Amber</option>
+                <option value="viridis">Viridis</option>
+              </select>
+              <button class="btn" onClick=${saveLayout}>レイアウト保存</button>
+              <button class="btn" onClick=${exportDashboardJSON}>JSON書出</button>
+            </div>
+          </header>
+
+          <div class="workspace">
+            <aside class="sidebar">
+              <div class="side-section">
+                <div class="side-title"><span>サンプルデータ切替</span></div>
+                <button class="btn" onClick=${() => { setRecords(seedData.records); setCatFilter("ALL"); setTimeIdx(-1); }}>都市・経済指標 (28行)</button>
+                <button class="btn" onClick=${() => {
+                  const big = DataUtils.generateBigCloud(5000);
+                  setRecords(big); setCatFilter("ALL"); setTimeIdx(-1);
+                  setPanels((p) => p.map((x, idx) => idx === 0 ? { ...x, type: "scatter", xCol: "x_val", yCol: "y_val", rCol: "magnitude", catCol: "region", title: "5,000点 大規模散布図 (Canvas)" } : x));
+                }}>大規模点群 (5,000点 / Canvas)</button>
+                <button class="btn" onClick=${() => {
+                  const net = DataUtils.generateNetworkSample();
+                  setRecords(net); setCatFilter("ALL"); setTimeIdx(-1);
+                  setPanels((p) => p.map((x, idx) => idx === 0 ? { ...x, type: "network", xCol: "source", yCol: "throughput", rCol: "weight", catCol: "region", title: "システム依存ネットワーク" } : x));
+                }}>ネットワークサンプル</button>
+              </div>
+
+              <div class="side-section">
+                <div class="side-title"><span>フィルタ & 描画方式</span></div>
+                <label style="font-size:12px;">カテゴリ絞り込み
+                  <select class="select" style="width:100%;margin-top:4px;" value=${catFilter} onChange=${(e) => setCatFilter(e.target.value)}>
+                    <option value="ALL">すべて (${records.length}件)</option>
+                    ${catValues.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+                  </select>
+                </label>
+                <label style="font-size:12px;">描画エンジン (閾値: ${config.canvasThreshold}点)
+                  <select class="select" style="width:100%;margin-top:4px;" value=${renderMode} onChange=${(e) => setRenderMode(e.target.value)}>
+                    <option value="auto">自動切替 (SVG / Canvas)</option>
+                    <option value="svg">SVG 強制</option>
+                    <option value="canvas">Canvas 強制</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="side-section">
+                <div class="side-title"><span>Web Worker 分析</span></div>
+                <label style="font-size:12px;">K-Means クラスタリング
+                  <select class="select" style="width:100%;margin-top:4px;" value=${clusterK} onChange=${(e) => setClusterK(Number(e.target.value))}>
+                    <option value="0">オフ (カテゴリ色分け)</option>
+                    <option value="2">k = 2 クラスタ</option>
+                    <option value="3">k = 3 クラスタ</option>
+                    <option value="4">k = 4 クラスタ</option>
+                    <option value="5">k = 5 クラスタ</option>
+                  </select>
+                </label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                  <select class="select" value=${groupCol} onChange=${(e) => setGroupCol(e.target.value)}>
+                    ${schema.cols.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+                  </select>
+                  <select class="select" value=${aggFn} onChange=${(e) => setAggFn(e.target.value)}>
+                    <option value="avg">平均 (AVG)</option>
+                    <option value="sum">合計 (SUM)</option>
+                    <option value="median">中央値</option>
+                    <option value="max">最大 (MAX)</option>
+                    <option value="min">最小 (MIN)</option>
+                    <option value="count">件数 (CNT)</option>
+                  </select>
+                </div>
+                <div style="max-height:110px;overflow-y:auto;font-size:11.5px;display:flex;flex-direction:column;gap:3px;">
+                  ${(workerRes.grouped || []).slice(0, 8).map((g) => html`
+                    <div key=${g.key} style="display:flex;justify-content:space-between;">
+                      <span>${g.key}</span><strong>${g.value}</strong>
+                    </div>
+                  `)}
+                </div>
+              </div>
+
+              <div class="side-section">
+                <div class="side-title"><span>指標比較 (A vs B)</span></div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                  <select class="select" value=${compareA} onChange=${(e) => setCompareA(e.target.value)}>
+                    ${schema.numCols.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+                  </select>
+                  <select class="select" value=${compareB} onChange=${(e) => setCompareB(e.target.value)}>
+                    ${schema.numCols.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}
+                  </select>
+                </div>
+                ${workerRes.comparison && html`
+                  <div style="font-size:11.5px;display:grid;grid-template-columns:1fr 1fr;gap:6px;padding-top:4px;">
+                    <div><strong>${workerRes.comparison.a.col}</strong><br/>平均: ${workerRes.comparison.a.mean}<br/>標準偏差: ${workerRes.comparison.a.std}</div>
+                    <div><strong>${workerRes.comparison.b.col}</strong><br/>平均: ${workerRes.comparison.b.mean}<br/>標準偏差: ${workerRes.comparison.b.std}</div>
+                  </div>
+                `}
+              </div>
+            </aside>
+
+            <main id="main-content" class="main-area">
+              <section class="kpi-strip">
+                <div class="kpi-card">
+                  <div class="kpi-label">表示レコード数</div>
+                  <div class="kpi-val">${filteredRecords.length.toLocaleString()}</div>
+                  <div class="kpi-sub">全体 ${records.length.toLocaleString()} 件中</div>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-label">数値 / カテゴリ列</div>
+                  <div class="kpi-val">${schema.numCols.length} / ${schema.catCols.length}</div>
+                  <div class="kpi-sub">自動スキーマ検出</div>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-label">アクティブ描画モード</div>
+                  <div class="kpi-val">${(renderMode === "canvas" || (renderMode === "auto" && filteredRecords.length > config.canvasThreshold)) ? "Canvas" : "SVG"}</div>
+                  <div class="kpi-sub">データ量に応じた自動最適化</div>
+                </div>
+                <div class="kpi-card">
+                  <div class="kpi-label">選択データポイント</div>
+                  <div class="kpi-val" style="font-size:15px;">${selectedKey || "未選択"}</div>
+                  <div class="kpi-sub">${selectedKey ? "グラフクリックで解除/変更" : "グラフ要素をクリック"}</div>
+                </div>
+              </section>
+
+              ${years.length > 1 && html`
+                <section class="playback-bar">
+                  <button class="btn primary" onClick=${() => { if (timeIdx < 0) setTimeIdx(0); setTimePlay(!timePlay); }}>
+                    ${timePlay ? "❚❚ 一時停止" : "▶ 時系列再生"}
+                  </button>
+                  <button class="btn" onClick=${() => { setTimePlay(false); setTimeIdx(-1); }}>全期間</button>
+                  <input type="range" min="-1" max=${years.length - 1} value=${timeIdx} onInput=${(e) => { setTimePlay(false); setTimeIdx(Number(e.target.value)); }} style="flex:1;min-width:140px;" />
+                  <span style="font-weight:700;font-variant-numeric:tabular-nums;">${timeIdx >= 0 ? `${years[timeIdx]} 年` : "全期間表示"}</span>
+                </section>
+              `}
+
+              <section class="dash-grid">
+                ${panels.map((panel, idx) => html`
+                  <${ChartCard}
+                    key=${panel.id}
+                    panel=${panel}
+                    idx=${idx}
+                    total=${panels.length}
+                    config=${config}
+                    schema=${schema}
+                    records=${filteredRecords}
+                    palette=${palette}
+                    clusters=${workerRes.clusters}
+                    corrMatrix=${workerRes.corrMatrix}
+                    selectedKey=${selectedKey}
+                    renderMode=${renderMode}
+                    onSelect=${(k) => setSelectedKey((p) => (p === k ? null : k))}
+                    onUpdate=${(patch) => updatePanel(panel.id, patch)}
+                    onMove=${(dir) => movePanel(idx, dir)}
+                    onRemove=${() => setPanels((p) => p.filter((x) => x.id !== panel.id))}
+                    showTip=${(ev, htmlStr) => setTooltip({ x: ev.clientX + 12, y: ev.clientY + 12, html: htmlStr })}
+                    hideTip=${() => setTooltip(null)}
+                  />
+                `)}
+              </section>
+            </main>
+          </div>
+
+          ${tooltip && html`
+            <div class="viz-tooltip" style=${`left:${Math.min(window.innerWidth - 270, tooltip.x)}px;top:${Math.min(window.innerHeight - 90, tooltip.y)}px;`} dangerouslySetInnerHTML=${{ __html: tooltip.html }} />
+          `}
+
+          ${importModal && html`
+            <div class="modal-backdrop" onClick=${() => setImportModal(false)}>
+              <div class="modal-card" onClick=${(e) => e.stopPropagation()}>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <strong style="font-size:15px;">データの読み込み / 手動入力</strong>
+                  <button class="btn" onClick=${() => setImportModal(false)}>閉じる</button>
+                </div>
+                <label class="btn primary" style="justify-content:center;cursor:pointer;">
+                  CSV / JSON ファイルを選択
+                  <input type="file" accept=".csv,.json" style="display:none;" onChange=${handleFile} />
+                </label>
+                <textarea rows="8" class="input" style="height:auto;padding:10px;font-family:var(--font-mono);" placeholder="ここに CSV または JSON 配列を貼り付け..." value=${manualText} onInput=${(e) => setManualText(e.target.value)}></textarea>
+                ${inputErr && html`<div style="color:var(--danger);font-size:12.5px;font-weight:600;">入力エラー: ${inputErr}</div>`}
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                  <button class="btn" onClick=${() => loadRawData(manualText, "csv")}>CSVとして読込</button>
+                  <button class="btn primary" onClick=${() => loadRawData(manualText, "json")}>JSONとして読込</button>
+                </div>
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    };
+
+    // Individual chart card wrapper managing D3/Canvas rendering and panel controls.
+    const ChartCard = ({
+      panel, idx, total, config, schema, records, palette, clusters, corrMatrix,
+      selectedKey, renderMode, onSelect, onUpdate, onMove, onRemove, showTip, hideTip
+    }) => {
+      const { useRef, useEffect, useState } = preactHooks;
+      const stageRef = useRef(null);
+      const [engine, setEngine] = useState("SVG");
+
+      useEffect(() => {
+        if (!stageRef.current) return;
+        let cancelled = false;
+        ChartRenderer.render(stageRef.current, {
+          panel, records, numCols: schema.numCols, palette, clusters, corrMatrix,
+          selectedKey, onSelect, showTip, hideTip, renderMode, worldThreshold: config.canvasThreshold
+        }).then((used) => { if (!cancelled) setEngine(used); });
+        return () => { cancelled = true; };
+      }, [panel, records, schema, palette, clusters, corrMatrix, selectedKey, renderMode]);
+
+      return html`
+        <article class=${`chart-card ${panel.span === 2 ? "span-2" : ""} ${panel.tall ? "tall" : ""}`}>
+          <div class="chart-card-head">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+              <input class="chart-title-input" value=${panel.title} onInput=${(e) => onUpdate({ title: e.target.value })} />
+              <span class=${`badge ${engine === "Canvas" ? "canvas-mode" : ""}`}>${engine}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <button class="btn" style="height:26px;padding:0 7px;" disabled=${idx === 0} onClick=${() => onMove(-1)} title="前へ移動">←</button>
+              <button class="btn" style="height:26px;padding:0 7px;" disabled=${idx === total - 1} onClick=${() => onMove(1)} title="後へ移動">→</button>
+              <button class="btn" style="height:26px;padding:0 7px;" onClick=${() => onUpdate({ span: panel.span === 2 ? 1 : 2 })}>${panel.span === 2 ? "1列" : "2列"}</button>
+              <button class="btn" style="height:26px;padding:0 7px;" onClick=${() => onUpdate({ tall: !panel.tall })}>${panel.tall ? "標準高" : "拡大高"}</button>
+              <button class="btn danger" style="height:26px;padding:0 7px;" onClick=${onRemove}>×</button>
+            </div>
+          </div>
+
+          <div class="chart-controls">
+            <select class="select" style="height:26px;" value=${panel.type} onChange=${(e) => onUpdate({ type: e.target.value })}>
+              ${config.chartTypes.map((ct) => html`<option key=${ct.id} value=${ct.id}>${ct.label}</option>`)}
+            </select>
+            <select class="select" style="height:26px;" value=${panel.xCol} onChange=${(e) => onUpdate({ xCol: e.target.value })} title="X軸 / カテゴリ">
+              ${schema.cols.map((c) => html`<option key=${c} value=${c}>X: ${c}</option>`)}
+            </select>
+            <select class="select" style="height:26px;" value=${panel.yCol} onChange=${(e) => onUpdate({ yCol: e.target.value })} title="Y軸 / 値">
+              ${schema.numCols.map((c) => html`<option key=${c} value=${c}>Y: ${c}</option>`)}
+            </select>
+            <select class="select" style="height:26px;" value=${panel.catCol} onChange=${(e) => onUpdate({ catCol: e.target.value })} title="系列 / グループ">
+              ${schema.cols.map((c) => html`<option key=${c} value=${c}>系列: ${c}</option>`)}
+            </select>
+            ${panel.type === "bar" && html`
+              <select class="select" style="height:26px;" value=${panel.sort} onChange=${(e) => onUpdate({ sort: e.target.value })}>
+                <option value="none">元順</option>
+                <option value="desc">降順</option>
+                <option value="asc">昇順</option>
+              </select>
+            `}
+          </div>
+
+          <div ref=${stageRef} class="chart-stage"></div>
+        </article>
+      `;
+    };
+
+    return App;
+  </script>
+
+  <!-- === Module 5: RUNNER === -->
+  <script type="module">
+    import { html, render, useState, useEffect, useRef, useMemo } from "https://cdn.jsdelivr.net/npm/htm@3.1.1/preact/standalone.module.js";
+    const preactHooks = { useState, useEffect, useRef, useMemo };
+
+    // Compiles a plain-text module script block.
+    function loadMod(id, keys, vals) {
+      const el = document.getElementById(id);
+      if (!el) throw new Error(`Missing module: ${id}`);
+      return new Function(...keys, el.textContent)(...vals);
+    }
+
+    try {
+      const config = JSON.parse(document.getElementById("config").textContent);
+      const seedData = JSON.parse(document.getElementById("seed-data").textContent);
+      const AnalyticsWorker = loadMod("mod-worker", [], []);
+      const DataUtils = loadMod("mod-data", ["d3"], [d3]);
+      const ChartRenderer = loadMod("mod-charts", ["d3", "topojson"], [d3, topojson]);
+      const App = loadMod(
+        "mod-app",
+        ["html", "preactHooks", "AnalyticsWorker", "DataUtils", "ChartRenderer"],
+        [html, preactHooks, AnalyticsWorker, DataUtils, ChartRenderer]
+      );
+      render(html`<${App} config=${config} seedData=${seedData} />`, document.getElementById("app"));
+    } catch (err) {
+      document.getElementById("app").innerHTML = `<div style="padding:24px;color:#DC2626;"><h2>起動エラー</h2><pre>${String(err && err.stack ? err.stack : err)}</pre></div>`;
+    }
+  </script>
+</body>
+</html>
