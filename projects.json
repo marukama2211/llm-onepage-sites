@@ -92,6 +92,24 @@
     "relativePath": "projects/2026-12-12_north-line/index.html"
   },
   {
+    "id": "2026-12-12_lumen-os",
+    "slug": "lumen-os",
+    "date": "2026-12-12",
+    "title": "LUMEN OS — Web デスクトップ環境",
+    "description": "単一HTMLで完結するデスクトップOS風Webアプリケーション。ウィンドウ管理、仮想ファイルシステム、ターミナル、テキストエディタ、電卓、システム設定を備え、IndexedDBに状態を永続化します。",
+    "tags": [
+      "Web OS",
+      "デスクトップ環境",
+      "ウィンドウマネージャ",
+      "IndexedDB",
+      "仮想ファイルシステム"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_lumen-os/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_lumen-os",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_lumen-os/README.md",
+    "relativePath": "projects/2026-12-12_lumen-os/index.html"
+  },
+  {
     "id": "2026-12-12_kinetic-archive",
     "slug": "kinetic-archive",
     "date": "2026-12-12",
