@@ -22,18 +22,21 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          from urllib.parse import quote
 
           start_marker = "<!-- AGENT_PAGES_START -->"
           end_marker = "<!-- AGENT_PAGES_END -->"
+          base_url = "https://marukama2211.github.io/htmls/"
           pages = sorted(
-              path.parent.name
-              for path in Path(".").glob("*/index.html")
-              if path.is_file()
+              path for path in Path(".").rglob("*.html") if path.is_file()
           )
-          links = [
-              f"- [{name}](https://marukama2211.github.io/llm-onepage-sites/{name}/)"
-              for name in pages
-          ]
+          links = []
+          for path in pages:
+              relative_path = path.as_posix()
+              name = path.name if len(path.parts) == 1 else "-".join(path.parts)
+              links.append(
+                  f"- [{name}]({base_url}{quote(relative_path, safe='/')})"
+              )
           section = "\n".join(
               [start_marker, "## GitHub Pages", "", *links, end_marker]
           )
