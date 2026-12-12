@@ -1,6 +1,6 @@
 # htmls
 
-https://marukama2211.github.io/htmls/
+https://marukama2211.github.io/htmls
 
 LLMに作らせたらHTMLサイトやアプリのまとめ
 
