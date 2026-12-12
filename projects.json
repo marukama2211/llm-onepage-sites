@@ -12,6 +12,27 @@
     "relativePath": "projects/2026-12-12_yohaku-to-kozo-blog/index.html"
   },
   {
+    "id": "2026-12-12_orbitweave",
+    "slug": "orbitweave",
+    "date": "2026-12-12",
+    "title": "OrbitWeave — Interactive N-Body Gravity Simulator",
+    "description": "Real-time interactive N-body gravitational simulator. Explore orbital mechanics, chaotic systems, and emergent patterns with live physics, trails, energy visualization, and rich presets.",
+    "tags": [
+      "physics",
+      "gravity",
+      "n-body",
+      "simulation",
+      "orbital mechanics",
+      "chaos",
+      "canvas",
+      "interactive"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_orbitweave/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_orbitweave",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_orbitweave/README.md",
+    "relativePath": "projects/2026-12-12_orbitweave/index.html"
+  },
+  {
     "id": "2026-12-12_north-line",
     "slug": "north-line",
     "date": "2026-12-12",
