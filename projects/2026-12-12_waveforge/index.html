@@ -983,7 +983,9 @@ const Engine = {
 
 /* ---------- 発音 ---------- */
 function scheduleSynthNote(ctx, dest, synth, pitch, when, durSec, vel) {
+  if (!Number.isFinite(when) || !Number.isFinite(durSec) || when < -1) return;
   const freq = C.midiToFreq(pitch + synth.octave * 12);
+  if (!Number.isFinite(freq) || freq <= 0) return;
   const env = ctx.createGain();
   const peak = Math.max(0.0001, vel * synth.gain * 0.5);
   const sus = Math.max(0.0001, peak * synth.sustain);
@@ -1025,6 +1027,7 @@ function scheduleSynthNote(ctx, dest, synth, pitch, when, durSec, vel) {
 }
 
 function scheduleDrum(ctx, dest, pitch, when, vel) {
+  if (!Number.isFinite(when) || when < -1) return;
   const p = Math.round(pitch);
   const out = ctx.createGain();
   out.connect(dest);
@@ -1068,6 +1071,7 @@ function scheduleDrum(ctx, dest, pitch, when, vel) {
 }
 
 const TrackSources = new Set();
+let voiceWarned = false;
 function stopAllSources() {
   for (const src of TrackSources) {
     try { src.stop(0); } catch (e) {}
@@ -1077,6 +1081,7 @@ function stopAllSources() {
 }
 
 function scheduleClip(ctx, dest, clip, when, rec) {
+  if (!Number.isFinite(when) || when < -1) return;
   const src = ctx.createBufferSource();
   src.buffer = rec.buffer;
   const g = ctx.createGain();
@@ -1105,6 +1110,9 @@ const Transport = {
   LOOKAHEAD: 0.16,
   TICK_MS: 30,
   metroOn: false,
+  scrubbing: false,
+  MAX_CATCHUP: 2,
+  MAX_VOICES: 320,
 
   get spb() { return 60 / project.bpm; },
   loopLen() { return Math.max(1, project.loop.end - project.loop.start); },
@@ -1147,10 +1155,37 @@ const Transport = {
     this.playing = false;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     stopAllSources();
+    /* 発音済みソースを全停止したうえでContextも一時停止し、
+       残響・エンベロープ残留による「鳴りっぱなし」を物理的に遮断する */
+    if (Engine.ctx && Engine.ctx.state === 'running') Engine.ctx.suspend().catch(() => {});
   },
   seek(beat) {
     const wasPlaying = this.playing;
     if (this.playing) this.stopClock();
+    this.scrubbing = false;
+    this.startBeat = Math.max(0, beat);
+    if (wasPlaying) this.play();
+    else drawPlayheads();
+  },
+  /* シークドラッグ中は音を止めたまま位置だけ更新し、確定時に再生を再開する */
+  scrubTo(beat) {
+    if (this.playing && !this.scrubbing) {
+      this.stopClock();
+      this.scrubbing = true;
+    }
+    this.startBeat = Math.max(0, beat);
+    drawPlayheads();
+  },
+  endScrub() {
+    if (!this.scrubbing) return;
+    this.scrubbing = false;
+    if (!this.playing) this.play();
+  },
+  /* テンポ変更などで再生位置を保ったまま再同期する（BPM変更時の音の壁・欠落を防ぐ） */
+  resyncAt(beat) {
+    const wasPlaying = this.playing;
+    this.stopClock();
+    this.scrubbing = false;
     this.startBeat = Math.max(0, beat);
     if (wasPlaying) this.play();
     else drawPlayheads();
@@ -1163,43 +1198,64 @@ const Transport = {
     if (raw < this.schedUntil - 0.5) return;
     const horizon = raw + this.LOOKAHEAD / this.spb;
     const spb = this.spb;
+    /* スケジューラが大きく遅延した場合（タブ非表示・テンポ変更・高負荷）は、
+       遅れた分を「今」に一斉発音させずに破棄して再生位置に追い付かせる */
+    if (horizon - this.schedUntil > this.MAX_CATCHUP) {
+      this.schedUntil = Math.max(this.schedUntil, raw - 0.05);
+    }
+    if (TrackSources.size < this.MAX_VOICES / 2) voiceWarned = false;
+    if (TrackSources.size >= this.MAX_VOICES && !voiceWarned) {
+      voiceWarned = true;
+      toast('同時発音数が上限に達したため、一部のノートをスキップしました', 'warn');
+    }
 
-    for (const t of project.tracks) {
-      const nodes = Engine.trackNodes.get(t.id);
-      if (!nodes) continue;
-      const dest = nodes.input;
-      for (const note of t.notes) {
-        for (const r of this.occurrences(note.start, this.schedUntil, horizon)) {
-          const when = Math.max(this.rawToTime(r), now + 0.005);
-          if (t.synth.kind === 'drum') scheduleDrum(Engine.ctx, dest, note.pitch, when, note.vel);
-          else scheduleSynthNote(Engine.ctx, dest, t.synth, note.pitch, when, note.dur * spb, note.vel);
-        }
+    try {
+      for (const t of project.tracks) {
+        const nodes = Engine.trackNodes.get(t.id);
+        if (!nodes) continue;
+        const dest = nodes.input;
+        try {
+          for (const note of t.notes) {
+            if (TrackSources.size >= this.MAX_VOICES) break;
+            for (const r of this.occurrences(note.start, this.schedUntil, horizon)) {
+              const when = Math.max(this.rawToTime(r), now + 0.005);
+              if (t.synth.kind === 'drum') scheduleDrum(Engine.ctx, dest, note.pitch, when, note.vel);
+              else scheduleSynthNote(Engine.ctx, dest, t.synth, note.pitch, when, note.dur * spb, note.vel);
+            }
+          }
+          for (const clip of t.clips) {
+            if (TrackSources.size >= this.MAX_VOICES) break;
+            const rec = audioLib.get(clip.bufferId);
+            if (!rec) continue;
+            for (const r of this.occurrences(clip.start, this.schedUntil, horizon)) {
+              scheduleClip(Engine.ctx, dest, clip, Math.max(this.rawToTime(r), now + 0.005), rec);
+            }
+          }
+        } catch (e) { /* 1トラックの発音失敗は他トラックに影響させない */ }
       }
-      for (const clip of t.clips) {
-        const rec = audioLib.get(clip.bufferId);
-        if (!rec) continue;
-        for (const r of this.occurrences(clip.start, this.schedUntil, horizon)) {
-          scheduleClip(Engine.ctx, dest, clip, Math.max(this.rawToTime(r), now + 0.005), rec);
-        }
+      if (this.metroOn && TrackSources.size < this.MAX_VOICES) {
+        try {
+          for (let b = Math.ceil(this.schedUntil - 1e-9); b < horizon; b++) {
+            if (b < 0) continue;
+            const when = Math.max(this.rawToTime(b), now + 0.005);
+            const isBar = mod(b, project.beatsPerBar || 4) === 0;
+            const osc = Engine.ctx.createOscillator();
+            const g = Engine.ctx.createGain();
+            osc.frequency.value = isBar ? 1600 : 1050;
+            g.gain.setValueAtTime(isBar ? 0.22 : 0.13, when);
+            g.gain.exponentialRampToValueAtTime(0.001, when + 0.045);
+            osc.connect(g).connect(Engine.masterGain);
+            osc.start(when); osc.stop(when + 0.06);
+            TrackSources.add(osc);
+            osc.onended = () => TrackSources.delete(osc);
+          }
+        } catch (e) { /* メトロノーム生成失敗は無視 */ }
       }
+    } finally {
+      /* 例外が起きても必ずスケジュール位置を進め、
+         同じ時間帯の無限再スケジュール（発音増殖）を防ぐ */
+      this.schedUntil = horizon;
     }
-    if (this.metroOn) {
-      for (let b = Math.ceil(this.schedUntil - 1e-9); b < horizon; b++) {
-        if (b < 0) continue;
-        const when = Math.max(this.rawToTime(b), now + 0.005);
-        const isBar = mod(b, project.beatsPerBar || 4) === 0;
-        const osc = Engine.ctx.createOscillator();
-        const g = Engine.ctx.createGain();
-        osc.frequency.value = isBar ? 1600 : 1050;
-        g.gain.setValueAtTime(isBar ? 0.22 : 0.13, when);
-        g.gain.exponentialRampToValueAtTime(0.001, when + 0.045);
-        osc.connect(g).connect(Engine.masterGain);
-        osc.start(when); osc.stop(when + 0.06);
-        TrackSources.add(osc);
-        osc.onended = () => TrackSources.delete(osc);
-      }
-    }
-    this.schedUntil = horizon;
   },
 
   occurrences(beat, w0, w1) {
@@ -1846,7 +1902,7 @@ $('timeline').addEventListener('pointermove', (ev) => {
   }
   const beat = beatFromEvent(ev, canvas);
   if (tlDrag.mode === 'seek') {
-    Transport.seek(beat);
+    Transport.scrubTo(beat);
   } else if (tlDrag.mode === 'move-clip') {
     tlDrag.clip.start = Math.max(0, beat - tlDrag.grabBeat);
     tlDirty = true;
@@ -1869,7 +1925,8 @@ $('timeline').addEventListener('pointermove', (ev) => {
   }
 });
 $('timeline').addEventListener('pointerup', (ev) => {
-  if (tlDrag && tlDrag.mode !== 'seek') pushUndo();
+  if (tlDrag && tlDrag.mode === 'seek') Transport.endScrub();
+  else if (tlDrag) pushUndo();
   tlDrag = null;
 });
 $('timeline').addEventListener('dblclick', (ev) => {
@@ -2259,8 +2316,12 @@ $('btn-metro').addEventListener('click', () => {
 });
 $('bpm-input').addEventListener('change', () => {
   pushUndo();
+  /* 再生位置を旧テンポ基準で先に確定してからBPMを適用し、
+     再同期する（scheduling窓のジャンプによる一斉発音・欠落を防ぐ） */
+  const pos = Transport.playing ? Transport.songBeat(Transport.rawBeat()) : null;
   project.bpm = C.clamp(Math.round(parseFloat($('bpm-input').value) || 120), 20, 300);
   $('bpm-input').value = project.bpm;
+  if (pos !== null) Transport.resyncAt(pos);
   scheduleAutosave();
 });
 $('master-vol').addEventListener('input', () => Engine.setMasterVolume(parseFloat($('master-vol').value)));
