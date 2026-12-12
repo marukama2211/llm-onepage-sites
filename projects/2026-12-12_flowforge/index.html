@@ -1,0 +1,3082 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FLOWFORGE — ビジュアルプログラミング・ノードエディタ</title>
+<meta name="description" content="ブラウザ単体で動作するノードベースのビジュアルプログラミング環境。型チェック・循環検出・トポロジカル実行エンジン、Undo/Redo、JSON保存に対応。">
+<style>
+:root{
+  --bg:#0b0e14;
+  --bg-panel:#11151f;
+  --bg-panel2:#161b28;
+  --bg-raise:#1c2231;
+  --border:#252d3f;
+  --border-strong:#33405c;
+  --text:#dce4f2;
+  --text-dim:#8b98b0;
+  --text-faint:#5d6a84;
+  --accent:#4fc3f7;
+  --accent-dim:rgba(79,195,247,.16);
+  --ok:#4ec9a4;
+  --warn:#e8b44c;
+  --danger:#f0647e;
+  --t-number:#5b9cf5;
+  --t-string:#e8b44c;
+  --t-boolean:#4ec9a4;
+  --t-array:#b07af0;
+  --t-object:#f0647e;
+  --t-any:#9aa7b8;
+  --c-input:#3f9d7d;
+  --c-math:#4a7fd4;
+  --c-logic:#c79436;
+  --c-data:#9a63d6;
+  --c-output:#d4526e;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:"Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;
+  overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;
+  -webkit-font-smoothing:antialiased;user-select:none;
+}
+button,input,select,textarea{font-family:inherit;color:inherit;font-size:13px;}
+button{cursor:pointer;background:none;border:none;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:2px;}
+::-webkit-scrollbar{width:9px;height:9px;}
+::-webkit-scrollbar-thumb{background:#2a3348;border-radius:5px;border:2px solid transparent;background-clip:content-box;}
+::-webkit-scrollbar-track{background:transparent;}
+
+/* ============ top bar ============ */
+#topbar{
+  display:flex;align-items:center;gap:6px;height:44px;padding:0 10px;
+  background:linear-gradient(180deg,#141927,#10141f);
+  border-bottom:1px solid var(--border);position:relative;z-index:40;
+}
+.brand{display:flex;align-items:baseline;gap:8px;margin-right:8px;min-width:0;}
+.brand strong{font-size:14px;letter-spacing:.14em;color:var(--accent);font-weight:600;white-space:nowrap;}
+.brand span{font-size:10.5px;color:var(--text-faint);white-space:nowrap;}
+.tb-sep{width:1px;height:22px;background:var(--border-strong);margin:0 4px;flex:none;}
+.btn{
+  display:inline-flex;align-items:center;gap:5px;
+  border:1px solid var(--border-strong);background:var(--bg-raise);
+  border-radius:5px;padding:5px 10px;white-space:nowrap;transition:background .12s,border-color .12s;
+}
+.btn:hover{border-color:var(--accent);background:#222a3d;}
+.btn.primary{background:rgba(79,195,247,.18);border-color:var(--accent);color:var(--accent);font-weight:600;}
+.btn.primary:hover{background:rgba(79,195,247,.28);}
+.btn.active{background:rgba(78,201,164,.16);border-color:var(--ok);color:var(--ok);}
+.btn.danger{border-color:rgba(240,100,126,.5);color:var(--danger);}
+.btn.danger:hover{background:rgba(240,100,126,.14);}
+.btn:disabled{opacity:.35;cursor:default;border-color:var(--border);}
+.btn:disabled:hover{background:var(--bg-raise);border-color:var(--border-strong);}
+.btn svg{display:block;flex:none;}
+.spacer{flex:1;min-width:0;}
+#zoom-label{font-family:var(--mono);font-size:11px;color:var(--text-dim);min-width:46px;text-align:center;}
+.panel-toggle{display:none;}
+#run-state{font-size:11px;color:var(--text-dim);white-space:nowrap;font-family:var(--mono);}
+
+/* ============ workspace grid ============ */
+#main{display:grid;grid-template-columns:232px 1fr 268px;min-height:0;}
+#workspace{position:relative;overflow:hidden;min-width:0;min-height:0;}
+
+/* ============ library ============ */
+#library{
+  background:var(--bg-panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;min-height:0;z-index:20;
+}
+#library h2,#props h2{
+  font-size:10.5px;letter-spacing:.16em;color:var(--text-dim);
+  padding:10px 12px 6px;text-transform:uppercase;font-weight:600;
+}
+#lib-search{
+  margin:0 10px 8px;background:#0d1119;border:1px solid var(--border-strong);
+  border-radius:5px;padding:6px 9px;width:auto;min-width:0;
+}
+#lib-list{overflow-y:auto;flex:1;padding:0 6px 12px;}
+.lib-cat{font-size:10px;letter-spacing:.1em;color:var(--text-faint);padding:10px 8px 4px;text-transform:uppercase;}
+.lib-item{
+  display:flex;align-items:center;gap:8px;width:100%;
+  padding:5px 8px;border-radius:5px;border:1px solid transparent;
+  text-align:left;transition:background .1s;touch-action:none;
+}
+.lib-item:hover{background:var(--bg-raise);border-color:var(--border-strong);}
+.lib-item:active{cursor:grabbing;}
+.lib-item .swatch{width:8px;height:8px;border-radius:2px;flex:none;}
+.lib-item .lname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.lib-item .ltype{font-size:9px;color:var(--text-faint);font-family:var(--mono);}
+.lib-hidden{display:none !important;}
+
+/* ============ canvas ============ */
+#canvas-wrap{
+  position:absolute;inset:0;overflow:hidden;background:var(--bg);
+  background-image:radial-gradient(circle,#1b2231 1.1px,transparent 1.1px);
+  cursor:default;touch-action:none;
+}
+#viewport{position:absolute;left:0;top:0;transform-origin:0 0;}
+#wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none;}
+#wires path{pointer-events:stroke;cursor:pointer;}
+#groups-layer,#nodes-layer{position:absolute;left:0;top:0;}
+
+/* group frame */
+.group{
+  position:absolute;border:1px solid rgba(79,195,247,.35);border-radius:10px;
+  background:rgba(79,195,247,.05);
+}
+.group .gtitle{
+  position:absolute;left:0;top:-1px;padding:3px 12px;font-size:11px;color:var(--accent);
+  letter-spacing:.06em;cursor:move;border-radius:10px 10px 0 0;background:rgba(79,195,247,.12);
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:60px;
+}
+.group.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
+
+/* node */
+.node{
+  position:absolute;min-width:150px;max-width:320px;
+  background:linear-gradient(180deg,#181e2c,#131826);
+  border:1px solid var(--border-strong);border-radius:8px;
+  box-shadow:0 4px 14px rgba(0,0,0,.45);
+  cursor:grab;
+}
+.node.selected{border-color:var(--accent);box-shadow:0 0 0 1.5px var(--accent),0 4px 18px rgba(0,0,0,.5);}
+.node.running{border-color:var(--warn);}
+.node.error{border-color:var(--danger);box-shadow:0 0 0 1.5px var(--danger),0 4px 14px rgba(0,0,0,.45);}
+.node .nhead{
+  display:flex;align-items:center;gap:7px;padding:6px 10px;
+  border-radius:7px 7px 0 0;border-bottom:1px solid var(--border);
+  cursor:grab;min-width:0;
+}
+.node .nhead .ntitle{
+  font-size:12px;font-weight:600;letter-spacing:.03em;
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.node .nhead .nid{font-family:var(--mono);font-size:9px;color:rgba(255,255,255,.5);}
+.node .nstatus{
+  width:8px;height:8px;border-radius:50%;flex:none;background:#3a4358;transition:background .15s;
+}
+.node .nstatus.ok{background:var(--ok);}
+.node .nstatus.error{background:var(--danger);}
+.node .nstatus.running{background:var(--warn);animation:pulse 0.7s infinite alternate;}
+@keyframes pulse{from{opacity:.4}to{opacity:1}}
+.nbody{padding:6px 10px 8px;}
+.prow{display:flex;align-items:center;gap:6px;padding:2px 0;min-width:0;}
+.prow.in{justify-content:flex-start;}
+.prow.out{justify-content:flex-end;}
+.prow .port{
+  width:11px;height:11px;border-radius:50%;flex:none;cursor:crosshair;
+  border:2px solid #0b0e14;box-shadow:0 0 0 1.5px var(--port-color,#9aa7b8);
+  background:var(--port-color,#9aa7b8);transition:box-shadow .1s,transform .1s;
+  position:relative;z-index:2;
+}
+.prow .port:hover,.prow .port.port-lit{box-shadow:0 0 0 3px var(--port-color,#9aa7b8);}
+.prow .port.port-bad{box-shadow:0 0 0 3px var(--danger);background:var(--danger);}
+.prow .pname{font-size:10.5px;color:var(--text-dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.prow .pval{
+  font-family:var(--mono);font-size:10px;color:#b9e2fb;background:rgba(79,195,247,.09);
+  border-radius:3px;padding:1px 5px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  min-width:0;flex:none;
+}
+.prow .pval.t-num{color:#a8c8fb;background:rgba(91,156,245,.12);}
+.prow .pval.t-str{color:#ecd39a;background:rgba(232,180,76,.1);}
+.prow .pval.t-bool{color:#9fe3c9;background:rgba(78,201,164,.12);}
+.prow .pval.t-arr{color:#cfaef5;background:rgba(176,122,240,.12);}
+.prow .pval.t-obj{color:#f5a8b8;background:rgba(240,100,126,.12);}
+.prow .pval.t-null{color:var(--text-faint);background:rgba(154,167,184,.08);}
+.nparams{padding:2px 10px 6px;display:flex;flex-direction:column;gap:4px;}
+.nparam{display:flex;align-items:center;gap:6px;min-width:0;}
+.nparam label{font-size:10px;color:var(--text-faint);flex:none;min-width:44px;}
+.nparam input[type=text],.nparam input[type=number]{
+  background:#0d1119;border:1px solid var(--border-strong);border-radius:4px;
+  padding:3px 6px;min-width:0;flex:1;width:100%;font-family:var(--mono);font-size:11px;user-select:text;
+}
+.nparam select{background:#0d1119;border:1px solid var(--border-strong);border-radius:4px;padding:3px 4px;flex:1;min-width:0;font-size:11px;}
+.nparam input[type=checkbox]{accent-color:var(--accent);}
+.nparam textarea{
+  background:#0d1119;border:1px solid var(--border-strong);border-radius:4px;
+  padding:4px 6px;min-width:0;width:100%;flex:1;font-family:var(--mono);font-size:11px;
+  resize:vertical;min-height:44px;user-select:text;
+}
+.npreview{padding:0 10px 8px;font-family:var(--mono);}
+.npreview pre{
+  font-size:10.5px;color:var(--text-dim);background:#0d1119;border:1px solid var(--border);
+  border-radius:4px;padding:5px 7px;white-space:pre-wrap;word-break:break-all;
+  max-height:110px;overflow:auto;user-select:text;
+}
+.npreview table{
+  width:100%;border-collapse:collapse;font-size:10px;color:var(--text-dim);
+  background:#0d1119;border:1px solid var(--border);border-radius:4px;
+}
+.npreview td,.npreview th{border:1px solid var(--border);padding:2px 5px;text-align:left;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.npreview th{color:var(--accent);font-weight:600;background:#121826;}
+.nerr{padding:0 10px 7px;font-size:10px;color:var(--danger);font-family:var(--mono);word-break:break-all;}
+
+/* wires */
+.wire{fill:none;stroke-width:2;}
+.wire.sel{stroke-width:3.5;filter:drop-shadow(0 0 3px currentColor);}
+#wires .hit{stroke:transparent;stroke-width:12;fill:none;}
+
+/* rubber band */
+#rubber{
+  position:absolute;border:1px solid var(--accent);background:rgba(79,195,247,.08);
+  display:none;pointer-events:none;z-index:10;
+}
+/* add menu */
+#addmenu{
+  position:absolute;z-index:50;display:none;min-width:190px;max-height:300px;overflow-y:auto;
+  background:var(--bg-panel2);border:1px solid var(--border-strong);border-radius:8px;
+  box-shadow:0 14px 40px rgba(0,0,0,.6);padding:4px;
+}
+#addmenu input{
+  width:100%;background:#0d1119;border:1px solid var(--border-strong);border-radius:5px;
+  padding:6px 8px;margin-bottom:4px;user-select:text;
+}
+#addmenu button{display:block;width:100%;text-align:left;padding:6px 9px;border-radius:5px;font-size:12px;}
+#addmenu button:hover{background:var(--bg-raise);}
+#addmenu button small{color:var(--text-faint);font-size:9.5px;margin-left:6px;}
+#addmenu .am-cat{font-size:9px;letter-spacing:.1em;color:var(--text-faint);padding:6px 8px 2px;text-transform:uppercase;}
+
+/* drag ghost */
+#ghost{
+  position:fixed;z-index:100;pointer-events:none;display:none;
+  background:var(--bg-panel2);border:1px solid var(--accent);border-radius:6px;
+  padding:4px 10px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.5);
+}
+
+/* ============ properties ============ */
+#props{background:var(--bg-panel);border-left:1px solid var(--border);overflow-y:auto;min-height:0;z-index:20;}
+#props-body{padding:0 12px 16px;}
+.prop-empty{color:var(--text-faint);font-size:12px;padding:8px 0;line-height:1.7;}
+.prop-node{display:flex;flex-direction:column;gap:8px;}
+.prop-row{display:flex;flex-direction:column;gap:3px;min-width:0;}
+.prop-row>label{font-size:10px;letter-spacing:.08em;color:var(--text-faint);text-transform:uppercase;}
+.prop-row input[type=text],.prop-row input[type=number],.prop-row select,.prop-row textarea{
+  background:#0d1119;border:1px solid var(--border-strong);border-radius:5px;
+  padding:6px 8px;min-width:0;width:100%;user-select:text;
+}
+.prop-row textarea{font-family:var(--mono);font-size:11.5px;resize:vertical;}
+.prop-row .hint{font-size:10px;color:var(--text-faint);font-family:var(--mono);line-height:1.5;user-select:text;}
+.prop-meta{font-family:var(--mono);font-size:10px;color:var(--text-faint);user-select:text;}
+.prop-actions{display:flex;gap:6px;flex-wrap:wrap;}
+.prop-actions .btn{flex:1;justify-content:center;font-size:12px;}
+.prop-ports{display:flex;flex-direction:column;gap:4px;}
+.prop-ports .pp{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text-dim);}
+.prop-ports .pp i{width:8px;height:8px;border-radius:50%;flex:none;}
+
+/* ============ console ============ */
+#console-panel{
+  background:var(--bg-panel);border-top:1px solid var(--border);
+  display:flex;flex-direction:column;height:172px;z-index:30;
+}
+#console-panel.collapsed{height:34px;}
+#console-head{
+  display:flex;align-items:center;gap:12px;padding:0 12px;height:34px;flex:none;
+  border-bottom:1px solid var(--border);cursor:pointer;
+}
+#console-head h2{font-size:10.5px;letter-spacing:.16em;color:var(--text-dim);text-transform:uppercase;font-weight:600;}
+#console-stats{font-family:var(--mono);font-size:10.5px;color:var(--text-faint);display:flex;gap:12px;}
+#console-stats .err-c{color:var(--danger);}
+#log{flex:1;overflow-y:auto;padding:6px 12px;font-family:var(--mono);font-size:11px;line-height:1.65;user-select:text;}
+#log .ln{white-space:pre-wrap;word-break:break-word;}
+#log .ln .lt{color:var(--text-faint);margin-right:8px;}
+#log .ln .lsrc{color:var(--accent);margin-right:8px;}
+#log .ln.info{color:var(--text-dim);}
+#log .ln.ok{color:var(--ok);}
+#log .ln.warn{color:var(--warn);}
+#log .ln.error{color:var(--danger);}
+#btn-clear-log{margin-left:auto;font-size:10.5px;color:var(--text-faint);padding:2px 8px;border:1px solid var(--border);border-radius:4px;}
+#btn-clear-log:hover{color:var(--text);border-color:var(--border-strong);}
+
+/* ============ toasts / modal ============ */
+#toasts{position:fixed;top:52px;left:50%;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;}
+.toast{
+  background:rgba(17,21,31,.95);border:1px solid var(--border-strong);border-left:3px solid var(--accent);
+  border-radius:6px;padding:8px 14px;font-size:12.5px;box-shadow:0 8px 28px rgba(0,0,0,.5);max-width:min(480px,90vw);
+  animation:toast-in .2s ease;
+}
+.toast.warn{border-left-color:var(--warn);}
+.toast.error{border-left-color:var(--danger);}
+.toast.ok{border-left-color:var(--ok);}
+.toast.fade{opacity:0;transition:opacity .4s;}
+@keyframes toast-in{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:none;}}
+.modal-backdrop{position:fixed;inset:0;background:rgba(5,8,14,.72);z-index:80;display:flex;align-items:center;justify-content:center;padding:20px;}
+.modal-backdrop.hidden{display:none;}
+.modal{
+  background:var(--bg-panel2);border:1px solid var(--border-strong);border-radius:10px;
+  max-width:660px;width:100%;max-height:84vh;overflow-y:auto;padding:22px 24px;
+  box-shadow:0 24px 70px rgba(0,0,0,.7);
+}
+.modal h3{font-size:15px;color:var(--accent);letter-spacing:.06em;margin-bottom:12px;}
+.modal h4{font-size:11.5px;color:var(--text-dim);letter-spacing:.1em;margin:14px 0 6px;text-transform:uppercase;}
+.modal p,.modal li{font-size:12.5px;line-height:1.75;color:var(--text);}
+.modal ul{margin-left:18px;}
+.modal kbd{font-family:var(--mono);font-size:11px;background:rgba(79,195,247,.1);border:1px solid var(--border-strong);border-radius:3px;padding:1px 5px;}
+.modal .close-row{margin-top:16px;text-align:right;}
+.import-area{width:100%;min-height:140px;background:#0d1119;border:1px solid var(--border-strong);border-radius:6px;padding:8px;font-family:var(--mono);font-size:11px;resize:vertical;user-select:text;}
+
+/* ============ narrow screens ============ */
+@media (max-width:980px){
+  #main{grid-template-columns:1fr;}
+  .panel-toggle{display:inline-flex;}
+  #library,#props{
+    position:fixed;top:44px;bottom:0;width:min(80vw,270px);z-index:60;
+    transition:transform .2s ease;box-shadow:0 0 40px rgba(0,0,0,.6);
+  }
+  #library{left:0;transform:translateX(-105%);}
+  #props{right:0;transform:translateX(105%);}
+  #library.open,#props.open{transform:none;}
+  .brand span{display:none;}
+  #run-state{display:none;}
+  .btn .btxt{display:none;}
+  .btn{padding:5px 8px;}
+}
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand"><strong>FLOWFORGE</strong><span>ビジュアルプログラミング環境</span></div>
+  <button class="btn primary" id="btn-run" title="実行 (Ctrl+Enter)">
+    <svg width="11" height="11" viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>
+    <span class="btxt">実行</span>
+  </button>
+  <button class="btn" id="btn-auto" title="自動実行（変更時に即時再実行）"><span class="btxt">自動: OFF</span></button>
+  <button class="btn" id="btn-stop" title="実行停止">
+    <svg width="10" height="10" viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" fill="currentColor"/></svg>
+    <span class="btxt">停止</span>
+  </button>
+  <div class="tb-sep"></div>
+  <button class="btn" id="btn-undo" title="元に戻す (Ctrl+Z)">
+    <svg width="12" height="12" viewBox="0 0 14 14"><path d="M6 3 2 6.5 6 10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 6.5h6a4 4 0 0 1 0 8H5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+  </button>
+  <button class="btn" id="btn-redo" title="やり直す (Ctrl+Y)">
+    <svg width="12" height="12" viewBox="0 0 14 14" style="transform:scaleX(-1)"><path d="M6 3 2 6.5 6 10" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 6.5h6a4 4 0 0 1 0 8H5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+  </button>
+  <div class="tb-sep"></div>
+  <button class="btn" id="btn-align" title="自動整列"><span class="btxt">整列</span></button>
+  <button class="btn" id="btn-group" title="グループ化 (Ctrl+G)"><span class="btxt">グループ</span></button>
+  <button class="btn" id="btn-dup" title="複製 (Ctrl+D)"><span class="btxt">複製</span></button>
+  <button class="btn danger" id="btn-del" title="削除 (Delete)"><span class="btxt">削除</span></button>
+  <div class="tb-sep"></div>
+  <select id="sample-select" style="background:var(--bg-raise);border:1px solid var(--border-strong);border-radius:5px;padding:5px 6px;" aria-label="サンプルプロジェクト">
+    <option value="">サンプル…</option>
+  </select>
+  <button class="btn" id="btn-import" title="JSONインポート"><span class="btxt">インポート</span></button>
+  <button class="btn" id="btn-export" title="JSONエクスポート"><span class="btxt">エクスポート</span></button>
+  <button class="btn" id="btn-new" title="新規プロジェクト"><span class="btxt">新規</span></button>
+  <div class="spacer"></div>
+  <span id="run-state">未実行</span>
+  <button class="btn" id="btn-zoom-out" aria-label="縮小">−</button>
+  <span id="zoom-label">100%</span>
+  <button class="btn" id="btn-zoom-in" aria-label="拡大">＋</button>
+  <button class="btn" id="btn-fit" title="全体表示 (F)"><span class="btxt">全体</span></button>
+  <button class="btn icon panel-toggle" id="btn-toggle-lib" aria-label="ライブラリ">☰</button>
+  <button class="btn icon panel-toggle" id="btn-toggle-props" aria-label="プロパティ">⚙</button>
+  <button class="btn icon" id="btn-help" aria-label="ヘルプ">?</button>
+</header>
+
+<div id="main">
+  <aside id="library" aria-label="ノードライブラリ">
+    <h2>ノードライブラリ</h2>
+    <input type="text" id="lib-search" placeholder="ノードを検索…" aria-label="ノード検索">
+    <div id="lib-list"></div>
+  </aside>
+
+  <div id="workspace">
+    <div id="canvas-wrap">
+      <div id="viewport">
+        <div id="groups-layer"></div>
+        <svg id="wires"></svg>
+        <div id="nodes-layer"></div>
+      </div>
+      <div id="rubber"></div>
+      <div id="addmenu"><input type="text" id="addmenu-search" placeholder="ノードを検索…"><div id="addmenu-list"></div></div>
+    </div>
+  </div>
+
+  <aside id="props" aria-label="プロパティ">
+    <h2>プロパティ</h2>
+    <div id="props-body"></div>
+  </aside>
+</div>
+
+<section id="console-panel">
+  <div id="console-head" title="クリックで開閉">
+    <h2>実行ログ</h2>
+    <div id="console-stats"><span id="stat-nodes">—</span><span id="stat-time">—</span><span id="stat-errors"></span></div>
+    <button id="btn-clear-log" title="ログをクリア">クリア</button>
+  </div>
+  <div id="log"></div>
+</section>
+
+<div id="ghost"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+
+<div class="modal-backdrop hidden" id="help-backdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <h3 id="help-title">FLOWFORGE — 操作ガイド</h3>
+    <h4>基本操作</h4>
+    <ul>
+      <li>左ライブラリからノードを<strong>ドラッグ</strong>、またはキャンバス<strong>ダブルクリック</strong>で追加</li>
+      <li><strong>出力ポート→入力ポートへドラッグ</strong>で接続（入力ポートからドラッグすると既存接続を解除して付け替え）。クリック→クリックでも接続できます</li>
+      <li>ノードのヘッダをドラッグで移動 / 空白を左ドラッグで範囲選択 / 中ボタン・右ボタンドラッグでパン / ホイールでズーム</li>
+      <li>ワイヤをクリック→ <kbd>Delete</kbd> で接続解除</li>
+    </ul>
+    <h4>ショートカット</h4>
+    <ul>
+      <li><kbd>Ctrl+Enter</kbd> 実行 / <kbd>Ctrl+D</kbd> 複製 / <kbd>Ctrl+G</kbd> グループ化 / <kbd>Ctrl+Shift+G</kbd> グループ解除</li>
+      <li><kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> Undo / Redo / <kbd>Ctrl+A</kbd> 全選択 / <kbd>F</kbd> 全体表示 / <kbd>Delete</kbd> 削除 / <kbd>Esc</kbd> 選択解除</li>
+    </ul>
+    <h4>実行モデル</h4>
+    <ul>
+      <li>接続グラフをトポロジカルソートし、依存順に各ノードを1回ずつ実行（純粋なデータフロー）</li>
+      <li>循環参照は実行前に検出され、該当ノードが赤く表示されます</li>
+      <li>型は number / string / boolean / array / object / any。接続時と実行時に両方チェックします</li>
+      <li>Map / Filter / Reduce / Sort は安全な式エンジン（<code>a * 2</code>、<code>a.score >= 60</code>、<code>acc + a</code> など。<code>eval</code> は一切不使用）</li>
+      <li>「自動: ON」で構造・パラメータ変更時に即時再実行。「停止」で自動実行を解除</li>
+    </ul>
+    <h4>式で使える組み込み</h4>
+    <ul>
+      <li>変数: Map/Filter は <code>a</code>, <code>i</code> / Reduce は <code>acc</code>, <code>a</code>, <code>i</code> / Sort のキーは <code>a</code></li>
+      <li>演算: <code>+ - * / %</code>、比較 <code>== != &lt; &lt;= &gt; &gt;=</code>、論理 <code>&amp;&amp; || !</code>、三項 <code>cond ? x : y</code></li>
+      <li>関数: <code>abs sqrt floor ceil round min max pow len str num</code>、アクセス <code>a.name</code> / <code>a[0]</code></li>
+    </ul>
+    <div class="close-row"><button class="btn primary" id="btn-help-close">閉じる</button></div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="import-backdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <h3 id="import-title">JSONインポート</h3>
+    <p style="font-size:12px;color:var(--text-dim);margin-bottom:8px;">エクスポートしたプロジェクトJSONを貼り付けてください。</p>
+    <textarea class="import-area" id="import-text" spellcheck="false"></textarea>
+    <div class="close-row" style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn" id="btn-import-cancel">キャンセル</button>
+      <button class="btn primary" id="btn-import-ok">インポート</button>
+    </div>
+  </div>
+</div>
+
+<noscript><p style="padding:20px">このアプリケーションには JavaScript が必要です。</p></noscript>
+
+<script id="flow-core">
+(function () {
+'use strict';
+
+/* ================= 型システム ================= */
+const TYPE_INFO = {
+  number: { color: 'var(--t-number)', label: 'number' },
+  string: { color: 'var(--t-string)', label: 'string' },
+  boolean: { color: 'var(--t-boolean)', label: 'boolean' },
+  array: { color: 'var(--t-array)', label: 'array' },
+  object: { color: 'var(--t-object)', label: 'object' },
+  any: { color: 'var(--t-any)', label: 'any' }
+};
+
+function typeOfValue(v) {
+  if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v)) return 'array';
+  if (typeof v === 'number') return 'number';
+  if (typeof v === 'boolean') return 'boolean';
+  if (typeof v === 'string') return 'string';
+  if (typeof v === 'object') return 'object';
+  return 'any';
+}
+function canConnect(fromType, toType) {
+  if (fromType === 'any' || toType === 'any') return true;
+  return fromType === toType;
+}
+function valueMatchesType(v, t) {
+  if (t === 'any') return true;
+  return typeOfValue(v) === t;
+}
+
+function fmtNum(v) {
+  if (!isFinite(v)) return String(v);
+  const a = Math.abs(v);
+  if (Number.isInteger(v) && a < 1e15) return String(v);
+  if (a >= 1e6 || (a !== 0 && a < 1e-4)) return v.toExponential(3);
+  return String(Math.round(v * 1e4) / 1e4);
+}
+function formatValue(v, maxLen) {
+  maxLen = maxLen || 42;
+  const t = typeOfValue(v);
+  if (t === 'null') return 'null';
+  if (t === 'number') return fmtNum(v);
+  if (t === 'boolean') return String(v);
+  if (t === 'string') return '"' + (v.length > maxLen ? v.slice(0, maxLen - 1) + '…' : v) + '"';
+  if (t === 'array') {
+    if (v.length <= 6) return '[' + v.map((x) => formatValue(x, 14)).join(', ') + ']';
+    return 'Array(' + v.length + ') [' + v.slice(0, 4).map((x) => formatValue(x, 12)).join(', ') + ', …]';
+  }
+  if (t === 'object') {
+    const keys = Object.keys(v);
+    if (keys.length === 0) return '{}';
+    const head = keys.slice(0, 3).map((k) => k + ': ' + formatValue(v[k], 12)).join(', ');
+    return '{' + head + (keys.length > 3 ? ', …} (' + keys.length + ' keys)' : '}');
+  }
+  return String(v);
+}
+
+/* ================= 安全な式エンジン（eval不使用） ================= */
+function flowError(msg) { const e = new Error(msg); e.flow = true; return e; }
+
+const EXPR_TOKEN = /\s*(?:(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|([A-Za-z_$][A-Za-z0-9_$]*)|(==|!=|<=|>=|&&|\|\||[-+*/%<>!?:.()\[\],])|(\S))/y;
+
+function tokenizeExpr(src) {
+  const tokens = [];
+  let m, last = 0;
+  EXPR_TOKEN.lastIndex = 0;
+  while ((m = EXPR_TOKEN.exec(src)) !== null) {
+    if (m.index !== last) throw flowError('式の解析エラー: ' + src.slice(last, m.index));
+    last = EXPR_TOKEN.lastIndex;
+    if (m[1]) tokens.push({ t: 'num', v: parseFloat(m[1]) });
+    else if (m[2]) tokens.push({ t: 'str', v: m[2].slice(1, -1).replace(/\\(.)/g, '$1') });
+    else if (m[3]) tokens.push({ t: 'id', v: m[3] });
+    else if (m[4]) tokens.push({ t: 'op', v: m[4] });
+    else throw flowError('式に使えない文字: ' + m[5]);
+  }
+  if (last !== src.length) throw flowError('式の解析エラー');
+  return tokens;
+}
+
+const EXPR_FUNCS = {
+  abs: Math.abs, sqrt: Math.sqrt, floor: Math.floor, ceil: Math.ceil,
+  round: (x, d) => (d ? Math.round(x * 10 ** d) / 10 ** d : Math.round(x)),
+  min: (...xs) => Math.min(...xs), max: (...xs) => Math.max(...xs),
+  pow: (a, b) => Math.pow(a, b), len: (x) => (x == null ? 0 : x.length || Object.keys(x).length),
+  str: (x) => String(x), num: (x) => Number(x)
+};
+
+function parseExprTokens(tokens) {
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const next = () => tokens[pos++];
+  const expect = (v) => {
+    const t = next();
+    if (!t || t.v !== v) throw flowError('式で "' + v + '" が必要です');
+  };
+  function parseTernary() {
+    let cond = parseOr();
+    if (peek() && peek().v === '?') {
+      next();
+      const a = parseOr();
+      expect(':');
+      const b = parseTernary();
+      cond = { k: 'cond', c: cond, a, b };
+    }
+    return cond;
+  }
+  function parseOr() {
+    let l = parseAnd();
+    while (peek() && peek().v === '||') { next(); l = { k: 'or', l, r: parseAnd() }; }
+    return l;
+  }
+  function parseAnd() {
+    let l = parseCmp();
+    while (peek() && peek().v === '&&') { next(); l = { k: 'and', l, r: parseCmp() }; }
+    return l;
+  }
+  function parseCmp() {
+    let l = parseAdd();
+    while (peek() && ['==', '!=', '<', '<=', '>', '>='].includes(peek().v)) {
+      const op = next().v;
+      l = { k: 'cmp', op, l, r: parseAdd() };
+    }
+    return l;
+  }
+  function parseAdd() {
+    let l = parseMul();
+    while (peek() && (peek().v === '+' || peek().v === '-')) {
+      const op = next().v;
+      l = { k: op === '+' ? 'add' : 'sub', l, r: parseMul() };
+    }
+    return l;
+  }
+  function parseMul() {
+    let l = parseUnary();
+    while (peek() && ['*', '/', '%'].includes(peek().v)) {
+      const op = next().v;
+      l = { k: 'mul', op, l, r: parseUnary() };
+    }
+    return l;
+  }
+  function parseUnary() {
+    const t = peek();
+    if (t && (t.v === '-' || t.v === '!' )) { next(); return { k: 'neg', op: t.v, v: parseUnary() }; }
+    return parsePostfix();
+  }
+  function parsePostfix() {
+    let node = parsePrimary();
+    while (peek() && (peek().v === '.' || peek().v === '[')) {
+      if (next().v === '.') {
+        const id = next();
+        if (!id || id.t !== 'id') throw flowError('プロパティ名が必要です');
+        node = { k: 'index', o: node, p: id.v };
+      } else {
+        const e = parseTernary();
+        expect(']');
+        node = { k: 'index', o: node, p: e };
+      }
+    }
+    return node;
+  }
+  function parsePrimary() {
+    const t = next();
+    if (!t) throw flowError('式が途中で終わっています');
+    if (t.t === 'num') return { k: 'lit', v: t.v };
+    if (t.t === 'str') return { k: 'lit', v: t.v };
+    if (t.v === '(') {
+      const e = parseTernary();
+      expect(')');
+      return e;
+    }
+    if (t.t === 'id') {
+      if (t.v === 'true') return { k: 'lit', v: true };
+      if (t.v === 'false') return { k: 'lit', v: false };
+      if (t.v === 'null') return { k: 'lit', v: null };
+      if (peek() && peek().v === '(') {
+        next();
+        const args = [];
+        if (peek() && peek().v !== ')') {
+          args.push(parseTernary());
+          while (peek() && peek().v === ',') { next(); args.push(parseTernary()); }
+        }
+        expect(')');
+        return { k: 'call', f: t.v, args };
+      }
+      return { k: 'var', name: t.v };
+    }
+    throw flowError('予期しないトークン: ' + t.v);
+  }
+  const ast = parseTernary();
+  if (pos !== tokens.length) throw flowError('式の末尾に余分なトークン: ' + tokens[pos].v);
+  return ast;
+}
+
+function evalAst(ast, scope) {
+  switch (ast.k) {
+    case 'lit': return ast.v;
+    case 'var': {
+      if (!(ast.name in scope)) throw flowError('未定義の変数: ' + ast.name);
+      return scope[ast.name];
+    }
+    case 'index': {
+      const o = evalAst(ast.o, scope);
+      const p = typeof ast.p === 'string' ? ast.p : evalAst(ast.p, scope);
+      if (o == null) throw flowError('null へのアクセス');
+      return o[p];
+    }
+    case 'call': {
+      const f = EXPR_FUNCS[ast.f];
+      if (!f) throw flowError('未定義の関数: ' + ast.f);
+      return f(...ast.args.map((a) => evalAst(a, scope)));
+    }
+    case 'cond': return evalAst(ast.c, scope) ? evalAst(ast.a, scope) : evalAst(ast.b, scope);
+    case 'or': return evalAst(ast.l, scope) || evalAst(ast.r, scope);
+    case 'and': return evalAst(ast.l, scope) && evalAst(ast.r, scope);
+    case 'cmp': {
+      const l = evalAst(ast.l, scope), r = evalAst(ast.r, scope);
+      switch (ast.op) {
+        case '==': return l === r;
+        case '!=': return l !== r;
+        case '<': return l < r;
+        case '<=': return l <= r;
+        case '>': return l > r;
+        case '>=': return l >= r;
+      }
+      throw flowError('未知の比較: ' + ast.op);
+    }
+    case 'add': {
+      const l = evalAst(ast.l, scope), r = evalAst(ast.r, scope);
+      if (typeof l === 'string' || typeof r === 'string') {
+        if (typeof l !== 'string' && typeof r !== 'string') throw flowError('+ には数値または文字列が必要');
+        return String(l) + String(r);
+      }
+      if (typeof l !== 'number' || typeof r !== 'number') throw flowError('+ には数値が必要');
+      return l + r;
+    }
+    case 'sub': {
+      const l = evalAst(ast.l, scope), r = evalAst(ast.r, scope);
+      if (typeof l !== 'number' || typeof r !== 'number') throw flowError('- には数値が必要');
+      return l - r;
+    }
+    case 'mul': {
+      const l = evalAst(ast.l, scope), r = evalAst(ast.r, scope);
+      if (typeof l !== 'number' || typeof r !== 'number') throw flowError(ast.op + ' には数値が必要');
+      if (ast.op === '*') return l * r;
+      if (ast.op === '/') return l / r;
+      return l % r;
+    }
+    case 'neg': {
+      const v = evalAst(ast.v, scope);
+      if (ast.op === '-') { if (typeof v !== 'number') throw flowError('- には数値が必要'); return -v; }
+      return !v;
+    }
+  }
+  throw flowError('未知のASTノード');
+}
+
+const exprCache = new Map();
+function compileExpr(src) {
+  if (exprCache.has(src)) return exprCache.get(src);
+  let fn;
+  try {
+    const ast = parseExprTokens(tokenizeExpr(src));
+    fn = (scope) => evalAst(ast, scope);
+  } catch (err) {
+    fn = { error: err };
+  }
+  exprCache.set(src, fn);
+  return fn;
+}
+
+/* ================= ノード定義 ================= */
+function numParam(key, label, def) { return { key, label, kind: 'number', default: def }; }
+function parseNum(v, fallback) {
+  const n = parseFloat(v);
+  return isFinite(n) ? n : fallback;
+}
+
+function requireInput(ins, name, nodeTitle) {
+  const v = ins[name];
+  if (v === null || v === undefined) throw flowError('未接続入力: ' + name);
+  return v;
+}
+function checkType(v, type, name) {
+  if (v === null || v === undefined) return v;
+  if (!valueMatchesType(v, type)) {
+    throw flowError('入力 ' + name + ' の型が不正です（期待: ' + type + '、実際: ' + typeOfValue(v) + '）');
+  }
+  return v;
+}
+function numIn(v, name) {
+  if (typeof v !== 'number' || !isFinite(v)) throw flowError('入力 ' + name + ' は数値が必要です');
+  return v;
+}
+
+function buildArrayLiteral(text) {
+  return String(text).split('\n').map((s) => s.trim()).filter((s) => s !== '').map((s) => {
+    if (s === 'true') return true;
+    if (s === 'false') return false;
+    if (s === 'null') return null;
+    if (/^-?\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+    if (s.startsWith('{') || s.startsWith('[')) {
+      try { return JSON.parse(s); } catch (e) {
+        throw flowError('JSON行を解析できません: ' + s.slice(0, 40));
+      }
+    }
+    return s;
+  });
+}
+function parseCases(text) {
+  return String(text).split(',').map((s) => s.trim()).filter(Boolean).map((s) => {
+    if (/^-?\d+(\.\d+)?$/.test(s)) return parseFloat(s);
+    if (s === 'true') return true;
+    if (s === 'false') return false;
+    return s;
+  });
+}
+function runExpr(src, scope, label) {
+  const fn = compileExpr(src);
+  if (fn.error) throw flowError(label + ' の式が不正です: ' + fn.error.message);
+  return fn(scope);
+}
+
+const NODE_DEFS = {};
+function def(d) { NODE_DEFS[d.type] = d; }
+
+/* ---- 入力 ---- */
+def({
+  type: 'Number', title: 'Number', cat: 'input', color: 'var(--c-input)',
+  inputs: [], outputs: [{ name: 'out', type: 'number' }],
+  params: [numParam('value', '値', 10)],
+  eval(ins, p) { return { outs: [p.value] }; }
+});
+def({
+  type: 'String', title: 'String', cat: 'input', color: 'var(--c-input)',
+  inputs: [], outputs: [{ name: 'out', type: 'string' }],
+  params: [{ key: 'value', label: '値', kind: 'text', default: 'テキスト' }],
+  eval(ins, p) { return { outs: [String(p.value)] }; }
+});
+def({
+  type: 'Boolean', title: 'Boolean', cat: 'input', color: 'var(--c-input)',
+  inputs: [], outputs: [{ name: 'out', type: 'boolean' }],
+  params: [{ key: 'value', label: '値', kind: 'boolean', default: true }],
+  eval(ins, p) { return { outs: [!!p.value] }; }
+});
+def({
+  type: 'Array', title: 'Array', cat: 'input', color: 'var(--c-input)',
+  inputs: [], outputs: [{ name: 'out', type: 'array' }],
+  params: [{ key: 'items', label: '要素(1行1個)', kind: 'textarea', default: '5\n12\n8\n21\n3' }],
+  eval(ins, p) { return { outs: [buildArrayLiteral(p.items)] }; }
+});
+def({
+  type: 'Object', title: 'Object', cat: 'input', color: 'var(--c-input)',
+  inputs: [], outputs: [{ name: 'out', type: 'object' }],
+  params: [{ key: 'json', label: 'JSON', kind: 'textarea', default: '{\n  "a": 1,\n  "b": "two"\n}' }],
+  eval(ins, p) {
+    let v;
+    try { v = JSON.parse(p.json); } catch (e) { throw flowError('JSONが不正です: ' + e.message); }
+    if (v === null || typeof v !== 'object' || Array.isArray(v)) throw flowError('オブジェクト型のJSONを入力してください');
+    return { outs: [v] };
+  }
+});
+
+/* ---- 演算 ---- */
+const MATH2 = (fn) => (ins, p) => ({
+  outs: [fn(numIn(ins.a, 'a'), numIn(ins.b, 'b'))]
+});
+def({
+  type: 'Add', title: 'Add', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }],
+  outputs: [{ name: 'out', type: 'number' }], params: [],
+  eval: MATH2((a, b) => a + b)
+});
+def({
+  type: 'Subtract', title: 'Subtract', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }],
+  outputs: [{ name: 'out', type: 'number' }], params: [],
+  eval: MATH2((a, b) => a - b)
+});
+def({
+  type: 'Multiply', title: 'Multiply', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }],
+  outputs: [{ name: 'out', type: 'number' }], params: [],
+  eval: MATH2((a, b) => a * b)
+});
+def({
+  type: 'Divide', title: 'Divide', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }],
+  outputs: [{ name: 'out', type: 'number' }], params: [],
+  eval: (ins) => {
+    const b = numIn(ins.b, 'b');
+    if (b === 0) throw flowError('0除算です');
+    return { outs: [numIn(ins.a, 'a') / b] };
+  }
+});
+def({
+  type: 'Modulo', title: 'Modulo', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }],
+  outputs: [{ name: 'out', type: 'number' }], params: [],
+  eval: (ins) => {
+    const b = numIn(ins.b, 'b');
+    if (b === 0) throw flowError('0除算です');
+    return { outs: [numIn(ins.a, 'a') % b] };
+  }
+});
+def({
+  type: 'Power', title: 'Power', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'a', type: 'number' }, { name: 'b', type: 'number' }],
+  outputs: [{ name: 'out', type: 'number' }], params: [],
+  eval: MATH2((a, b) => Math.pow(a, b))
+});
+def({
+  type: 'Compare', title: 'Compare', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'a', type: 'any' }, { name: 'b', type: 'any' }],
+  outputs: [{ name: 'out', type: 'boolean' }],
+  params: [{ key: 'op', label: '条件', kind: 'select', options: ['>', '>=', '==', '!=', '<', '<='], default: '>' }],
+  eval(ins, p) {
+    const a = requireInput(ins, 'a'), b = requireInput(ins, 'b');
+    let r;
+    switch (p.op) {
+      case '>': r = a > b; break;
+      case '>=': r = a >= b; break;
+      case '==': r = a === b; break;
+      case '!=': r = a !== b; break;
+      case '<': r = a < b; break;
+      case '<=': r = a <= b; break;
+      default: throw flowError('未知の比較演算: ' + p.op);
+    }
+    return { outs: [r] };
+  }
+});
+def({
+  type: 'Clamp', title: 'Clamp', cat: 'math', color: 'var(--c-math)',
+  inputs: [{ name: 'value', type: 'number' }],
+  outputs: [{ name: 'out', type: 'number' }],
+  params: [numParam('min', '最小', 0), numParam('max', '最大', 100)],
+  eval(ins, p) {
+    const v = numIn(ins.value, 'value');
+    const min = parseNum(p.min, 0), max = parseNum(p.max, 100);
+    if (min > max) throw flowError('最小値が最大値より大きくなっています');
+    return { outs: [Math.min(max, Math.max(min, v))] };
+  }
+});
+def({
+  type: 'Random', title: 'Random', cat: 'math', color: 'var(--c-math)',
+  inputs: [], outputs: [{ name: 'out', type: 'number' }],
+  params: [numParam('min', '最小', 0), numParam('max', '最大', 100), { key: 'integer', label: '整数', kind: 'boolean', default: true }],
+  eval(ins, p) {
+    const min = parseNum(p.min, 0), max = parseNum(p.max, 100);
+    if (max < min) throw flowError('最大値が最小値より小さくなっています');
+    let v = min + Math.random() * (max - min);
+    if (p.integer) v = Math.floor(v);
+    return { outs: [v] };
+  }
+});
+
+/* ---- 論理 ---- */
+def({
+  type: 'AND', title: 'AND', cat: 'logic', color: 'var(--c-logic)',
+  inputs: [{ name: 'a', type: 'boolean' }, { name: 'b', type: 'boolean' }],
+  outputs: [{ name: 'out', type: 'boolean' }], params: [],
+  eval(ins) {
+    return { outs: [!!checkType(ins.a, 'boolean', 'a') && !!checkType(ins.b, 'boolean', 'b')] };
+  }
+});
+def({
+  type: 'OR', title: 'OR', cat: 'logic', color: 'var(--c-logic)',
+  inputs: [{ name: 'a', type: 'boolean' }, { name: 'b', type: 'boolean' }],
+  outputs: [{ name: 'out', type: 'boolean' }], params: [],
+  eval(ins) {
+    return { outs: [!!checkType(ins.a, 'boolean', 'a') || !!checkType(ins.b, 'boolean', 'b')] };
+  }
+});
+def({
+  type: 'NOT', title: 'NOT', cat: 'logic', color: 'var(--c-logic)',
+  inputs: [{ name: 'a', type: 'boolean' }],
+  outputs: [{ name: 'out', type: 'boolean' }], params: [],
+  eval(ins) { return { outs: [!checkType(ins.a, 'boolean', 'a')] }; }
+});
+def({
+  type: 'If', title: 'If', cat: 'logic', color: 'var(--c-logic)',
+  inputs: [
+    { name: 'cond', type: 'boolean' },
+    { name: 'then', type: 'any' },
+    { name: 'else', type: 'any' }
+  ],
+  outputs: [{ name: 'out', type: 'any' }], params: [],
+  eval(ins) {
+    const c = checkType(ins.cond, 'boolean', 'cond');
+    const taken = c ? 'then' : 'else';
+    if (ins[taken] === null || ins[taken] === undefined) throw flowError('未接続入力: ' + taken);
+    return { outs: [ins[taken]] };
+  }
+});
+def({
+  type: 'Switch', title: 'Switch', cat: 'logic', color: 'var(--c-logic)',
+  inputs: [{ name: 'value', type: 'any' }],
+  getOutputs(p) {
+    const cases = parseCases(p.cases);
+    return cases.map((c) => ({ name: 'case ' + formatValue(c, 12), type: 'any' }))
+      .concat([{ name: 'default', type: 'any' }]);
+  },
+  params: [{ key: 'cases', label: 'ケース(カンマ区切り)', kind: 'text', default: '1, 2, 3' }],
+  eval(ins, p) {
+    const v = requireInput(ins, 'value');
+    const cases = parseCases(p.cases);
+    const outs = cases.map((c) => (v === c ? v : null));
+    const matched = cases.some((c) => v === c);
+    outs.push(matched ? null : v);
+    return { outs };
+  }
+});
+
+/* ---- データ処理 ---- */
+def({
+  type: 'Map', title: 'Map', cat: 'data', color: 'var(--c-data)',
+  inputs: [{ name: 'array', type: 'array' }],
+  outputs: [{ name: 'out', type: 'array' }],
+  params: [{ key: 'expr', label: '式 (a, i)', kind: 'textarea', default: 'a * 2' }],
+  eval(ins, p) {
+    const arr = checkType(requireInput(ins, 'array'), 'array', 'array');
+    if (arr.length > 10000) throw flowError('要素数が上限（10000）を超えています');
+    return { outs: [arr.map((a, i) => runExpr(p.expr, { a, i }, 'Map'))] };
+  }
+});
+def({
+  type: 'Filter', title: 'Filter', cat: 'data', color: 'var(--c-data)',
+  inputs: [{ name: 'array', type: 'array' }],
+  outputs: [{ name: 'out', type: 'array' }],
+  params: [{ key: 'expr', label: '条件式 (a, i)', kind: 'textarea', default: 'a > 10' }],
+  eval(ins, p) {
+    const arr = checkType(requireInput(ins, 'array'), 'array', 'array');
+    if (arr.length > 10000) throw flowError('要素数が上限（10000）を超えています');
+    return { outs: [arr.filter((a, i) => !!runExpr(p.expr, { a, i }, 'Filter'))] };
+  }
+});
+def({
+  type: 'Reduce', title: 'Reduce', cat: 'data', color: 'var(--c-data)',
+  inputs: [{ name: 'array', type: 'array' }],
+  outputs: [{ name: 'out', type: 'any' }],
+  params: [
+    { key: 'expr', label: '式 (acc, a, i)', kind: 'textarea', default: 'acc + a' },
+    numParam('initial', '初期値', 0)
+  ],
+  eval(ins, p) {
+    const arr = checkType(requireInput(ins, 'array'), 'array', 'array');
+    if (arr.length > 10000) throw flowError('要素数が上限（10000）を超えています');
+    let acc = p.initial === '' ? null : p.initial;
+    for (let i = 0; i < arr.length; i++) {
+      acc = runExpr(p.expr, { acc, a: arr[i], i }, 'Reduce');
+    }
+    return { outs: [acc] };
+  }
+});
+def({
+  type: 'Sort', title: 'Sort', cat: 'data', color: 'var(--c-data)',
+  inputs: [{ name: 'array', type: 'array' }],
+  outputs: [{ name: 'out', type: 'array' }],
+  params: [
+    { key: 'order', label: '順序', kind: 'select', options: ['asc', 'desc'], default: 'asc' },
+    { key: 'key', label: 'キー式 (空=そのまま)', kind: 'text', default: '' }
+  ],
+  eval(ins, p) {
+    const arr = checkType(requireInput(ins, 'array'), 'array', 'array').slice();
+    if (arr.length > 10000) throw flowError('要素数が上限（10000）を超えています');
+    const key = String(p.key || '').trim();
+    const keyed = arr.map((a, i) => ({ a, k: key ? runExpr(key, { a, i }, 'Sort') : a }));
+    for (const it of keyed) {
+      if (typeof it.k !== 'number' && typeof it.k !== 'string') {
+        throw flowError('キー式は number または string を返してください');
+      }
+    }
+    keyed.sort((x, y) => {
+      const c = typeof x.k === 'number' && typeof y.k === 'number'
+        ? x.k - y.k
+        : String(x.k).localeCompare(String(y.k), 'ja');
+      return p.order === 'desc' ? -c : c;
+    });
+    return { outs: [keyed.map((it) => it.a)] };
+  }
+});
+def({
+  type: 'Merge', title: 'Merge', cat: 'data', color: 'var(--c-data)',
+  inputs: [{ name: 'a', type: 'any' }, { name: 'b', type: 'any' }],
+  outputs: [{ name: 'out', type: 'any' }], params: [],
+  eval(ins) {
+    const a = requireInput(ins, 'a'), b = requireInput(ins, 'b');
+    if (Array.isArray(a) && Array.isArray(b)) return { outs: [a.concat(b)] };
+    if (typeOfValue(a) === 'object' && typeOfValue(b) === 'object') {
+      return { outs: [Object.assign({}, a, b)] };
+    }
+    throw flowError('Merge には array同士 または object同士 が必要です');
+  }
+});
+def({
+  type: 'Split', title: 'Split', cat: 'data', color: 'var(--c-data)',
+  inputs: [{ name: 'value', type: 'any' }],
+  outputs: [{ name: 'out', type: 'array' }],
+  params: [
+    { key: 'delimiter', label: '区切り文字(文字列時)', kind: 'text', default: ',' },
+    numParam('size', 'チャンクサイズ(配列時)', 2)
+  ],
+  eval(ins, p) {
+    const v = requireInput(ins, 'value');
+    if (typeof v === 'string') {
+      return { outs: [v.split(String(p.delimiter === '' ? ',' : p.delimiter))] };
+    }
+    if (Array.isArray(v)) {
+      const size = Math.max(1, Math.floor(parseNum(p.size, 2)));
+      const chunks = [];
+      for (let i = 0; i < v.length; i += size) chunks.push(v.slice(i, i + size));
+      return { outs: [chunks] };
+    }
+    throw flowError('Split には string または array を入力してください');
+  }
+});
+
+/* ---- 出力 ---- */
+def({
+  type: 'Console', title: 'Console', cat: 'output', color: 'var(--c-output)',
+  inputs: [{ name: 'value', type: 'any' }],
+  outputs: [], params: [],
+  eval(ins, p, ctx) {
+    const v = requireInput(ins, 'value');
+    ctx.log('info', formatValue(v, 200));
+    return { outs: [] };
+  }
+});
+def({
+  type: 'Text', title: 'Text', cat: 'output', color: 'var(--c-output)',
+  inputs: [{ name: 'value', type: 'any' }],
+  outputs: [], params: [],
+  eval(ins) {
+    const v = requireInput(ins, 'value');
+    return { outs: [], preview: { kind: 'text', value: formatValue(v, 600) } };
+  }
+});
+def({
+  type: 'Table', title: 'Table', cat: 'output', color: 'var(--c-output)',
+  inputs: [{ name: 'rows', type: 'array' }],
+  outputs: [], params: [],
+  eval(ins) {
+    const rows = checkType(requireInput(ins, 'rows'), 'array', 'rows');
+    if (rows.length === 0) throw flowError('空の配列です');
+    return { outs: [], preview: { kind: 'table', value: rows.slice(0, 50) } };
+  }
+});
+def({
+  type: 'Chart', title: 'Chart', cat: 'output', color: 'var(--c-output)',
+  inputs: [{ name: 'data', type: 'array' }],
+  outputs: [],
+  params: [{ key: 'kind', label: '種類', kind: 'select', options: ['bar', 'line'], default: 'bar' }],
+  eval(ins, p) {
+    const data = checkType(requireInput(ins, 'data'), 'array', 'data');
+    if (data.length === 0) throw flowError('空の配列です');
+    const nums = data.map((d) => {
+      if (typeof d === 'number') return d;
+      if (typeof d === 'object' && d !== null && typeof d.value === 'number') return d.value;
+      return NaN;
+    });
+    if (nums.some((n) => !isFinite(n))) {
+      throw flowError('Chart には number配列 または {value: number} 配列が必要です');
+    }
+    return { outs: [], preview: { kind: 'chart', value: nums, chartKind: p.kind } };
+  }
+});
+
+/* ================= グラフ実行エンジン ================= */
+
+function getOutputsOf(def, params) {
+  return def.getOutputs ? def.getOutputs(params || {}) : def.outputs;
+}
+
+function findCycle(nodes, edges) {
+  const adj = new Map();
+  for (const n of nodes) adj.set(n.id, []);
+  for (const e of edges) {
+    if (adj.has(e.from.n) && adj.has(e.to.n)) adj.get(e.from.n).push(e.to.n);
+  }
+  const state = new Map();
+  const stack = [];
+  let cycle = null;
+  function dfs(id) {
+    if (cycle) return;
+    state.set(id, 1);
+    stack.push(id);
+    for (const to of adj.get(id) || []) {
+      const s = state.get(to) || 0;
+      if (s === 1) {
+        cycle = stack.slice(stack.indexOf(to));
+        return;
+      }
+      if (s === 0) dfs(to);
+      if (cycle) return;
+    }
+    stack.pop();
+    state.set(id, 2);
+  }
+  for (const n of nodes) {
+    if ((state.get(n.id) || 0) === 0) dfs(n.id);
+    if (cycle) break;
+  }
+  return cycle;
+}
+
+function topoSort(nodes, edges) {
+  const ids = nodes.map((n) => n.id);
+  const idSet = new Set(ids);
+  const indeg = new Map(ids.map((id) => [id, 0]));
+  const adj = new Map(ids.map((id) => [id, []]));
+  for (const e of edges) {
+    if (!idSet.has(e.from.n) || !idSet.has(e.to.n)) continue;
+    adj.get(e.from.n).push(e.to.n);
+    indeg.set(e.to.n, indeg.get(e.to.n) + 1);
+  }
+  const queue = ids.filter((id) => indeg.get(id) === 0);
+  const order = [];
+  while (queue.length) {
+    const id = queue.shift();
+    order.push(id);
+    for (const to of adj.get(id)) {
+      indeg.set(to, indeg.get(to) - 1);
+      if (indeg.get(to) === 0) queue.push(to);
+    }
+  }
+  return order;
+}
+
+function validateProject(project) {
+  const errors = [];
+  const seen = new Set();
+  for (const n of project.nodes) {
+    if (seen.has(n.id)) errors.push('ノードID重複: ' + n.id);
+    seen.add(n.id);
+    if (!NODE_DEFS[n.type]) errors.push('未知のノード型: ' + n.type + ' (id ' + n.id + ')');
+  }
+  const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
+  const edgeSeen = new Set();
+  for (const e of project.edges) {
+    const from = nodeById.get(e.from.n), to = nodeById.get(e.to.n);
+    if (!from || !to) { errors.push('接続先の存在しないエッジがあります'); continue; }
+    if (e.from.n === e.to.n) errors.push('自己接続: ノード ' + e.from.n);
+    const key = e.from.n + ':' + e.from.p + '->' + e.to.n + ':' + e.to.p;
+    if (edgeSeen.has(key)) errors.push('重複エッジ: ' + key);
+    edgeSeen.add(key);
+    const dFrom = NODE_DEFS[from.type], dTo = NODE_DEFS[to.type];
+    if (!dFrom || !dTo) continue;
+    const outs = getOutputsOf(dFrom, from.params);
+    const ins = dTo.inputs;
+    if (e.from.p < 0 || e.from.p >= outs.length) errors.push('出力ポート範囲外: ノード ' + from.id);
+    if (e.to.p < 0 || e.to.p >= ins.length) errors.push('入力ポート範囲外: ノード ' + to.id);
+    if (e.from.p >= 0 && e.from.p < outs.length && e.to.p >= 0 && e.to.p < ins.length) {
+      if (!canConnect(outs[e.from.p].type, ins[e.to.p].type)) {
+        errors.push('型不一致: ' + dFrom.title + ' → ' + dTo.title +
+          ' (' + outs[e.from.p].type + ' → ' + ins[e.to.p].type + ')');
+      }
+    }
+  }
+  return errors;
+}
+
+function runProject(project) {
+  const t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const nodeById = new Map(project.nodes.map((n) => [n.id, n]));
+  const logs = [];
+  const results = new Map();
+  const ctx = {
+    log(level, msg, src) { logs.push({ level, msg, src: src || '' }); }
+  };
+
+  const cycle = findCycle(project.nodes, project.edges);
+  if (cycle) {
+    const names = cycle.map((id) => {
+      const n = nodeById.get(id);
+      return n ? (n.title || n.type) : id;
+    });
+    const msg = '循環参照を検出: ' + names.join(' → ');
+    ctx.log('error', msg);
+    for (const id of cycle) {
+      results.set(id, { error: '循環参照', outs: null, preview: null });
+    }
+    return { results, logs, error: msg, elapsed: 0, executed: 0 };
+  }
+
+  const order = topoSort(project.nodes, project.edges);
+  let executed = 0;
+
+  for (const id of order) {
+    const node = nodeById.get(id);
+    const d = NODE_DEFS[node.type];
+    if (!d) {
+      results.set(id, { error: '未知のノード型: ' + node.type, outs: null, preview: null });
+      continue;
+    }
+    const ins = {};
+    let inputConflict = false;
+    for (let pi = 0; pi < d.inputs.length; pi++) ins[d.inputs[pi].name] = null;
+    for (const e of project.edges) {
+      if (e.to.n !== id) continue;
+      const src = results.get(e.from.n);
+      if (!src || src.error) continue;
+      const outs = src.outs;
+      if (!outs || e.from.p >= outs.length) continue;
+      const portName = d.inputs[e.to.p] ? d.inputs[e.to.p].name : null;
+      if (portName && ins[portName] !== null) inputConflict = true;
+      if (portName) ins[portName] = outs[e.from.p];
+    }
+    const params = node.params || {};
+    try {
+      const ret = d.eval(ins, params, {
+        log: (level, msg) => ctx.log(level, msg, node.title || node.type)
+      });
+      const outs = ret && Array.isArray(ret.outs) ? ret.outs : [];
+      const declared = getOutputsOf(d, params);
+      for (let oi = 0; oi < outs.length && oi < declared.length; oi++) {
+        const v = outs[oi];
+        if (v !== null && v !== undefined && !valueMatchesType(v, declared[oi].type)) {
+          throw flowError('出力 ' + declared[oi].name + ' の型が不正です（期待: ' + declared[oi].type + '）');
+        }
+      }
+      if (inputConflict) ctx.log('warn', '複数の接続が同一入力に向いています（最後の1つを使用）', node.title || node.type);
+      results.set(id, { outs, preview: ret && ret.preview ? ret.preview : null, error: null });
+      executed++;
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      results.set(id, { error: msg, outs: null, preview: null });
+      ctx.log('error', (node.title || node.type) + ': ' + msg, node.title || node.type);
+    }
+  }
+
+  const t1 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const errCount = [...results.values()].filter((r) => r.error).length;
+  ctx.log(errCount ? 'warn' : 'ok',
+    '実行完了: ' + executed + ' / ' + project.nodes.length + ' ノード, エラー ' + errCount + ' 件, ' + (t1 - t0).toFixed(1) + 'ms');
+  return {
+    results, logs,
+    error: errCount ? errCount + ' ノードでエラー' : null,
+    elapsed: t1 - t0,
+    executed
+  };
+}
+
+/* ================= プロジェクト操作 ================= */
+function createProject() {
+  return { version: 1, nodes: [], edges: [], groups: [], nextId: 1 };
+}
+function allocId(project) {
+  while (project.nodes.some((n) => n.id === project.nextId) ||
+         project.edges.some((e) => e.from.n === project.nextId || e.to.n === project.nextId)) {
+    project.nextId++;
+  }
+  return project.nextId++;
+}
+function createNode(type, x, y) {
+  const d = NODE_DEFS[type];
+  if (!d) return null;
+  const params = {};
+  for (const p of d.params || []) params[p.key] = p.default;
+  return {
+    id: 0, type, title: d.title, x: Math.round(x), y: Math.round(y), params
+  };
+}
+function cloneProject(project) {
+  return JSON.parse(JSON.stringify(project));
+}
+function sanitizeProject(raw) {
+  if (!raw || typeof raw !== 'object') throw flowError('プロジェクトJSONはオブジェクトが必要です');
+  if (!Array.isArray(raw.nodes) || !Array.isArray(raw.edges)) throw flowError('nodes / edges 配列が必要です');
+  const p = {
+    version: 1,
+    nodes: raw.nodes.map((n) => ({
+      id: n.id | 0, type: String(n.type), title: String(n.title || n.type),
+      x: +n.x || 0, y: +n.y || 0,
+      params: n.params && typeof n.params === 'object' ? n.params : {}
+    })),
+    edges: raw.edges
+      .filter((e) => e && e.from && e.to)
+      .map((e) => ({ from: { n: e.from.n | 0, p: e.from.p | 0 }, to: { n: e.to.n | 0, p: e.to.p | 0 } })),
+    groups: Array.isArray(raw.groups)
+      ? raw.groups.map((g) => ({
+          id: g.id | 0, title: String(g.title || 'グループ'),
+          x: +g.x || 0, y: +g.y || 0, w: +g.w || 200, h: +g.h || 160
+        }))
+      : [],
+    nextId: (raw.nextId | 0) || 1
+  };
+  const ids = new Set();
+  for (const n of p.nodes) {
+    if (!n.id || ids.has(n.id)) throw flowError('ノードIDが不正です');
+    ids.add(n.id);
+    if (!NODE_DEFS[n.type]) throw flowError('未知のノード型: ' + n.type);
+  }
+  const idSet = new Set(p.nodes.map((n) => n.id));
+  p.edges = p.edges.filter((e) => idSet.has(e.from.n) && idSet.has(e.to.n) && e.from.n !== e.to.n);
+  return p;
+}
+
+const CATEGORY_LABEL = { input: '入力', math: '演算', logic: '論理', data: 'データ処理', output: '出力' };
+
+const api = {
+  TYPE_INFO, CATEGORY_LABEL, NODE_DEFS,
+  typeOfValue, canConnect, valueMatchesType, formatValue, fmtNum,
+  tokenizeExpr, parseExprTokens, evalAst, compileExpr, EXPR_FUNCS,
+  flowError,
+  getOutputsOf, findCycle, topoSort, validateProject, runProject,
+  createProject, allocId, createNode, cloneProject, sanitizeProject,
+  buildArrayLiteral, parseCases
+};
+if (typeof window !== 'undefined') window.FlowCore = api;
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();
+</script>
+
+<script type="module">
+const core = window.FlowCore;
+const $ = (s) => document.querySelector(s);
+const viewport = $('#viewport');
+const nodesLayer = $('#nodes-layer');
+const groupsLayer = $('#groups-layer');
+const wiresSvg = $('#wires');
+const canvasWrap = $('#canvas-wrap');
+
+const TYPE_COLOR = {
+  number: '#5b9cf5', string: '#e8b44c', boolean: '#4ec9a4',
+  array: '#b07af0', object: '#f0647e', any: '#9aa7b8'
+};
+const CAT_RGBA = { input: '63,157,125', math: '74,127,212', logic: '199,148,54', data: '154,99,214', output: '212,82,110' };
+
+/* ================= state ================= */
+let project = core.createProject();
+const sel = { nodes: new Set(), groups: new Set(), edgeKey: null };
+const view = { pan: { x: 40, y: 30 }, zoom: 1 };
+let undoStack = [];
+let redoStack = [];
+let autoRun = false;
+let lastRun = null;
+let pendingPort = null;
+let dragState = null;
+let spaceHeld = false;
+const nodeEls = new Map();
+const groupEls = new Map();
+
+/* ================= utils ================= */
+function toast(msg, kind = 'info', ms = 3200) {
+  const box = $('#toasts');
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => { el.classList.add('fade'); setTimeout(() => el.remove(), 420); }, ms);
+}
+function screenToWorld(cx, cy) {
+  const r = canvasWrap.getBoundingClientRect();
+  return {
+    x: (cx - r.left - view.pan.x) / view.zoom,
+    y: (cy - r.top - view.pan.y) / view.zoom
+  };
+}
+function applyTransform() {
+  viewport.style.transform = 'translate(' + view.pan.x + 'px,' + view.pan.y + 'px) scale(' + view.zoom + ')';
+  canvasWrap.style.backgroundSize = (24 * view.zoom) + 'px ' + (24 * view.zoom) + 'px';
+  canvasWrap.style.backgroundPosition = view.pan.x + 'px ' + view.pan.y + 'px';
+  $('#zoom-label').textContent = Math.round(view.zoom * 100) + '%';
+}
+function setZoom(z, cx, cy) {
+  const r = canvasWrap.getBoundingClientRect();
+  cx = cx === undefined ? r.width / 2 + r.left : cx;
+  cy = cy === undefined ? r.height / 2 + r.top : cy;
+  const before = screenToWorld(cx, cy);
+  view.zoom = Math.min(2.5, Math.max(0.2, z));
+  const after = screenToWorld(cx, cy);
+  view.pan.x += (after.x - before.x) * view.zoom;
+  view.pan.y += (after.y - before.y) * view.zoom;
+  applyTransform();
+  scheduleWireUpdate();
+}
+
+/* ================= undo / redo ================= */
+function pushUndo() {
+  undoStack.push(JSON.stringify(project));
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack.length = 0;
+  scheduleSave();
+}
+function doUndo() {
+  if (!undoStack.length) { toast('元に戻せる操作がありません', 'info', 1800); return; }
+  redoStack.push(JSON.stringify(project));
+  project = JSON.parse(undoStack.pop());
+  afterHistoryJump();
+}
+function doRedo() {
+  if (!redoStack.length) { toast('やり直せる操作がありません', 'info', 1800); return; }
+  undoStack.push(JSON.stringify(project));
+  project = JSON.parse(redoStack.pop());
+  afterHistoryJump();
+}
+function afterHistoryJump() {
+  sel.nodes.clear(); sel.groups.clear(); sel.edgeKey = null;
+  renderAll();
+  updateUndoButtons();
+  scheduleSave();
+  scheduleRun();
+}
+function updateUndoButtons() {
+  $('#btn-undo').disabled = undoStack.length === 0;
+  $('#btn-redo').disabled = redoStack.length === 0;
+}
+
+/* ================= node DOM ================= */
+function buildNodeEl(node) {
+  const d = core.NODE_DEFS[node.type];
+  const el = document.createElement('div');
+  el.className = 'node';
+  el.dataset.id = node.id;
+  const cat = CAT_RGBA[d.cat] || '100,120,160';
+  const head = document.createElement('div');
+  head.className = 'nhead';
+  head.style.background = 'linear-gradient(90deg, rgba(' + cat + ',0.30), rgba(' + cat + ',0.06) 75%)';
+  const status = document.createElement('span');
+  status.className = 'nstatus';
+  const title = document.createElement('span');
+  title.className = 'ntitle';
+  title.textContent = node.title || d.title;
+  const nid = document.createElement('span');
+  nid.className = 'nid';
+  nid.textContent = '#' + node.id;
+  head.append(status, title, nid);
+
+  const body = document.createElement('div');
+  body.className = 'nbody';
+  const inPortEls = [], outPortEls = [];
+  const outs = core.getOutputsOf(d, node.params);
+  for (let i = 0; i < d.inputs.length; i++) {
+    const p = d.inputs[i];
+    const row = document.createElement('div');
+    row.className = 'prow in';
+    const dot = document.createElement('span');
+    dot.className = 'port';
+    dot.style.setProperty('--port-color', TYPE_COLOR[p.type]);
+    dot.title = p.name + ' : ' + p.type;
+    dot.dataset.node = node.id;
+    dot.dataset.port = i;
+    dot.dataset.kind = 'in';
+    const name = document.createElement('span');
+    name.className = 'pname';
+    name.textContent = p.name;
+    row.append(dot, name);
+    body.appendChild(row);
+    inPortEls.push(dot);
+  }
+  for (let i = 0; i < outs.length; i++) {
+    const p = outs[i];
+    const row = document.createElement('div');
+    row.className = 'prow out';
+    const name = document.createElement('span');
+    name.className = 'pname';
+    name.textContent = p.name;
+    const val = document.createElement('span');
+    val.className = 'pval';
+    val.style.display = 'none';
+    const dot = document.createElement('span');
+    dot.className = 'port';
+    dot.style.setProperty('--port-color', TYPE_COLOR[p.type]);
+    dot.title = p.name + ' : ' + p.type;
+    dot.dataset.node = node.id;
+    dot.dataset.port = i;
+    dot.dataset.kind = 'out';
+    row.append(name, val, dot);
+    body.appendChild(row);
+    outPortEls.push(dot);
+  }
+
+  const paramsBox = document.createElement('div');
+  paramsBox.className = 'nparams';
+  for (const pd of d.params || []) {
+    const row = document.createElement('div');
+    row.className = 'nparam';
+    const label = document.createElement('label');
+    label.textContent = pd.label;
+    row.appendChild(label);
+    let input;
+    if (pd.kind === 'boolean') {
+      input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = !!node.params[pd.key];
+      input.addEventListener('change', () => {
+        setParam(node, pd.key, input.checked);
+      });
+    } else if (pd.kind === 'select') {
+      input = document.createElement('select');
+      for (const opt of pd.options) {
+        const o = document.createElement('option');
+        o.value = opt;
+        o.textContent = opt;
+        if (String(node.params[pd.key]) === String(opt)) o.selected = true;
+        input.appendChild(o);
+      }
+      input.addEventListener('change', () => setParam(node, pd.key, input.value));
+    } else if (pd.kind === 'textarea') {
+      input = document.createElement('textarea');
+      input.rows = pd.key === 'json' || pd.key === 'items' ? 4 : 2;
+      input.value = node.params[pd.key];
+      input.spellcheck = false;
+      input.addEventListener('input', () => setParam(node, pd.key, input.value, { noRebuild: true }));
+      input.addEventListener('change', () => setParam(node, pd.key, input.value));
+    } else {
+      input = document.createElement('input');
+      input.type = pd.kind === 'number' ? 'text' : 'text';
+      input.inputMode = pd.kind === 'number' ? 'decimal' : 'text';
+      input.value = node.params[pd.key];
+      input.spellcheck = false;
+      input.addEventListener('change', () => setParam(node, pd.key, input.value));
+    }
+    input.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+    row.appendChild(input);
+    paramsBox.appendChild(row);
+  }
+
+  const previewBox = document.createElement('div');
+  previewBox.className = 'npreview';
+  previewBox.style.display = 'none';
+  const errBox = document.createElement('div');
+  errBox.className = 'nerr';
+  errBox.style.display = 'none';
+
+  el.append(head, body, paramsBox, previewBox, errBox);
+  if (!(d.params || []).length) paramsBox.remove();
+  el.style.transform = 'translate(' + node.x + 'px,' + node.y + 'px)';
+  nodesLayer.appendChild(el);
+  nodeEls.set(node.id, {
+    root: el, head, status, title, inPortEls, outPortEls, previewBox, errBox,
+    paramsBox: paramsBox.isConnected ? paramsBox : null
+  });
+  return el;
+}
+
+function disposeNodeEl(id) {
+  const e = nodeEls.get(id);
+  if (e) { e.root.remove(); nodeEls.delete(id); }
+}
+function positionNodeEl(node) {
+  const e = nodeEls.get(node.id);
+  if (e) e.root.style.transform = 'translate(' + node.x + 'px,' + node.y + 'px)';
+}
+function selectNodeEl(id, on) {
+  const e = nodeEls.get(id);
+  if (e) e.root.classList.toggle('selected', on);
+}
+
+function setParam(node, key, value, opt = {}) {
+  node.params[key] = value;
+  const d = core.NODE_DEFS[node.type];
+  if (!opt.noRebuild && d.getOutputs) {
+    const keep = { x: node.x, y: node.y };
+    disposeNodeEl(node.id);
+    buildNodeEl(node);
+    scheduleWireUpdate();
+  }
+  scheduleRun();
+  scheduleParamUndo();
+  scheduleSave();
+}
+let paramUndoTimer = null;
+function scheduleParamUndo() {
+  clearTimeout(paramUndoTimer);
+  paramUndoTimer = setTimeout(pushUndo, 700);
+}
+
+/* ================= wires ================= */
+function edgeKey(e) { return e.from.n + ':' + e.from.p + '>' + e.to.n + ':' + e.to.p; }
+function portCenter(el) {
+  const r = el.getBoundingClientRect();
+  const w = canvasWrap.getBoundingClientRect();
+  return {
+    x: (r.left + r.width / 2 - w.left - view.pan.x) / view.zoom,
+    y: (r.top + r.height / 2 - w.top - view.pan.y) / view.zoom
+  };
+}
+function wirePath(x1, y1, x2, y2) {
+  const c = Math.max(36, Math.abs(x2 - x1) * 0.45);
+  return 'M ' + x1 + ' ' + y1 + ' C ' + (x1 + c) + ' ' + y1 + ', ' + (x2 - c) + ' ' + y2 + ', ' + x2 + ' ' + y2;
+}
+function createWirePathEl() {
+  const g1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  g1.setAttribute('class', 'hit');
+  const g2 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  g2.setAttribute('class', 'wire');
+  return [g1, g2];
+}
+let wireEls = new Map();
+function renderWires() {
+  wiresSvg.innerHTML = '';
+  wireEls = new Map();
+  for (const e of project.edges) {
+    const [hit, vis] = createWirePathEl();
+    const fromNode = project.nodes.find((n) => n.id === e.from.n);
+    const color = TYPE_COLOR[edgeSourceType(e)] || TYPE_COLOR.any;
+    vis.style.stroke = color;
+    vis.style.color = color;
+    wiresSvg.append(hit, vis);
+    wireEls.set(edgeKey(e), { hit, vis });
+    positionWire(e);
+    hit.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      selectEdge(edgeKey(e));
+    });
+  }
+  updateEdgeSelection();
+}
+function edgeSourceType(e) {
+  const n = project.nodes.find((x) => x.id === e.from.n);
+  if (!n) return 'any';
+  const d = core.NODE_DEFS[n.type];
+  if (!d) return 'any';
+  const outs = core.getOutputsOf(d, n.params);
+  return outs[e.from.p] ? outs[e.from.p].type : 'any';
+}
+function positionWire(e) {
+  const els = wireEls.get(edgeKey(e));
+  if (!els) return;
+  const fromNodeEl = nodeEls.get(e.from.n);
+  const toNodeEl = nodeEls.get(e.to.n);
+  if (!fromNodeEl || !toNodeEl) return;
+  const p1 = portCenter(fromNodeEl.outPortEls[e.from.p]);
+  const p2 = portCenter(toNodeEl.inPortEls[e.to.p]);
+  const dAttr = wirePath(p1.x, p1.y, p2.x, p2.y);
+  els.hit.setAttribute('d', dAttr);
+  els.vis.setAttribute('d', dAttr);
+}
+let wireUpdateScheduled = false;
+function scheduleWireUpdate() {
+  if (wireUpdateScheduled) return;
+  wireUpdateScheduled = true;
+  requestAnimationFrame(() => {
+    wireUpdateScheduled = false;
+    for (const e of project.edges) positionWire(e);
+    if (pendingPort) updateTempWire(lastMouse.x, lastMouse.y);
+  });
+}
+function updateEdgeSelection() {
+  for (const [key, els] of wireEls) {
+    els.vis.classList.toggle('sel', key === sel.edgeKey);
+  }
+}
+let tempWire = null;
+function ensureTempWire() {
+  if (!tempWire) {
+    tempWire = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    tempWire.setAttribute('class', 'wire');
+    tempWire.style.stroke = TYPE_COLOR.any;
+    tempWire.style.strokeDasharray = '6 4';
+    wiresSvg.appendChild(tempWire);
+  }
+}
+function removeTempWire() {
+  if (tempWire) { tempWire.remove(); tempWire = null; }
+}
+const lastMouse = { x: 0, y: 0 };
+function updateTempWire(cx, cy) {
+  if (!pendingPort) return;
+  ensureTempWire();
+  const nodeEl = nodeEls.get(pendingPort.nodeId);
+  if (!nodeEl) return;
+  const el = pendingPort.kind === 'out'
+    ? nodeEl.outPortEls[pendingPort.portIdx]
+    : nodeEl.inPortEls[pendingPort.portIdx];
+  const p = portCenter(el);
+  const w = screenToWorld(cx, cy);
+  const dAttr = pendingPort.kind === 'out'
+    ? wirePath(p.x, p.y, w.x, w.y)
+    : wirePath(w.x, w.y, p.x, p.y);
+  tempWire.setAttribute('d', dAttr);
+  tempWire.style.stroke = pendingPort.kind === 'out'
+    ? (TYPE_COLOR[pendingPort.outType] || TYPE_COLOR.any)
+    : TYPE_COLOR.any;
+}
+
+/* ================= groups ================= */
+function buildGroupEl(g) {
+  const el = document.createElement('div');
+  el.className = 'group';
+  el.style.left = g.x + 'px';
+  el.style.top = g.y + 'px';
+  el.style.width = g.w + 'px';
+  el.style.height = g.h + 'px';
+  el.dataset.gid = g.id;
+  const t = document.createElement('div');
+  t.className = 'gtitle';
+  t.textContent = g.title;
+  el.appendChild(t);
+  groupsLayer.appendChild(el);
+  groupEls.set(g.id, el);
+  return el;
+}
+function disposeGroupEl(id) {
+  const el = groupEls.get(id);
+  if (el) { el.remove(); groupEls.delete(id); }
+}
+
+/* ================= render all ================= */
+function renderAll() {
+  nodesLayer.innerHTML = '';
+  groupsLayer.innerHTML = '';
+  nodeEls.clear();
+  groupEls.clear();
+  for (const g of project.groups) buildGroupEl(g);
+  for (const n of project.nodes) buildNodeEl(n);
+  for (const id of sel.nodes) selectNodeEl(id, true);
+  for (const g of project.groups) {
+    if (sel.groups.has(g.id)) groupEls.get(g.id).classList.add('selected');
+  }
+  renderWires();
+  renderProps();
+}
+function applyRunResults(results) {
+  for (const n of project.nodes) {
+    const e = nodeEls.get(n.id);
+    if (!e) continue;
+    const r = results ? results.get(n.id) : null;
+    e.status.className = 'nstatus' + (r ? (r.error ? ' error' : ' ok') : '');
+    e.root.classList.toggle('error', !!(r && r.error));
+    if (r && r.error) {
+      e.errBox.style.display = 'block';
+      e.errBox.textContent = r.error;
+    } else {
+      e.errBox.style.display = 'none';
+      e.errBox.textContent = '';
+    }
+    const outs = r && !r.error ? (r.outs || []) : null;
+    const d = core.NODE_DEFS[n.type];
+    const declared = d ? core.getOutputsOf(d, n.params) : [];
+    e.outPortEls.forEach((dot, i) => {
+      const row = dot.parentElement;
+      const chip = row.querySelector('.pval');
+      if (outs && i < outs.length) {
+        chip.style.display = '';
+        const v = outs[i];
+        chip.textContent = core.formatValue(v, 26);
+        chip.className = 'pval t-' + (core.typeOfValue(v) === 'null' ? 'null' : core.typeOfValue(v));
+      } else {
+        chip.style.display = 'none';
+      }
+    });
+    if (r && r.preview) renderPreview(e, r.preview);
+    else hidePreview(e);
+  }
+}
+function renderPreview(e, pv) {
+  e.previewBox.style.display = 'block';
+  e.previewBox.innerHTML = '';
+  if (pv.kind === 'text') {
+    const pre = document.createElement('pre');
+    pre.textContent = pv.value;
+    e.previewBox.appendChild(pre);
+  } else if (pv.kind === 'table') {
+    e.previewBox.appendChild(buildTable(pv.value));
+  } else if (pv.kind === 'chart') {
+    e.previewBox.appendChild(buildChart(pv.value, pv.chartKind));
+  }
+  scheduleWireUpdate();
+}
+function hidePreview(e) {
+  e.previewBox.style.display = 'none';
+  e.previewBox.innerHTML = '';
+}
+function buildTable(rows) {
+  const table = document.createElement('table');
+  const cols = [];
+  for (const r of rows) {
+    if (r !== null && typeof r === 'object' && !Array.isArray(r)) {
+      for (const k of Object.keys(r)) if (!cols.includes(k)) cols.push(k);
+    }
+  }
+  const thead = document.createElement('tr');
+  if (cols.length) {
+    for (const c of cols) {
+      const th = document.createElement('th');
+      th.textContent = c;
+      thead.appendChild(th);
+    }
+  } else {
+    const th = document.createElement('th');
+    th.textContent = 'value';
+    thead.appendChild(th);
+  }
+  table.appendChild(thead);
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    if (cols.length && r !== null && typeof r === 'object' && !Array.isArray(r)) {
+      for (const c of cols) {
+        const td = document.createElement('td');
+        td.textContent = r[c] === undefined ? '' : core.formatValue(r[c], 30);
+        tr.appendChild(td);
+      }
+    } else {
+      const td = document.createElement('td');
+      td.textContent = core.formatValue(r, 40);
+      tr.appendChild(td);
+    }
+    table.appendChild(tr);
+  }
+  return table;
+}
+function buildChart(nums, kind) {
+  const W = 240, H = 90, pad = 6;
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('width', '100%');
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  svg.style.background = '#0d1119';
+  svg.style.border = '1px solid var(--border)';
+  svg.style.borderRadius = '4px';
+  const min = Math.min(0, ...nums), max = Math.max(...nums, 1);
+  const range = max - min || 1;
+  const n = nums.length;
+  const bw = (W - pad * 2) / n;
+  const yOf = (v) => H - pad - ((v - min) / range) * (H - pad * 2);
+  if (kind === 'line') {
+    let dAttr = '';
+    nums.forEach((v, i) => {
+      const x = pad + bw * i + bw / 2;
+      dAttr += (i === 0 ? 'M ' : 'L ') + x.toFixed(1) + ' ' + yOf(v).toFixed(1) + ' ';
+    });
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', dAttr);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', '#4fc3f7');
+    path.setAttribute('stroke-width', '1.6');
+    svg.appendChild(path);
+  } else {
+    nums.forEach((v, i) => {
+      const rect = document.createElementNS(svgNS, 'rect');
+      const y = yOf(v);
+      rect.setAttribute('x', (pad + bw * i + bw * 0.12).toFixed(1));
+      rect.setAttribute('y', y.toFixed(1));
+      rect.setAttribute('width', Math.max(1, bw * 0.76).toFixed(1));
+      rect.setAttribute('height', Math.max(1, (H - pad - y)).toFixed(1));
+      rect.setAttribute('fill', '#4a7fd4');
+      svg.appendChild(rect);
+    });
+  }
+  const base = document.createElementNS(svgNS, 'line');
+  base.setAttribute('x1', pad); base.setAttribute('x2', W - pad);
+  base.setAttribute('y1', yOf(min)); base.setAttribute('y2', yOf(min));
+  base.setAttribute('stroke', '#33405c');
+  svg.appendChild(base);
+  return svg;
+}
+
+/* ================= selection ================= */
+function clearSelection() {
+  for (const id of sel.nodes) selectNodeEl(id, false);
+  sel.nodes.clear();
+  for (const g of project.groups) {
+    const el = groupEls.get(g.id);
+    if (el) el.classList.remove('selected');
+  }
+  sel.groups.clear();
+  sel.edgeKey = null;
+  updateEdgeSelection();
+  renderProps();
+}
+function selectNode(id, on) {
+  if (on) sel.nodes.add(id); else sel.nodes.delete(id);
+  selectNodeEl(id, on);
+  renderProps();
+}
+function selectEdge(key) {
+  clearSelection();
+  sel.edgeKey = key;
+  updateEdgeSelection();
+  renderProps();
+}
+function selectGroup(id, on) {
+  if (on) sel.groups.add(id); else sel.groups.delete(id);
+  const el = groupEls.get(id);
+  if (el) el.classList.toggle('selected', on);
+  renderProps();
+}
+
+/* ================= node ops ================= */
+function addNodeAt(type, wx, wy) {
+  const n = core.createNode(type, wx - 60, wy - 20);
+  if (!n) return null;
+  n.id = core.allocId(project);
+  project.nodes.push(n);
+  buildNodeEl(n);
+  clearSelection();
+  selectNode(n.id, true);
+  pushUndo();
+  scheduleRun();
+  return n;
+}
+function deleteSelection() {
+  if (sel.edgeKey) {
+    const i = project.edges.findIndex((e) => edgeKey(e) === sel.edgeKey);
+    if (i >= 0) project.edges.splice(i, 1);
+    sel.edgeKey = null;
+    renderWires();
+    pushUndo();
+    scheduleRun();
+    return;
+  }
+  if (!sel.nodes.size && !sel.groups.size) return;
+  project.nodes = project.nodes.filter((n) => !sel.nodes.has(n.id));
+  for (const id of sel.nodes) disposeNodeEl(id);
+  project.edges = project.edges.filter((e) => !sel.nodes.has(e.from.n) && !sel.nodes.has(e.to.n));
+  project.groups = project.groups.filter((g) => {
+    if (sel.groups.has(g.id)) { disposeGroupEl(g.id); return false; }
+    return true;
+  });
+  sel.nodes.clear();
+  sel.groups.clear();
+  sel.edgeKey = null;
+  renderAll();
+  pushUndo();
+  scheduleRun();
+}
+function duplicateSelection() {
+  if (!sel.nodes.size) return;
+  const newIds = new Map();
+  const created = [];
+  for (const id of sel.nodes) {
+    const src = project.nodes.find((n) => n.id === id);
+    if (!src) continue;
+    const copy = JSON.parse(JSON.stringify(src));
+    copy.id = core.allocId(project);
+    copy.x += 28; copy.y += 28;
+    newIds.set(id, copy.id);
+    project.nodes.push(copy);
+    created.push(copy.id);
+  }
+  for (const e of [...project.edges]) {
+    if (newIds.has(e.from.n) && newIds.has(e.to.n)) {
+      project.edges.push({ from: { n: newIds.get(e.from.n), p: e.from.p }, to: { n: newIds.get(e.to.n), p: e.to.p } });
+    }
+  }
+  clearSelection();
+  for (const id of created) selectNode(id, true);
+  renderAll();
+  pushUndo();
+  scheduleRun();
+  toast(created.length + ' ノードを複製しました', 'ok', 2000);
+}
+function groupSelection() {
+  if (sel.nodes.size === 0) { toast('グループ化するノードを選択してください', 'warn'); return; }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const id of sel.nodes) {
+    const n = project.nodes.find((x) => x.id === id);
+    const el = nodeEls.get(id);
+    const w = el ? el.root.offsetWidth : 200;
+    const h = el ? el.root.offsetHeight : 140;
+    minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + w); maxY = Math.max(maxY, n.y + h);
+  }
+  const g = {
+    id: core.allocId(project),
+    title: 'グループ ' + (project.groups.length + 1),
+    x: minX - 26, y: minY - 40, w: maxX - minX + 52, h: maxY - minY + 66
+  };
+  project.groups.push(g);
+  buildGroupEl(g);
+  clearSelection();
+  selectGroup(g.id, true);
+  pushUndo();
+}
+function ungroupSelection() {
+  if (!sel.groups.size) return;
+  project.groups = project.groups.filter((g) => {
+    if (sel.groups.has(g.id)) { disposeGroupEl(g.id); return false; }
+    return true;
+  });
+  sel.groups.clear();
+  renderProps();
+  pushUndo();
+}
+function autoAlign() {
+  if (project.nodes.length === 0) return;
+  const cycle = core.findCycle(project.nodes, project.edges);
+  if (cycle) { toast('循環参照があるため自動整列できません', 'warn'); return; }
+  const layerMap = new Map();
+  const inEdges = new Map(project.nodes.map((n) => [n.id, []]));
+  for (const e of project.edges) {
+    if (project.nodes.some((n) => n.id === e.to.n)) inEdges.get(e.to.n).push(e.from.n);
+  }
+  function layerOf(id, seen) {
+    if (layerMap.has(id)) return layerMap.get(id);
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const ups = inEdges.get(id) || [];
+    const l = ups.length ? Math.max(...ups.map((u) => layerOf(u, seen) + 1)) : 0;
+    layerMap.set(id, l);
+    return l;
+  }
+  for (const n of project.nodes) layerOf(n.id, new Set());
+  const cols = new Map();
+  for (const n of project.nodes) {
+    const l = layerMap.get(n.id) || 0;
+    if (!cols.has(l)) cols.set(l, []);
+    cols.get(l).push(n);
+  }
+  for (const [, col] of cols) col.sort((a, b) => a.y - b.y);
+  let cursorX = 40;
+  const maxLayer = Math.max(...cols.keys());
+  for (let l = 0; l <= maxLayer; l++) {
+    const col = cols.get(l) || [];
+    let cursorY = 40;
+    for (const n of col) {
+      n.x = cursorX; n.y = cursorY;
+      const el = nodeEls.get(n.id);
+      cursorY += (el ? el.root.offsetHeight : 120) + 36;
+      positionNodeEl(n);
+    }
+    cursorX += 300;
+  }
+  scheduleWireUpdate();
+  pushUndo();
+  scheduleRun();
+  toast('自動整列しました', 'ok', 1800);
+}
+
+/* ================= connect ================= */
+function outputTypeOf(node, portIdx) {
+  const d = core.NODE_DEFS[node.type];
+  const outs = core.getOutputsOf(d, node.params);
+  return outs[portIdx] ? outs[portIdx].type : 'any';
+}
+function inputTypeOf(node, portIdx) {
+  const d = core.NODE_DEFS[node.type];
+  return d.inputs[portIdx] ? d.inputs[portIdx].type : 'any';
+}
+function lightPorts() {
+  document.querySelectorAll('#nodes-layer .port').forEach((dot) => {
+    dot.classList.remove('port-lit', 'port-bad');
+    if (!pendingPort) return;
+    const nid = +dot.dataset.node;
+    if (nid === pendingPort.nodeId) return;
+    const node = project.nodes.find((n) => n.id === nid);
+    if (!node) return;
+    if (pendingPort.kind === 'out' && dot.dataset.kind === 'in') {
+      const ok = core.canConnect(pendingPort.outType, inputTypeOf(node, +dot.dataset.port));
+      dot.classList.add(ok ? 'port-lit' : 'port-bad');
+    } else if (pendingPort.kind === 'in' && dot.dataset.kind === 'out') {
+      const ok = core.canConnect(outputTypeOf(node, +dot.dataset.port), inputTypeOf(project.nodes.find((n) => n.id === pendingPort.nodeId), pendingPort.portIdx));
+      dot.classList.add(ok ? 'port-lit' : 'port-bad');
+    }
+  });
+}
+function cancelPending() {
+  pendingPort = null;
+  removeTempWire();
+  lightPorts();
+}
+function attemptConnect(dot) {
+  const kind = dot.dataset.kind;
+  const nid = +dot.dataset.node;
+  const pidx = +dot.dataset.port;
+  if (!pendingPort) return;
+  if (pendingPort.kind === 'out' && kind !== 'in') return;
+  if (pendingPort.kind === 'in' && kind !== 'out') return;
+  let fromN, fromP, toN, toP;
+  if (pendingPort.kind === 'out') {
+    fromN = pendingPort.nodeId; fromP = pendingPort.portIdx;
+    toN = nid; toP = pidx;
+  } else {
+    fromN = nid; fromP = pidx;
+    toN = pendingPort.nodeId; toP = pendingPort.portIdx;
+  }
+  if (fromN === toN) { toast('同じノード内には接続できません', 'warn'); cancelPending(); return; }
+  const srcNode = project.nodes.find((n) => n.id === fromN);
+  const dstNode = project.nodes.find((n) => n.id === toN);
+  const ft = outputTypeOf(srcNode, fromP);
+  const tt = inputTypeOf(dstNode, toP);
+  if (!core.canConnect(ft, tt)) {
+    toast('型が不一致です: ' + ft + ' → ' + tt, 'error');
+    cancelPending();
+    return;
+  }
+  project.edges = project.edges.filter((e) => !(e.to.n === toN && e.to.p === toP));
+  project.edges.push({ from: { n: fromN, p: fromP }, to: { n: toN, p: toP } });
+  cancelPending();
+  renderWires();
+  pushUndo();
+  scheduleRun();
+}
+
+/* ================= pointer interactions ================= */
+canvasWrap.addEventListener('contextmenu', (ev) => ev.preventDefault());
+canvasWrap.addEventListener('pointerdown', (ev) => {
+  if (ev.target.closest('.node') || ev.target.closest('.group') || ev.target.closest('#addmenu')) return;
+  closeAddMenu();
+  cancelPending();
+  canvasWrap.setPointerCapture(ev.pointerId);
+  if (ev.button === 1 || ev.button === 2 || spaceHeld) {
+    dragState = { kind: 'pan', sx: ev.clientX, sy: ev.clientY, px: view.pan.x, py: view.pan.y };
+    ev.preventDefault();
+    return;
+  }
+  if (ev.button === 0) {
+    clearSelection();
+    dragState = { kind: 'rubber', sx: ev.clientX, sy: ev.clientY };
+    const rb = $('#rubber');
+    rb.style.display = 'block';
+    const wr = canvasWrap.getBoundingClientRect();
+    rb.style.left = (ev.clientX - wr.left) + 'px';
+    rb.style.top = (ev.clientY - wr.top) + 'px';
+    rb.style.width = '0px';
+    rb.style.height = '0px';
+  }
+});
+nodesLayer.addEventListener('pointerdown', (ev) => {
+  const nodeEl = ev.target.closest('.node');
+  if (!nodeEl) return;
+  const id = +nodeEl.dataset.id;
+  if (ev.target.closest('.port')) {
+    ev.stopPropagation();
+    const dot = ev.target.closest('.port');
+    const kind = dot.dataset.kind;
+    const portIdx = +dot.dataset.port;
+    const node = project.nodes.find((n) => n.id === id);
+    if (kind === 'in') {
+      const existing = project.edges.find((e) => e.to.n === id && e.to.p === portIdx);
+      if (existing) {
+        project.edges = project.edges.filter((e) => e !== existing);
+        pendingPort = {
+          kind: 'out', nodeId: existing.from.n, portIdx: existing.from.p,
+          outType: outputTypeOf(project.nodes.find((n) => n.id === existing.from.n), existing.from.p)
+        };
+        renderWires();
+        pushUndo();
+        scheduleRun();
+      } else {
+        pendingPort = { kind: 'in', nodeId: id, portIdx };
+      }
+    } else {
+      pendingPort = { kind: 'out', nodeId: id, portIdx, outType: outputTypeOf(node, portIdx) };
+    }
+    canvasWrap.setPointerCapture(ev.pointerId);
+    dragState = { kind: 'port', sx: ev.clientX, sy: ev.clientY };
+    lastMouse.x = ev.clientX; lastMouse.y = ev.clientY;
+    lightPorts();
+    updateTempWire(ev.clientX, ev.clientY);
+    return;
+  }
+  if (ev.target.closest('input,textarea,select,button')) return;
+  if (sel.nodes.has(id) && (ev.shiftKey || ev.ctrlKey)) {
+    selectNode(id, false);
+    return;
+  }
+  if (!sel.nodes.has(id)) {
+    if (!ev.shiftKey && !ev.ctrlKey) clearSelection();
+    selectNode(id, true);
+  }
+  const start = new Map();
+  for (const sid of sel.nodes) {
+    const n = project.nodes.find((x) => x.id === sid);
+    if (n) start.set(sid, { x: n.x, y: n.y });
+  }
+  canvasWrap.setPointerCapture(ev.pointerId);
+  dragState = { kind: 'move', sx: ev.clientX, sy: ev.clientY, start, moved: false };
+});
+groupsLayer.addEventListener('pointerdown', (ev) => {
+  const gEl = ev.target.closest('.group');
+  if (!gEl) return;
+  const gid = +gEl.dataset.gid;
+  if (ev.target.closest('.gtitle')) {
+    if (!sel.groups.has(gid)) {
+      if (!ev.shiftKey) clearSelection();
+      selectGroup(gid, true);
+    }
+    const g = project.groups.find((x) => x.id === gid);
+    const startNodes = new Map();
+    for (const n of project.nodes) {
+      if (n.x > g.x && n.x < g.x + g.w && n.y > g.y && n.y < g.y + g.h) {
+        startNodes.set(n.id, { x: n.x, y: n.y });
+      }
+    }
+    canvasWrap.setPointerCapture(ev.pointerId);
+    dragState = { kind: 'groupmove', sx: ev.clientX, sy: ev.clientY, gx: g.x, gy: g.y, gid, startNodes, moved: false };
+  } else {
+    if (!ev.shiftKey) clearSelection();
+    selectGroup(gid, true);
+    ev.stopPropagation();
+  }
+});
+window.addEventListener('pointermove', (ev) => {
+  lastMouse.x = ev.clientX; lastMouse.y = ev.clientY;
+  if (!dragState) {
+    if (pendingPort) updateTempWire(ev.clientX, ev.clientY);
+    return;
+  }
+  const ds = dragState;
+  if (ds.kind === 'pan') {
+    view.pan.x = ds.px + (ev.clientX - ds.sx);
+    view.pan.y = ds.py + (ev.clientY - ds.sy);
+    applyTransform();
+    scheduleWireUpdate();
+  } else if (ds.kind === 'move') {
+    const dx = (ev.clientX - ds.sx) / view.zoom;
+    const dy = (ev.clientY - ds.sy) / view.zoom;
+    if (Math.abs(dx) + Math.abs(dy) > 2) ds.moved = true;
+    for (const [id, p0] of ds.start) {
+      const n = project.nodes.find((x) => x.id === id);
+      if (!n) continue;
+      n.x = Math.round(p0.x + dx);
+      n.y = Math.round(p0.y + dy);
+      positionNodeEl(n);
+    }
+    scheduleWireUpdate();
+  } else if (ds.kind === 'groupmove') {
+    const dx = (ev.clientX - ds.sx) / view.zoom;
+    const dy = (ev.clientY - ds.sy) / view.zoom;
+    ds.moved = Math.abs(dx) + Math.abs(dy) > 2;
+    const g = project.groups.find((x) => x.id === ds.gid);
+    if (g) {
+      g.x = ds.gx + dx; g.y = ds.gy + dy;
+      const el = groupEls.get(g.id);
+      el.style.left = g.x + 'px';
+      el.style.top = g.y + 'px';
+      for (const [id, p0] of ds.startNodes) {
+        const n = project.nodes.find((x) => x.id === id);
+        n.x = Math.round(p0.x + dx); n.y = Math.round(p0.y + dy);
+        positionNodeEl(n);
+      }
+      scheduleWireUpdate();
+    }
+  } else if (ds.kind === 'rubber') {
+    const wr = canvasWrap.getBoundingClientRect();
+    const rb = $('#rubber');
+    const x1 = Math.min(ds.sx, ev.clientX) - wr.left;
+    const y1 = Math.min(ds.sy, ev.clientY) - wr.top;
+    rb.style.left = x1 + 'px';
+    rb.style.top = y1 + 'px';
+    rb.style.width = Math.abs(ev.clientX - ds.sx) + 'px';
+    rb.style.height = Math.abs(ev.clientY - ds.sy) + 'px';
+  } else if (ds.kind === 'port') {
+    updateTempWire(ev.clientX, ev.clientY);
+  }
+});
+window.addEventListener('pointerup', (ev) => {
+  const ds = dragState;
+  if (!ds) return;
+  dragState = null;
+  if (ds.kind === 'move' && ds.moved) { pushUndo(); scheduleRun(); }
+  if (ds.kind === 'groupmove' && ds.moved) pushUndo();
+  if (ds.kind === 'rubber') {
+    $('#rubber').style.display = 'none';
+    const wr = canvasWrap.getBoundingClientRect();
+    const rx1 = (Math.min(ds.sx, ev.clientX) - wr.left - view.pan.x) / view.zoom;
+    const ry1 = (Math.min(ds.sy, ev.clientY) - wr.top - view.pan.y) / view.zoom;
+    const rx2 = (Math.max(ds.sx, ev.clientX) - wr.left - view.pan.x) / view.zoom;
+    const ry2 = (Math.max(ds.sy, ev.clientY) - wr.top - view.pan.y) / view.zoom;
+    if (rx2 - rx1 > 4 || ry2 - ry1 > 4) {
+      for (const n of project.nodes) {
+        if (n.x + 40 > rx1 && n.x < rx2 && n.y + 20 > ry1 && n.y < ry2) selectNode(n.id, true);
+      }
+      for (const g of project.groups) {
+        if (g.x + g.w > rx1 && g.x < rx2 && g.y + g.h > ry1 && g.y < ry2) selectGroup(g.id, true);
+      }
+    }
+  }
+  if (ds.kind === 'port') {
+    const moved = Math.abs(ev.clientX - ds.sx) + Math.abs(ev.clientY - ds.sy) > 6;
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const dot = el && el.closest ? el.closest('.port') : null;
+    if (dot) {
+      attemptConnect(dot);
+    } else if (!moved) {
+      updateTempWire(ev.clientX, ev.clientY);
+    } else {
+      cancelPending();
+    }
+  }
+});
+canvasWrap.addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  if (ev.ctrlKey || Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) {
+    const factor = ev.deltaY < 0 ? 1.1 : 1 / 1.1;
+    setZoom(view.zoom * factor, ev.clientX, ev.clientY);
+  } else {
+    view.pan.x -= ev.deltaX;
+    view.pan.y -= ev.deltaY;
+    applyTransform();
+    scheduleWireUpdate();
+  }
+}, { passive: false });
+canvasWrap.addEventListener('dblclick', (ev) => {
+  if (ev.target.closest('.node') || ev.target.closest('.group')) return;
+  openAddMenu(ev.clientX, ev.clientY);
+});
+
+/* ================= add menu ================= */
+function openAddMenu(cx, cy) {
+  const menu = $('#addmenu');
+  const wr = canvasWrap.getBoundingClientRect();
+  menu.style.left = Math.min(cx - wr.left, wr.width - 210) + 'px';
+  menu.style.top = Math.min(cy - wr.top, wr.height - 260) + 'px';
+  menu.style.display = 'block';
+  menu.dataset.wx = (cx - wr.left - view.pan.x) / view.zoom;
+  menu.dataset.wy = (cy - wr.top - view.pan.y) / view.zoom;
+  const inp = $('#addmenu-search');
+  inp.value = '';
+  fillAddMenu('');
+  setTimeout(() => inp.focus(), 0);
+}
+function closeAddMenu() {
+  $('#addmenu').style.display = 'none';
+}
+function fillAddMenu(filter) {
+  const list = $('#addmenu-list');
+  list.innerHTML = '';
+  const f = filter.trim().toLowerCase();
+  let lastCat = '';
+  for (const d of Object.values(core.NODE_DEFS)) {
+    if (f && !d.title.toLowerCase().includes(f) && !(core.CATEGORY_LABEL[d.cat] || '').includes(f)) continue;
+    if (d.cat !== lastCat) {
+      lastCat = d.cat;
+      const c = document.createElement('div');
+      c.className = 'am-cat';
+      c.textContent = core.CATEGORY_LABEL[d.cat] || d.cat;
+      list.appendChild(c);
+    }
+    const b = document.createElement('button');
+    b.textContent = d.title;
+    b.addEventListener('click', () => {
+      addNodeAt(d.type, +$('#addmenu').dataset.wx, +$('#addmenu').dataset.wy);
+      closeAddMenu();
+    });
+    list.appendChild(b);
+  }
+}
+$('#addmenu-search').addEventListener('input', (ev) => fillAddMenu(ev.target.value));
+$('#addmenu-search').addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter') {
+    const first = $('#addmenu-list button');
+    if (first) first.click();
+  }
+  if (ev.key === 'Escape') closeAddMenu();
+  ev.stopPropagation();
+});
+
+/* ================= library ================= */
+function buildLibrary() {
+  const list = $('#lib-list');
+  list.innerHTML = '';
+  let lastCat = '';
+  for (const d of Object.values(core.NODE_DEFS)) {
+    if (d.cat !== lastCat) {
+      lastCat = d.cat;
+      const c = document.createElement('div');
+      c.className = 'lib-cat';
+      c.textContent = core.CATEGORY_LABEL[d.cat] || d.cat;
+      c.dataset.cat = d.cat;
+      list.appendChild(c);
+    }
+    const b = document.createElement('button');
+    b.className = 'lib-item';
+    b.dataset.type = d.type;
+    b.dataset.search = (d.title + ' ' + (core.CATEGORY_LABEL[d.cat] || '')).toLowerCase();
+    const sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.background = TYPE_COLOR[Object.values(d.outputs || {})[0] ? 'any' : 'any'];
+    sw.style.background = '#3d4a63';
+    const nm = document.createElement('span');
+    nm.className = 'lname';
+    nm.textContent = d.title;
+    const tp = document.createElement('span');
+    tp.className = 'ltype';
+    const outT = (d.getOutputs ? d.getOutputs(d.params ? Object.fromEntries(d.params.map((p) => [p.key, p.default])) : {}) : d.outputs);
+    tp.textContent = outT && outT[0] ? outT[0].type : '—';
+    b.append(sw, nm, tp);
+    list.appendChild(b);
+    b.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      startLibraryDrag(d.type, ev);
+    });
+  }
+  $('#lib-search').addEventListener('input', (ev) => {
+    const f = ev.target.value.trim().toLowerCase();
+    for (const item of list.querySelectorAll('.lib-item')) {
+      item.classList.toggle('lib-hidden', !!f && !item.dataset.search.includes(f));
+    }
+    for (const c of list.querySelectorAll('.lib-cat')) {
+      const items = [...list.querySelectorAll('.lib-item[data-type]')].filter((i) =>
+        core.NODE_DEFS[i.dataset.type].cat === c.dataset.cat && !i.classList.contains('lib-hidden'));
+      c.classList.toggle('lib-hidden', items.length === 0);
+    }
+  });
+}
+let libDrag = null;
+function startLibraryDrag(type, ev) {
+  const ghost = $('#ghost');
+  ghost.textContent = type;
+  ghost.style.display = 'block';
+  ghost.style.left = (ev.clientX + 8) + 'px';
+  ghost.style.top = (ev.clientY + 8) + 'px';
+  libDrag = { type, sx: ev.clientX, sy: ev.clientY, moved: false };
+}
+window.addEventListener('pointermove', (ev) => {
+  if (!libDrag) return;
+  if (Math.abs(ev.clientX - libDrag.sx) + Math.abs(ev.clientY - libDrag.sy) > 4) libDrag.moved = true;
+  const ghost = $('#ghost');
+  ghost.style.left = (ev.clientX + 8) + 'px';
+  ghost.style.top = (ev.clientY + 8) + 'px';
+});
+window.addEventListener('pointerup', (ev) => {
+  if (!libDrag) return;
+  const ld = libDrag;
+  libDrag = null;
+  $('#ghost').style.display = 'none';
+  const wr = canvasWrap.getBoundingClientRect();
+  const overCanvas = ev.clientX >= wr.left && ev.clientX <= wr.right && ev.clientY >= wr.top && ev.clientY <= wr.bottom;
+  if (overCanvas) {
+    const w = screenToWorld(ev.clientX, ev.clientY);
+    addNodeAt(ld.type, w.x, w.y);
+  } else if (!ld.moved) {
+    const c = screenToWorld(wr.left + wr.width / 2, wr.top + wr.height / 2);
+    addNodeAt(ld.type, c.x, c.y);
+  }
+});
+
+/* ================= props panel ================= */
+function renderProps() {
+  const box = $('#props-body');
+  box.innerHTML = '';
+  if (sel.edgeKey) {
+    const e = project.edges.find((x) => edgeKey(x) === sel.edgeKey);
+    if (e) {
+      const src = project.nodes.find((n) => n.id === e.from.n);
+      const dst = project.nodes.find((n) => n.id === e.to.n);
+      const wrap = document.createElement('div');
+      wrap.className = 'prop-node';
+      const meta = document.createElement('div');
+      meta.className = 'prop-meta';
+      meta.textContent = '接続: #' + e.from.n + ' (' + (src ? src.title : '?') + ') → #' +
+        e.to.n + ' (' + (dst ? dst.title : '?') + ')';
+      const actions = document.createElement('div');
+      actions.className = 'prop-actions';
+      const del = document.createElement('button');
+      del.className = 'btn danger';
+      del.textContent = '接続を解除';
+      del.addEventListener('click', () => deleteSelection());
+      actions.appendChild(del);
+      wrap.append(meta, actions);
+      box.appendChild(wrap);
+      return;
+    }
+  }
+  if (sel.groups.size === 1 && sel.nodes.size === 0) {
+    const g = project.groups.find((x) => x.id === [...sel.groups][0]);
+    if (g) {
+      const wrap = document.createElement('div');
+      wrap.className = 'prop-node';
+      const row = document.createElement('div');
+      row.className = 'prop-row';
+      const label = document.createElement('label');
+      label.textContent = 'グループ名';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = g.title;
+      input.addEventListener('change', () => {
+        g.title = input.value;
+        const el = groupEls.get(g.id);
+        if (el) el.querySelector('.gtitle').textContent = g.title;
+        pushUndo();
+      });
+      row.append(label, input);
+      const actions = document.createElement('div');
+      actions.className = 'prop-actions';
+      const ung = document.createElement('button');
+      ung.className = 'btn';
+      ung.textContent = 'グループ解除';
+      ung.addEventListener('click', ungroupSelection);
+      const del = document.createElement('button');
+      del.className = 'btn danger';
+      del.textContent = '削除（ノードは残す）';
+      del.addEventListener('click', deleteSelection);
+      actions.append(ung, del);
+      wrap.append(row, actions);
+      box.appendChild(wrap);
+      return;
+    }
+  }
+  if (sel.nodes.size > 1) {
+    const wrap = document.createElement('div');
+    wrap.className = 'prop-node';
+    const meta = document.createElement('div');
+    meta.className = 'prop-meta';
+    meta.textContent = sel.nodes.size + ' ノードを選択中';
+    const actions = document.createElement('div');
+    actions.className = 'prop-actions';
+    const dup = document.createElement('button');
+    dup.className = 'btn';
+    dup.textContent = '複製';
+    dup.addEventListener('click', duplicateSelection);
+    const del = document.createElement('button');
+    del.className = 'btn danger';
+    del.textContent = '削除';
+    del.addEventListener('click', deleteSelection);
+    actions.append(dup, del);
+    wrap.append(meta, actions);
+    box.appendChild(wrap);
+    return;
+  }
+  if (sel.nodes.size === 1) {
+    const node = project.nodes.find((n) => n.id === [...sel.nodes][0]);
+    const d = core.NODE_DEFS[node.type];
+    const wrap = document.createElement('div');
+    wrap.className = 'prop-node';
+    const meta = document.createElement('div');
+    meta.className = 'prop-meta';
+    meta.textContent = '#' + node.id + ' / ' + node.type + ' / ' + (core.CATEGORY_LABEL[d.cat] || d.cat);
+    const titleRow = document.createElement('div');
+    titleRow.className = 'prop-row';
+    const tl = document.createElement('label');
+    tl.textContent = 'ノード名';
+    const ti = document.createElement('input');
+    ti.type = 'text';
+    ti.value = node.title;
+    ti.addEventListener('change', () => {
+      node.title = ti.value || d.title;
+      const e = nodeEls.get(node.id);
+      if (e) e.title.textContent = node.title;
+      pushUndo();
+    });
+    titleRow.append(tl, ti);
+    wrap.append(meta, titleRow);
+    for (const pd of d.params || []) {
+      const row = document.createElement('div');
+      row.className = 'prop-row';
+      const label = document.createElement('label');
+      label.textContent = pd.label;
+      row.appendChild(label);
+      let input;
+      if (pd.kind === 'boolean') {
+        input = document.createElement('select');
+        for (const [v, txt] of [['true', 'true'], ['false', 'false']]) {
+          const o = document.createElement('option');
+          o.value = v; o.textContent = txt;
+          if (String(!!node.params[pd.key]) === v) o.selected = true;
+          input.appendChild(o);
+        }
+        input.addEventListener('change', () => setParam(node, pd.key, input.value === 'true'));
+      } else if (pd.kind === 'select') {
+        input = document.createElement('select');
+        for (const opt of pd.options) {
+          const o = document.createElement('option');
+          o.value = opt; o.textContent = opt;
+          if (String(node.params[pd.key]) === String(opt)) o.selected = true;
+          input.appendChild(o);
+        }
+        input.addEventListener('change', () => setParam(node, pd.key, input.value));
+      } else if (pd.kind === 'textarea') {
+        input = document.createElement('textarea');
+        input.rows = 5;
+        input.value = node.params[pd.key];
+        input.spellcheck = false;
+        input.addEventListener('change', () => setParam(node, pd.key, input.value));
+      } else {
+        input = document.createElement('input');
+        input.type = 'text';
+        input.value = node.params[pd.key];
+        input.spellcheck = false;
+        input.addEventListener('change', () => setParam(node, pd.key, input.value));
+      }
+      row.appendChild(input);
+      if (pd.kind === 'textarea' && pd.key === 'json') {
+        const hint = document.createElement('div');
+        hint.className = 'hint';
+        hint.textContent = 'JSONオブジェクトを記述します';
+        row.appendChild(hint);
+      }
+      wrap.appendChild(row);
+    }
+    const portsBox = document.createElement('div');
+    portsBox.className = 'prop-ports prop-row';
+    const pl = document.createElement('label');
+    pl.textContent = 'ポート';
+    portsBox.appendChild(pl);
+    for (const p of d.inputs) {
+      const pp = document.createElement('div');
+      pp.className = 'pp';
+      const i = document.createElement('i');
+      i.style.background = TYPE_COLOR[p.type];
+      pp.append(i, document.createTextNode('入力 ' + p.name + ' : ' + p.type));
+      portsBox.appendChild(pp);
+    }
+    for (const p of core.getOutputsOf(d, node.params)) {
+      const pp = document.createElement('div');
+      pp.className = 'pp';
+      const i = document.createElement('i');
+      i.style.background = TYPE_COLOR[p.type];
+      pp.append(i, document.createTextNode('出力 ' + p.name + ' : ' + p.type));
+      portsBox.appendChild(pp);
+    }
+    wrap.appendChild(portsBox);
+    const actions = document.createElement('div');
+    actions.className = 'prop-actions';
+    const dup = document.createElement('button');
+    dup.className = 'btn';
+    dup.textContent = '複製';
+    dup.addEventListener('click', duplicateSelection);
+    const del = document.createElement('button');
+    del.className = 'btn danger';
+    del.textContent = '削除';
+    del.addEventListener('click', deleteSelection);
+    actions.append(dup, del);
+    wrap.appendChild(actions);
+    box.appendChild(wrap);
+    return;
+  }
+  const empty = document.createElement('div');
+  empty.className = 'prop-empty';
+  empty.textContent = 'ノードを選択すると、ここにプロパティが表示されます。';
+  box.appendChild(empty);
+}
+
+/* ================= run / log ================= */
+function appendLog(level, msg, src) {
+  const log = $('#log');
+  const ln = document.createElement('div');
+  ln.className = 'ln ' + level;
+  const t = document.createElement('span');
+  t.className = 'lt';
+  t.textContent = new Date().toLocaleTimeString('ja-JP', { hour12: false });
+  ln.appendChild(t);
+  if (src) {
+    const s = document.createElement('span');
+    s.className = 'lsrc';
+    s.textContent = '[' + src + ']';
+    ln.appendChild(s);
+  }
+  ln.appendChild(document.createTextNode(msg));
+  log.appendChild(ln);
+  while (log.children.length > 300) log.firstChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+let runTimer = null;
+function scheduleRun() {
+  if (!autoRun) return;
+  clearTimeout(runTimer);
+  runTimer = setTimeout(run, 150);
+}
+function run() {
+  try {
+    const res = core.runProject(project);
+    lastRun = res.results;
+    applyRunResults(res.results);
+    for (const l of res.logs) appendLog(l.level, l.msg, l.src);
+    $('#stat-nodes').textContent = res.executed + ' / ' + project.nodes.length + ' ノード';
+    $('#stat-time').textContent = res.elapsed.toFixed(1) + ' ms';
+    const errs = $('#stat-errors');
+    errs.textContent = res.error || 'エラーなし';
+    errs.className = res.error ? 'err-c' : '';
+    $('#run-state').textContent = autoRun ? '自動実行中' : '実行済み';
+    return res;
+  } catch (err) {
+    appendLog('error', '実行エンジン例外: ' + (err && err.message ? err.message : err));
+    toast('実行エンジンで例外が発生しました', 'error');
+  }
+}
+function stopRun() {
+  autoRun = false;
+  clearTimeout(runTimer);
+  $('#btn-auto').classList.remove('active');
+  $('#btn-auto').textContent = '自動: OFF';
+  $('#run-state').textContent = '停止';
+  appendLog('warn', '自動実行を停止しました');
+}
+
+/* ================= persistence ================= */
+let saveTimer = null;
+let saveWarned = false;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveLocal, 400);
+}
+function saveLocal() {
+  try {
+    localStorage.setItem('flowforge-project', JSON.stringify(project));
+  } catch (e) {
+    if (!saveWarned) {
+      saveWarned = true;
+      toast('ローカル保存に失敗しました（ストレージ不可の環境です）。JSONエクスポートをご利用ください。', 'error', 6000);
+    }
+  }
+}
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem('flowforge-project');
+    if (!raw) return null;
+    return core.sanitizeProject(JSON.parse(raw));
+  } catch (e) {
+    appendLog('warn', '保存済みプロジェクトの読み込みに失敗: ' + (e.message || e));
+    return null;
+  }
+}
+function exportJSON() {
+  const text = JSON.stringify(project, null, 2);
+  const blob = new Blob([text], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'flowforge-project.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  appendLog('info', 'プロジェクトをJSONエクスポートしました');
+}
+function importJSONText(text) {
+  try {
+    const raw = JSON.parse(text);
+    const p = core.sanitizeProject(raw);
+    const errors = core.validateProject(p);
+    if (errors.length) {
+      for (const er of errors) appendLog('warn', '検証: ' + er);
+      toast(errors.length + ' 件の警告があります（ログを確認）', 'warn', 5000);
+    }
+    project = p;
+    undoStack.push(JSON.stringify(project));
+    redoStack.length = 0;
+    afterHistoryJump();
+    fitView();
+    toast('インポートしました', 'ok');
+    return true;
+  } catch (e) {
+    toast('インポート失敗: ' + (e.message || e), 'error', 5000);
+    return false;
+  }
+}
+
+/* ================= samples ================= */
+function addN(p, type, x, y, params) {
+  const n = core.createNode(type, x, y);
+  n.id = core.allocId(p);
+  if (params) Object.assign(n.params, params);
+  p.nodes.push(n);
+  return n;
+}
+function addE(p, a, ap, b, bp) {
+  p.edges.push({ from: { n: a.id, p: ap }, to: { n: b.id, p: bp } });
+}
+function samplePipeline() {
+  const p = core.createProject();
+  const arr = addN(p, 'Array', 40, 40, { items: '5\n12\n8\n21\n3' });
+  const map = addN(p, 'Map', 330, 40, { expr: 'a * 2' });
+  const sort = addN(p, 'Sort', 620, 40, { order: 'desc' });
+  const chart = addN(p, 'Chart', 910, 40, { kind: 'bar' });
+  const n1 = addN(p, 'Number', 40, 320, { value: 7 });
+  const n2 = addN(p, 'Number', 40, 430, { value: 5 });
+  const add = addN(p, 'Add', 330, 350);
+  const clamp = addN(p, 'Clamp', 620, 350, { min: 0, max: 50 });
+  const con1 = addN(p, 'Console', 910, 360);
+  const rnd = addN(p, 'Random', 40, 560, { min: 0, max: 100 });
+  const con2 = addN(p, 'Console', 330, 560);
+  addE(p, arr, 0, map, 0);
+  addE(p, map, 0, sort, 0);
+  addE(p, sort, 0, chart, 0);
+  addE(p, n1, 0, add, 0);
+  addE(p, n2, 0, add, 1);
+  addE(p, add, 0, clamp, 0);
+  addE(p, clamp, 0, con1, 0);
+  addE(p, rnd, 0, con2, 0);
+  p.groups.push({ id: core.allocId(p), title: '配列処理パイプライン', x: 290, y: -10, w: 640, h: 260 });
+  return p;
+}
+function sampleStudents() {
+  const p = core.createProject();
+  const data = addN(p, 'Array', 40, 40, {
+    items: '{"name":"相沢","score":82}\n{"name":"飯田","score":54}\n{"name":"上田","score":91}\n{"name":"江口","score":67}\n{"name":"緒方","score":45}\n{"name":"加藤","score":78}'
+  });
+  const filter = addN(p, 'Filter', 330, 40, { expr: 'a.score >= 60' });
+  const sort = addN(p, 'Sort', 620, 40, { order: 'desc', key: 'a.score' });
+  const table = addN(p, 'Table', 910, 40);
+  const label = addN(p, 'Map', 620, 250, { expr: 'a.name + ": " + a.score + "点"' });
+  const text = addN(p, 'Text', 910, 250);
+  const reduce = addN(p, 'Reduce', 330, 460, { expr: 'acc + a.score', initial: 0 });
+  const avg = addN(p, 'Divide', 620, 460);
+  const count = addN(p, 'Number', 330, 570, { value: 6 });
+  const con = addN(p, 'Console', 910, 470);
+  addE(p, data, 0, filter, 0);
+  addE(p, filter, 0, sort, 0);
+  addE(p, sort, 0, table, 0);
+  addE(p, sort, 0, label, 0);
+  addE(p, label, 0, text, 0);
+  addE(p, data, 0, reduce, 0);
+  addE(p, reduce, 0, avg, 0);
+  addE(p, count, 0, avg, 1);
+  addE(p, avg, 0, con, 0);
+  return p;
+}
+function sampleLogic() {
+  const p = core.createProject();
+  const b1 = addN(p, 'Boolean', 40, 40, { value: true });
+  const b2 = addN(p, 'Boolean', 40, 140, { value: false });
+  const and = addN(p, 'AND', 330, 40);
+  const or = addN(p, 'OR', 330, 140);
+  const not = addN(p, 'NOT', 330, 240);
+  const c1 = addN(p, 'Console', 620, 40);
+  const c2 = addN(p, 'Console', 620, 140);
+  const c3 = addN(p, 'Console', 620, 240);
+  const num = addN(p, 'Number', 40, 360, { value: 2 });
+  const sw = addN(p, 'Switch', 330, 360, { cases: '1, 2, 3' });
+  const c4 = addN(p, 'Console', 620, 360);
+  const c5 = addN(p, 'Console', 620, 460);
+  const score = addN(p, 'Number', 40, 600, { value: 75 });
+  const pass = addN(p, 'Number', 40, 700, { value: 60 });
+  const cmp = addN(p, 'Compare', 330, 620, { op: '>=' });
+  const yes = addN(p, 'String', 330, 720, { value: '合格' });
+  const no = addN(p, 'String', 330, 800, { value: '不合格' });
+  const ifn = addN(p, 'If', 620, 640);
+  const text = addN(p, 'Text', 910, 660);
+  addE(p, b1, 0, and, 0); addE(p, b2, 0, and, 1);
+  addE(p, b1, 0, or, 0); addE(p, b2, 0, or, 1);
+  addE(p, b2, 0, not, 0);
+  addE(p, and, 0, c1, 0); addE(p, or, 0, c2, 0); addE(p, not, 0, c3, 0);
+  addE(p, num, 0, sw, 0);
+  addE(p, sw, 1, c4, 0);
+  addE(p, sw, 3, c5, 0);
+  addE(p, score, 0, cmp, 0); addE(p, pass, 0, cmp, 1);
+  addE(p, cmp, 0, ifn, 0);
+  addE(p, yes, 0, ifn, 1); addE(p, no, 0, ifn, 2);
+  addE(p, ifn, 0, text, 0);
+  return p;
+}
+const SAMPLES = [
+  { name: 'サンプル: 数値パイプライン', build: samplePipeline },
+  { name: 'サンプル: 成績データ処理', build: sampleStudents },
+  { name: 'サンプル: 論理とSwitch', build: sampleLogic }
+];
+function loadSample(idx) {
+  project = SAMPLES[idx].build();
+  undoStack = [];
+  redoStack = [];
+  clearSelectionKeep();
+  renderAll();
+  updateUndoButtons();
+  fitView();
+  scheduleSave();
+  run();
+  toast('「' + SAMPLES[idx].name + '」を読み込みました', 'ok');
+}
+function clearSelectionKeep() {
+  sel.nodes.clear(); sel.groups.clear(); sel.edgeKey = null;
+}
+function newProject() {
+  project = core.createProject();
+  undoStack = [];
+  redoStack = [];
+  clearSelectionKeep();
+  renderAll();
+  updateUndoButtons();
+  fitView();
+  scheduleSave();
+  $('#stat-nodes').textContent = '—';
+  $('#stat-time').textContent = '—';
+  $('#stat-errors').textContent = '';
+  toast('新規プロジェクトを作成しました', 'ok');
+}
+
+/* ================= fit view ================= */
+function fitView() {
+  if (!project.nodes.length) {
+    view.pan = { x: 60, y: 40 };
+    view.zoom = 1;
+    applyTransform();
+    return;
+  }
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const n of project.nodes) {
+    const el = nodeEls.get(n.id);
+    const w = el ? el.root.offsetWidth : 200;
+    const h = el ? el.root.offsetHeight : 150;
+    minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
+    maxX = Math.max(maxX, n.x + w); maxY = Math.max(maxY, n.y + h);
+  }
+  const wr = canvasWrap.getBoundingClientRect();
+  const zw = Math.min(1.2, wr.width / (maxX - minX + 120));
+  const zh = Math.min(1.2, wr.height / (maxY - minY + 120));
+  view.zoom = Math.max(0.2, Math.min(zw, zh));
+  view.pan.x = (wr.width - (maxX - minX) * view.zoom) / 2 - minX * view.zoom;
+  view.pan.y = (wr.height - (maxY - minY) * view.zoom) / 2 - minY * view.zoom;
+  applyTransform();
+  scheduleWireUpdate();
+}
+
+/* ================= keyboard ================= */
+window.addEventListener('keydown', (ev) => {
+  const tag = ev.target && ev.target.tagName;
+  const inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (ev.code === 'Space' && !inField) { spaceHeld = true; }
+  if (inField) return;
+  if (ev.ctrlKey && ev.key === 'Enter') { ev.preventDefault(); run(); return; }
+  if (ev.ctrlKey && (ev.key === 'd' || ev.key === 'D')) { ev.preventDefault(); duplicateSelection(); return; }
+  if (ev.ctrlKey && (ev.key === 'g' || ev.key === 'G')) {
+    ev.preventDefault();
+    if (ev.shiftKey) ungroupSelection(); else groupSelection();
+    return;
+  }
+  if (ev.ctrlKey && (ev.key === 'z' || ev.key === 'Z')) {
+    ev.preventDefault();
+    if (ev.shiftKey) doRedo(); else doUndo();
+    return;
+  }
+  if (ev.ctrlKey && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); doRedo(); return; }
+  if (ev.ctrlKey && (ev.key === 'a' || ev.key === 'A')) {
+    ev.preventDefault();
+    clearSelection();
+    for (const n of project.nodes) selectNode(n.id, true);
+    return;
+  }
+  if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteSelection(); return; }
+  if (ev.key === 'f' || ev.key === 'F') { fitView(); return; }
+  if (ev.key === 'Escape') {
+    if (pendingPort) cancelPending();
+    else if (!$('#addmenu').style.display || $('#addmenu').style.display !== 'none') closeAddMenu();
+    else clearSelection();
+  }
+});
+window.addEventListener('keyup', (ev) => {
+  if (ev.code === 'Space') spaceHeld = false;
+});
+
+/* ================= toolbar ================= */
+function wireToolbar() {
+  $('#btn-run').addEventListener('click', run);
+  $('#btn-stop').addEventListener('click', stopRun);
+  $('#btn-auto').addEventListener('click', () => {
+    autoRun = !autoRun;
+    $('#btn-auto').classList.toggle('active', autoRun);
+    $('#btn-auto').textContent = autoRun ? '自動: ON' : '自動: OFF';
+    if (autoRun) { run(); appendLog('info', '自動実行を有効にしました'); }
+  });
+  $('#btn-undo').addEventListener('click', doUndo);
+  $('#btn-redo').addEventListener('click', doRedo);
+  $('#btn-align').addEventListener('click', autoAlign);
+  $('#btn-group').addEventListener('click', groupSelection);
+  $('#btn-dup').addEventListener('click', duplicateSelection);
+  $('#btn-del').addEventListener('click', deleteSelection);
+  $('#btn-zoom-in').addEventListener('click', () => setZoom(view.zoom * 1.2));
+  $('#btn-zoom-out').addEventListener('click', () => setZoom(view.zoom / 1.2));
+  $('#btn-fit').addEventListener('click', fitView);
+  $('#btn-new').addEventListener('click', () => {
+    pushUndoBeforeNew();
+    newProject();
+  });
+  $('#btn-export').addEventListener('click', exportJSON);
+  $('#btn-import').addEventListener('click', () => {
+    $('#import-text').value = '';
+    $('#import-backdrop').classList.remove('hidden');
+  });
+  $('#btn-import-cancel').addEventListener('click', () => $('#import-backdrop').classList.add('hidden'));
+  $('#btn-import-ok').addEventListener('click', () => {
+    if (importJSONText($('#import-text').value)) {
+      $('#import-backdrop').classList.add('hidden');
+    }
+  });
+  const sampleSel = $('#sample-select');
+  SAMPLES.forEach((s, i) => {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = s.name;
+    sampleSel.appendChild(o);
+  });
+  sampleSel.addEventListener('change', () => {
+    if (sampleSel.value === '') return;
+    pushUndoBeforeNew();
+    loadSample(parseInt(sampleSel.value, 10));
+    sampleSel.value = '';
+  });
+  const help = $('#help-backdrop');
+  $('#btn-help').addEventListener('click', () => help.classList.remove('hidden'));
+  $('#btn-help-close').addEventListener('click', () => help.classList.add('hidden'));
+  help.addEventListener('click', (ev) => { if (ev.target === help) help.classList.add('hidden'); });
+  $('#console-head').addEventListener('click', (ev) => {
+    if (ev.target.closest('#btn-clear-log')) return;
+    $('#console-panel').classList.toggle('collapsed');
+  });
+  $('#btn-clear-log').addEventListener('click', () => { $('#log').innerHTML = ''; });
+  $('#btn-toggle-lib').addEventListener('click', () => {
+    $('#library').classList.toggle('open');
+    $('#props').classList.remove('open');
+  });
+  $('#btn-toggle-props').addEventListener('click', () => {
+    $('#props').classList.toggle('open');
+    $('#library').classList.remove('open');
+  });
+  window.addEventListener('resize', scheduleWireUpdate);
+}
+let preNewSnapshot = null;
+function pushUndoBeforeNew() {
+  undoStack.push(JSON.stringify(project));
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack.length = 0;
+}
+
+/* ================= boot ================= */
+try {
+  buildLibrary();
+  wireToolbar();
+  applyTransform();
+  updateUndoButtons();
+  const restored = loadLocal();
+  if (restored) {
+    project = restored;
+    renderAll();
+    fitView();
+    run();
+    appendLog('ok', '前回のセッションを復元しました');
+  } else {
+    loadSample(0);
+  }
+  toast('FLOWFORGE 起動 — ライブラリからノードをドラッグして接続してください', 'ok', 5000);
+} catch (err) {
+  appendLog('error', '起動エラー: ' + (err && err.message ? err.message : err));
+  toast('起動エラー: ' + (err && err.message ? err.message : err), 'error', 8000);
+}
+</script>
+</body>
+</html>
