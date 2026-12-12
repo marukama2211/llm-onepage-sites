@@ -1,0 +1,2174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>STATFORGE — Local Data Analysis Platform</title>
+<meta name="description" content="データを外部に送信せずブラウザ内だけで完結するローカルデータ分析・可視化プラットフォーム。CSV/TSV/JSON/XMLの読み込み、統計分析、D3.jsによる可視化、IndexedDBによるプロジェクト保存を単一HTMLで提供します。">
+<meta name="keywords" content="データ分析,統計,可視化,D3.js,CSV,ヒストグラム,相関,IndexedDB,Web Workers">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+:root{
+  --bg:#101418; --bg2:#151b21; --panel:#1a2129; --panel2:#212a33; --line:#2c3642;
+  --line-soft:#25303b; --txt:#d9e0e7; --txt-dim:#8d99a6; --txt-faint:#5d6975;
+  --accent:#3fb8af; --accent-dim:#2d8a84; --accent-ink:#0a1514;
+  --warn:#e0a34a; --bad:#d96459; --ok:#5fbf77; --blue:#5b9bd5; --purple:#9a7fd1;
+  --t-num:#3fb8af; --t-str:#c9a24b; --t-date:#5b9bd5; --t-bool:#9a7fd1; --t-mixed:#d96459;
+  --radius:4px;
+  --font-ui:"Segoe UI","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  --font-mono:"Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{background:var(--bg); color:var(--txt); font-family:var(--font-ui); font-size:13px;
+  overflow:hidden; display:flex; flex-direction:column; -webkit-font-smoothing:antialiased;}
+button{font-family:inherit; font-size:12px; color:var(--txt); background:var(--panel2);
+  border:1px solid var(--line); border-radius:var(--radius); padding:5px 10px; cursor:pointer;
+  transition:border-color .15s,color .15s,background .15s;}
+button:hover{border-color:var(--accent-dim);}
+button:active{transform:translateY(1px);}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
+button.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600;}
+button.danger:hover{border-color:var(--bad); color:var(--bad);}
+input,select{font-family:inherit; font-size:12px; color:var(--txt); background:var(--bg2);
+  border:1px solid var(--line); border-radius:var(--radius); padding:4px 7px;}
+input[type="color"]{padding:1px; width:34px; height:24px; cursor:pointer;}
+.file-hidden{display:none;}
+
+/* ---------- header ---------- */
+#topbar{display:flex; align-items:center; gap:12px; padding:0 14px; height:52px; flex:none;
+  background:var(--panel); border-bottom:1px solid var(--line); z-index:20; flex-wrap:wrap;}
+.logo{display:flex; align-items:baseline; gap:8px; user-select:none;}
+.logo b{font-size:15px; letter-spacing:.13em; color:var(--accent);}
+.logo span{font-size:10px; color:var(--txt-faint); letter-spacing:.08em;}
+.local-badge{font-size:9px; letter-spacing:.1em; color:var(--ok); border:1px solid var(--ok);
+  border-radius:3px; padding:2px 6px; user-select:none;}
+#topbar .spacer{flex:1;}
+.dataset-select{display:flex; align-items:center; gap:6px;}
+.dataset-select select{min-width:180px; max-width:260px;}
+
+/* ---------- layout ---------- */
+#main{flex:1; display:grid; grid-template-columns:236px 1fr; min-height:0;}
+#sidebar{grid-column:1; background:var(--panel); border-right:1px solid var(--line); overflow-y:auto; min-height:0; display:flex; flex-direction:column;}
+#sidebar h3{font-size:10px; letter-spacing:.14em; color:var(--txt-faint); padding:10px 12px 6px; font-weight:600;}
+.ds-item{padding:7px 12px; cursor:pointer; border-left:3px solid transparent; display:flex; align-items:center; gap:6px; min-width:0;}
+.ds-item:hover{background:var(--bg2);}
+.ds-item.sel{background:var(--bg2); border-left-color:var(--accent);}
+.ds-item .nm{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600;}
+.ds-item .meta{font-size:10px; color:var(--txt-faint); white-space:nowrap;}
+.ds-item .del{font-size:11px; color:var(--txt-faint); padding:0 3px;}
+.ds-item .del:hover{color:var(--bad);}
+.col-item{display:flex; align-items:center; gap:7px; padding:5px 12px; cursor:pointer; min-width:0;}
+.col-item:hover{background:var(--bg2);}
+.col-item .ty{width:8px; height:8px; border-radius:2px; flex:none; background:var(--txt-faint);}
+.col-item .nm{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.col-item .bd{font-size:9px; color:var(--txt-faint); border:1px solid var(--line-soft); border-radius:3px; padding:0 4px;}
+#sidebar .hint{padding:8px 12px; font-size:10px; color:var(--txt-faint); line-height:1.6;}
+#sidebar .btn-pad{padding:10px 12px; margin-top:auto;}
+#sidebar .btn-pad button{width:100%;}
+
+#content{grid-column:2; display:flex; flex-direction:column; min-width:0; min-height:0;}
+#tabs{display:flex; gap:2px; padding:8px 14px 0; background:var(--bg2); border-bottom:1px solid var(--line); flex:none;}
+#tabs button{border:1px solid transparent; border-bottom:none; background:transparent; color:var(--txt-dim);
+  border-radius:4px 4px 0 0; padding:7px 14px;}
+#tabs button.on{background:var(--panel); color:var(--txt); border-color:var(--line); font-weight:600;}
+.tabpane{flex:1; overflow:auto; display:none; min-height:0; padding:14px; flex-direction:column; gap:12px;}
+.tabpane.on{display:flex;}
+
+/* ---------- explore ---------- */
+.toolbar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; flex:none;}
+.toolbar .search{width:220px;}
+.toolbar .mini{font-size:10px; color:var(--txt-faint);}
+#filter-chips{display:flex; gap:6px; flex-wrap:wrap;}
+.chip{display:inline-flex; align-items:center; gap:5px; font-size:11px; background:var(--panel2);
+  border:1px solid var(--line); border-radius:12px; padding:2px 9px;}
+.chip b{color:var(--accent);}
+.chip .x{cursor:pointer; color:var(--txt-faint);}
+.chip .x:hover{color:var(--bad);}
+#table-scroll{flex:1; overflow:auto; min-height:0; border:1px solid var(--line); border-radius:var(--radius); background:var(--bg2);}
+table.data{border-collapse:collapse; font-size:12px; min-width:100%;}
+table.data th{position:sticky; top:0; background:var(--panel); color:var(--txt-dim); font-weight:600;
+  padding:6px 10px; text-align:left; border-bottom:2px solid var(--line); white-space:nowrap; cursor:pointer; user-select:none; z-index:2;}
+table.data th .ty-dot{display:inline-block; width:7px; height:7px; border-radius:2px; margin-right:5px; vertical-align:1px;}
+table.data th .arr{color:var(--accent); font-size:10px; margin-left:3px;}
+table.data td{padding:4px 10px; border-bottom:1px solid var(--line-soft); white-space:nowrap; max-width:280px;
+  overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums;}
+table.data tr:hover td{background:rgba(63,184,175,.05);}
+table.data td.null{color:var(--txt-faint); font-style:italic;}
+table.data td.num{text-align:right;}
+#pager{display:flex; align-items:center; gap:8px; flex:none; font-size:11px; color:var(--txt-dim);}
+#pager button{padding:3px 9px;}
+
+/* ---------- cards / stats ---------- */
+.cards{display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:12px;}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px;}
+.card h4{font-size:12px; margin-bottom:2px; display:flex; align-items:center; gap:6px;}
+.card .sub{font-size:10px; color:var(--txt-faint); margin-bottom:8px;}
+.stat-grid{display:grid; grid-template-columns:1fr 1fr; gap:3px 14px; font-size:11px;}
+.stat-grid .k{color:var(--txt-dim);}
+.stat-grid .v{text-align:right; font-family:var(--font-mono); font-variant-numeric:tabular-nums;}
+.def-note{font-size:10px; color:var(--txt-faint); line-height:1.7; background:var(--bg2);
+  border:1px solid var(--line-soft); border-radius:var(--radius); padding:10px 12px; flex:none;}
+.def-note b{color:var(--txt-dim);}
+#corr-wrap{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:12px;}
+#corr-wrap h4{font-size:12px; margin-bottom:8px;}
+
+/* ---------- chart builder ---------- */
+#chart-builder{display:grid; grid-template-columns:250px 1fr; gap:12px; flex:1; min-height:0;}
+#chart-controls{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:12px; overflow-y:auto;}
+#chart-controls .frow{display:flex; align-items:center; gap:8px; margin-bottom:8px;}
+#chart-controls .frow label{width:88px; flex:none; font-size:11px; color:var(--txt-dim);}
+#chart-controls .frow select,#chart-controls .frow input{flex:1; min-width:0;}
+#chart-stage{background:var(--bg2); border:1px solid var(--line); border-radius:var(--radius); min-height:380px; position:relative; overflow:auto;}
+#chart-stage svg{display:block;}
+#dashboard-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:12px;}
+.dash-card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:10px;}
+.dash-card .head{display:flex; align-items:center; gap:8px; margin-bottom:6px;}
+.dash-card .head b{flex:1; font-size:12px; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.dash-card .body{background:var(--bg2); border-radius:var(--radius); min-height:220px; overflow:hidden;}
+
+/* ---------- report / modal / toast ---------- */
+#report-pane{background:var(--bg2); border:1px solid var(--line); border-radius:var(--radius); padding:16px; overflow:auto;}
+#report-pane h1{font-size:18px; margin-bottom:4px;}
+#report-pane h2{font-size:14px; margin:14px 0 6px; color:var(--accent);}
+#report-pane table{border-collapse:collapse; font-size:11px; margin:6px 0;}
+#report-pane th,#report-pane td{border:1px solid var(--line); padding:3px 8px;}
+#report-pane th{background:var(--panel); text-align:left;}
+.modal-back{position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:90;}
+.modal{background:var(--panel); border:1px solid var(--line); border-radius:6px; width:min(520px,92vw); max-height:82vh; overflow-y:auto; padding:18px 20px;}
+.modal h2{font-size:14px; margin-bottom:10px; color:var(--accent);}
+.modal .row{display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid var(--line-soft);}
+.modal .row b{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12px;}
+.modal .row .meta{font-size:10px; color:var(--txt-faint); white-space:nowrap;}
+.modal .modal-body{font-size:12px; line-height:1.8; color:var(--txt-dim);}
+.modal kbd{font-family:var(--font-mono); background:var(--bg2); border:1px solid var(--line); border-radius:3px; padding:0 5px; font-size:11px; color:var(--txt);}
+.modal .btn-row{margin-top:14px; display:flex; justify-content:flex-end; gap:8px;}
+#toasts{position:fixed; right:16px; bottom:16px; display:flex; flex-direction:column; gap:8px; z-index:100;}
+.toast{background:var(--panel2); border:1px solid var(--line); border-left:3px solid var(--accent);
+  border-radius:var(--radius); padding:9px 14px; font-size:12px; max-width:360px; box-shadow:0 6px 20px rgba(0,0,0,.35); animation:toast-in .2s ease;}
+.toast.err{border-left-color:var(--bad);}
+.toast.ok{border-left-color:var(--ok);}
+@keyframes toast-in{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:none;}}
+#drop-overlay{position:fixed; inset:0; background:rgba(16,20,24,.82); display:none; align-items:center; justify-content:center; z-index:95;
+  border:3px dashed var(--accent); pointer-events:none;}
+#drop-overlay.show{display:flex;}
+#drop-overlay .msg{font-size:18px; letter-spacing:.1em; color:var(--accent);}
+#busy{position:fixed; inset:0; background:rgba(16,20,24,.6); display:none; align-items:center; justify-content:center; z-index:96; flex-direction:column; gap:12px;}
+#busy.show{display:flex;}
+.spinner{width:34px; height:34px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+@media (max-width:880px){
+  #main{grid-template-columns:190px 1fr;}
+  #chart-builder{grid-template-columns:1fr;}
+  #chart-controls{max-height:220px;}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none !important; transition:none !important;}}
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="logo"><b>STATFORGE</b><span>LOCAL DATA LAB</span></div>
+  <span class="local-badge">100% LOCAL</span>
+  <div class="spacer"></div>
+  <div class="dataset-select">
+    <label for="ds-select" style="font-size:10px;color:var(--txt-faint);letter-spacing:.1em;">DATA</label>
+    <select id="ds-select"></select>
+  </div>
+  <button id="btn-load-file">ファイル読込</button>
+  <button id="btn-sample">サンプル</button>
+  <button id="btn-project-save">プロジェクト保存</button>
+  <button id="btn-project-open">プロジェクト読込</button>
+  <button id="btn-report">レポート出力</button>
+  <button id="btn-help">?</button>
+  <input id="file-input" type="file" accept=".csv,.tsv,.json,.xml,text/csv,text/tab-separated-values,application/json,text/xml" multiple class="file-hidden">
+</header>
+
+<div id="main">
+  <aside id="sidebar">
+    <h3>DATASETS</h3>
+    <div id="ds-list"></div>
+    <h3>COLUMNS</h3>
+    <div id="col-list"></div>
+    <p class="hint">列名をクリックで統計タブへ。チェックでグラフの対象列を切り替えられます。</p>
+    <div class="btn-pad"><button id="btn-export-csv">表示中のデータをCSV出力</button></div>
+  </aside>
+
+  <div id="content">
+    <nav id="tabs">
+      <button data-tab="explore" class="on">探索</button>
+      <button data-tab="stats">統計</button>
+      <button data-tab="charts">可視化</button>
+      <button data-tab="dashboard">ダッシュボード</button>
+      <button data-tab="report">レポート</button>
+    </nav>
+
+    <section id="pane-explore" class="tabpane on">
+      <div class="toolbar">
+        <input id="search-box" class="search" type="search" placeholder="キーワード検索（全列）">
+        <button id="btn-add-filter">列フィルタ追加</button>
+        <button id="btn-missing-report">欠損値レポート</button>
+        <button id="btn-dup-check">重複チェック</button>
+        <span class="mini" id="row-count-label"></span>
+      </div>
+      <div id="filter-chips"></div>
+      <div id="table-scroll"><table class="data" id="data-table"></table></div>
+      <div id="pager">
+        <button id="pg-first">«</button>
+        <button id="pg-prev">‹</button>
+        <span id="pg-label"></span>
+        <button id="pg-next">›</button>
+        <button id="pg-last">»</button>
+        <label style="margin-left:8px;">行/ページ <select id="pg-size"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></label>
+      </div>
+    </section>
+
+    <section id="pane-stats" class="tabpane">
+      <div class="cards" id="stats-cards"></div>
+      <div id="corr-wrap">
+        <h4>相関ヒートマップ（数値列・ピアソン）</h4>
+        <div id="corr-chart"></div>
+      </div>
+      <div class="def-note" id="stat-definitions"></div>
+    </section>
+
+    <section id="pane-charts" class="tabpane">
+      <div id="chart-builder">
+        <div id="chart-controls"></div>
+        <div id="chart-stage"></div>
+      </div>
+      <div class="toolbar" style="flex:none;">
+        <input id="chart-title" type="text" placeholder="グラフタイトル" style="width:220px;">
+        <button id="btn-save-chart">ダッシュボードへ保存</button>
+        <span class="mini" id="chart-note"></span>
+      </div>
+    </section>
+
+    <section id="pane-dashboard" class="tabpane">
+      <div class="toolbar" style="flex:none;">
+        <span class="mini" id="dash-count"></span>
+      </div>
+      <div id="dashboard-grid"></div>
+    </section>
+
+    <section id="pane-report" class="tabpane">
+      <div class="toolbar" style="flex:none;">
+        <button id="btn-report-generate">レポートを生成</button>
+        <button id="btn-report-download">HTMLダウンロード</button>
+      </div>
+      <div id="report-pane"><p style="color:var(--txt-faint);font-size:12px;">「レポートを生成」で現在のデータセットとダッシュボードのグラフからHTMLレポートを作成します。</p></div>
+    </section>
+  </div>
+</div>
+
+<div id="drop-overlay"><div class="msg">CSV / TSV / JSON / XML をドロップ</div></div>
+<div id="busy"><div class="spinner"></div><div style="font-size:12px;color:var(--txt-dim);" id="busy-msg">解析中…</div></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<input id="file-project" type="file" accept=".json,application/json" class="file-hidden">
+
+<script id="stat-core">
+/* =====================================================================
+   STATFORGE core — DOM非依存の純粋ロジック層
+   （型推定、CSV/TSV/JSON/XMLパーサ、統計計算、サニタイズ）
+   ===================================================================== */
+(function (global) {
+  'use strict';
+
+  const TYPE_COLORS = { number: '#3fb8af', string: '#c9a24b', date: '#5b9bd5', boolean: '#9a7fd1', mixed: '#d96459' };
+  const MISSING_STRINGS = new Set(['', 'na', 'n/a', 'null', 'none', '-', '--', 'nan', 'undefined']);
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function num(v, fallback) { const n = Number(v); return isFinite(n) ? n : fallback; }
+  function round(v, d) {
+    const p = Math.pow(10, d === undefined ? 6 : d);
+    return Math.round(v * p) / p;
+  }
+
+  /* ---------- 値の分類 ---------- */
+  function classifyValue(raw) {
+    if (raw === null || raw === undefined) return { kind: 'null', value: null };
+    if (typeof raw === 'number') return { kind: 'number', value: isFinite(raw) ? raw : null };
+    if (typeof raw === 'boolean') return { kind: 'boolean', value: raw };
+    const s = String(raw).trim();
+    if (MISSING_STRINGS.has(s.toLowerCase())) return { kind: 'null', value: null };
+    if (s === 'true') return { kind: 'boolean', value: true };
+    if (s === 'false') return { kind: 'boolean', value: false };
+    if (s !== '' && isFinite(Number(s)) && /^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) {
+      return { kind: 'number', value: Number(s) };
+    }
+    if (/^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?(Z|[+-]\d{2}:?\d{2})?$/.test(s)) {
+      return { kind: 'date', value: s };
+    }
+    return { kind: 'string', value: s };
+  }
+
+  /* ---------- 列の型推定 ---------- */
+  function inferColumn(values) {
+    let missing = 0, numbers = 0, strings = 0, dates = 0, bools = 0, total = 0;
+    const seen = new Map();
+    for (const raw of values) {
+      const c = classifyValue(raw);
+      total++;
+      if (c.kind === 'null') { missing++; continue; }
+      if (c.kind === 'number') numbers++;
+      else if (c.kind === 'date') dates++;
+      else if (c.kind === 'boolean') bools++;
+      else strings++;
+      const key = c.kind === 'number' ? 'n' + c.value : String(c.value);
+      seen.set(key, (seen.get(key) || 0) + 1);
+    }
+    const filled = total - missing;
+    let type = 'string';
+    if (filled === 0) type = 'string';
+    else if (numbers === filled) type = 'number';
+    else if (dates === filled) type = 'date';
+    else if (bools === filled) type = 'boolean';
+    else if (filled > 0 && numbers / filled >= 0.9) type = 'mixed';
+    let uniqueCount = seen.size;
+    let topValue = null, topCount = 0;
+    for (const [k, cnt] of seen) {
+      if (cnt > topCount) { topCount = cnt; topValue = k; }
+    }
+    return { type, missing, uniqueCount, topValue, topCount, filled, total };
+  }
+
+  function inferColumns(headers, rows) {
+    return headers.map((h, ci) => {
+      const vals = new Array(rows.length);
+      for (let ri = 0; ri < rows.length; ri++) vals[ri] = rows[ri][ci];
+      const info = inferColumn(vals);
+      return { key: h, label: h, type: info.type, missing: info.missing };
+    });
+  }
+
+  function numericValues(rows, colIndex) {
+    const out = [];
+    for (const row of rows) {
+      const c = classifyValue(row[colIndex]);
+      if (c.kind === 'number') out.push(c.value);
+    }
+    return out;
+  }
+
+  /* ---------- CSV / TSV パーサ ---------- */
+  function parseDelimited(text, delimiter) {
+    const d = delimiter || ',';
+    const rows = [];
+    let field = '', record = [], inQuotes = false;
+    const s = String(text);
+    let i = 0;
+    const pushField = () => { record.push(field); field = ''; };
+    const pushRecord = () => {
+      pushField();
+      if (record.length > 1 || record[0] !== '') rows.push(record);
+      record = [];
+    };
+    while (i < s.length) {
+      const ch = s[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (s[i + 1] === '"') { field += '"'; i += 2; continue; }
+          inQuotes = false; i++; continue;
+        }
+        field += ch; i++; continue;
+      }
+      if (ch === '"') { inQuotes = true; i++; continue; }
+      if (ch === d) { pushField(); i++; continue; }
+      if (ch === '\r') { if (s[i + 1] === '\n') i++; pushRecord(); i++; continue; }
+      if (ch === '\n') { pushRecord(); i++; continue; }
+      field += ch; i++;
+    }
+    if (field !== '' || record.length > 0) pushRecord();
+    if (rows.length === 0) return { headers: [], rows: [] };
+    const headers = rows[0].map((h, idx) => (String(h).trim() || '列' + (idx + 1)));
+    const data = rows.slice(1).map((r) => {
+      const out = new Array(headers.length).fill(null);
+      for (let ci = 0; ci < headers.length; ci++) {
+        if (ci < r.length) {
+          const raw = r[ci];
+          out[ci] = raw === '' ? null : raw;
+        }
+      }
+      return out;
+    });
+    return { headers, rows: data };
+  }
+  const parseCSV = (text) => parseDelimited(text, ',');
+  const parseTSV = (text) => parseDelimited(text, '\t');
+
+  /* ---------- JSON パーサ ---------- */
+  function parseJSONTable(text) {
+    const data = JSON.parse(text);
+    let records = null;
+    if (Array.isArray(data)) records = data;
+    else if (data && typeof data === 'object') {
+      for (const k of Object.keys(data)) {
+        if (Array.isArray(data[k]) && data[k].length > 0 && typeof data[k][0] === 'object') { records = data[k]; break; }
+      }
+    }
+    if (!records) throw new Error('オブジェクト配列が見つかりません');
+    const headers = [];
+    for (const rec of records) {
+      if (rec && typeof rec === 'object') {
+        for (const k of Object.keys(rec)) if (!headers.includes(k)) headers.push(k);
+      }
+    }
+    if (!headers.length) throw new Error('レコードにフィールドがありません');
+    const rows = records.map((rec) => headers.map((h) => {
+      if (!rec || typeof rec !== 'object' || !(h in rec)) return null;
+      const v = rec[h];
+      if (v === null || v === undefined) return null;
+      if (typeof v === 'object') return JSON.stringify(v);
+      return v;
+    }));
+    return { headers, rows };
+  }
+
+  /* ---------- XML パーサ（繰り返し要素をテーブル化） ---------- */
+  function parseXMLTable(text) {
+    const s = String(text).replace(/<\?[\s\S]*?\?>/g, '').replace(/<!--[\s\S]*?-->/g, '');
+    const rootMatch = s.match(/<([A-Za-z_][\w.-]*)[^>]*>([\s\S]*)<\/\1>/);
+    if (!rootMatch) throw new Error('XMLルート要素が見つかりません');
+    const body = rootMatch[2];
+    const counts = new Map();
+    const re = /<([A-Za-z_][\w.-]*)((?:\s+[\w.-]+="[^"]*")*)\s*(\/>|>([\s\S]*?)<\/\1>)/g;
+    let m;
+    while ((m = re.exec(body)) !== null) {
+      if (m[4] !== undefined) counts.set(m[1], (counts.get(m[1]) || 0) + 1);
+    }
+    if (counts.size === 0) throw new Error('XMLに子要素が見つかりません');
+    let recordTag = null, best = 0;
+    for (const [tag, cnt] of counts) if (cnt > best) { best = cnt; recordTag = tag; }
+    const fieldRe = new RegExp('<(' + recordTag + ')((?:\\s+[\\w.-]+="[^"]*")*)\\s*>([\\s\\S]*?)</' + recordTag + '>', 'g');
+    const records = [];
+    let fm;
+    while ((fm = fieldRe.exec(body)) !== null) {
+      const inner = fm[3];
+      const fields = {};
+      const fRe = /<([A-Za-z_][\w.-]*)[^>]*>([\s\S]*?)<\/\1>/g;
+      let f;
+      while ((f = fRe.exec(inner)) !== null) {
+        const val = f[2].trim();
+        fields[f[1]] = val === '' ? null : val;
+      }
+      const attrRe = /([\w.-]+)="([^"]*)"/g;
+      let a;
+      while ((a = attrRe.exec(fm[2])) !== null) {
+        fields['@' + a[1]] = a[2] === '' ? null : a[2];
+      }
+      records.push(fields);
+    }
+    if (!records.length) throw new Error('レコード要素「' + recordTag + '」が空です');
+    const headers = [];
+    for (const rec of records) for (const k of Object.keys(rec)) if (!headers.includes(k)) headers.push(k);
+    return {
+      headers,
+      rows: records.map((rec) => headers.map((h) => (h in rec ? rec[h] : null)))
+    };
+  }
+
+  function detectFormat(filename, text) {
+    const ext = (filename || '').toLowerCase().split('.').pop();
+    if (ext === 'csv') return 'csv';
+    if (ext === 'tsv' || ext === 'tab') return 'tsv';
+    if (ext === 'json') return 'json';
+    if (ext === 'xml') return 'xml';
+    const head = text.slice(0, 200).trim();
+    if (head.startsWith('{') || head.startsWith('[')) return 'json';
+    if (head.startsWith('<')) return 'xml';
+    if (head.includes('\t')) return 'tsv';
+    return 'csv';
+  }
+
+  function parseTable(text, format) {
+    switch (format) {
+      case 'json': return parseJSONTable(text);
+      case 'xml': return parseXMLTable(text);
+      case 'tsv': return parseTSV(text);
+      default: return parseCSV(text);
+    }
+  }
+
+  /* ---------- 統計量（定義はREADME/UIに明記） ---------- */
+  function mean(xs) { return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; }
+  function median(xs) { return quantile(xs, 0.5); }
+  function quantile(xsSorted, q) {
+    if (!xsSorted.length) return null;
+    const pos = (xsSorted.length - 1) * q;
+    const base = Math.floor(pos);
+    const rest = pos - base;
+    if (base + 1 < xsSorted.length) return xsSorted[base] + rest * (xsSorted[base + 1] - xsSorted[base]);
+    return xsSorted[base];
+  }
+  function quartiles(xs) {
+    if (!xs.length) return null;
+    const s = [...xs].sort((a, b) => a - b);
+    return { q1: quantile(s, 0.25), q2: quantile(s, 0.5), q3: quantile(s, 0.75) };
+  }
+  function modes(xs) {
+    if (!xs.length) return [];
+    const counts = new Map();
+    for (const x of xs) counts.set(x, (counts.get(x) || 0) + 1);
+    let max = 0;
+    for (const c of counts.values()) if (c > max) max = c;
+    if (max === 1 && xs.length > 1) return [];
+    const out = [];
+    for (const [v, c] of counts) if (c === max) out.push(v);
+    out.sort((a, b) => (typeof a === 'string' ? String(a).localeCompare(String(b)) : a - b));
+    return out;
+  }
+  function variance(xs) {
+    const n = xs.length;
+    if (n < 2) return null;
+    const m = mean(xs);
+    let ss = 0;
+    for (const x of xs) ss += (x - m) * (x - m);
+    return ss / (n - 1);
+  }
+  function stdDev(xs) {
+    const v = variance(xs);
+    return v === null ? null : Math.sqrt(v);
+  }
+  function pearson(xs, ys) {
+    const n = Math.min(xs.length, ys.length);
+    if (n < 2) return null;
+    let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+    for (let i = 0; i < n; i++) {
+      const x = xs[i], y = ys[i];
+      sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
+    }
+    const cov = n * sxy - sx * sy;
+    const vx = n * sxx - sx * sx;
+    const vy = n * syy - sy * sy;
+    if (vx <= 0 || vy <= 0) return null;
+    return cov / Math.sqrt(vx * vy);
+  }
+  function rankArray(xs) {
+    const idx = xs.map((v, i) => [v, i]).sort((a, b) => a[0] - b[0]);
+    const ranks = new Array(xs.length);
+    let i = 0;
+    while (i < idx.length) {
+      let j = i;
+      while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++;
+      const avg = (i + j) / 2 + 1;
+      for (let k = i; k <= j; k++) ranks[idx[k][1]] = avg;
+      i = j + 1;
+    }
+    return ranks;
+  }
+  function spearman(xs, ys) {
+    const n = Math.min(xs.length, ys.length);
+    if (n < 2) return null;
+    return pearson(rankArray(xs.slice(0, n)), rankArray(ys.slice(0, n)));
+  }
+  function outliersIQR(xs) {
+    const q = quartiles(xs);
+    if (!q) return { indices: [], values: [], bounds: null };
+    const iqr = q.q3 - q.q1;
+    const lo = q.q1 - 1.5 * iqr;
+    const hi = q.q3 + 1.5 * iqr;
+    const indices = [];
+    const values = [];
+    for (let i = 0; i < xs.length; i++) {
+      if (xs[i] < lo || xs[i] > hi) { indices.push(i); values.push(xs[i]); }
+    }
+    return { indices, values, bounds: { lo, hi, q1: q.q1, q3: q.q3 } };
+  }
+  function histogram(xs, binCount) {
+    if (!xs.length) return { bins: [], binWidth: 0, min: null, max: null };
+    const n = clamp(Math.round(binCount || 10), 2, 100);
+    let min = Infinity, max = -Infinity;
+    for (const x of xs) { if (x < min) min = x; if (x > max) max = x; }
+    if (min === max) { min -= 0.5; max += 0.5; }
+    const width = (max - min) / n;
+    const bins = new Array(n).fill(0);
+    for (const x of xs) {
+      let bi = Math.floor((x - min) / width);
+      if (bi >= n) bi = n - 1;
+      if (bi < 0) bi = 0;
+      bins[bi]++;
+    }
+    return {
+      bins: bins.map((count, i) => ({ from: min + i * width, to: min + (i + 1) * width, count })),
+      binWidth: width, min, max
+    };
+  }
+  function frequency(rows, colIndex) {
+    const counts = new Map();
+    for (const row of rows) {
+      const c = classifyValue(row[colIndex]);
+      const k = c.kind === 'null' ? '（欠損）' : String(c.value);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }
+  function summarizeColumn(rows, colIndex, type) {
+    const info = { n: rows.length };
+    const values = [];
+    let missing = 0;
+    for (const row of rows) {
+      const c = classifyValue(row[colIndex]);
+      if (c.kind === 'null') missing++;
+      else values.push(c);
+    }
+    info.missing = missing;
+    info.missingPct = rows.length ? round(missing / rows.length * 100, 1) : 0;
+    if (type === 'number' || type === 'mixed') {
+      const nums = values.filter((c) => c.kind === 'number').map((c) => c.value);
+      info.numericCount = nums.length;
+      const s = [...nums].sort((a, b) => a - b);
+      info.min = s.length ? s[0] : null;
+      info.max = s.length ? s[s.length - 1] : null;
+      info.mean = mean(nums);
+      info.median = median(nums);
+      info.modes = modes(nums).slice(0, 5);
+      info.variance = variance(nums);
+      info.stdDev = stdDev(nums);
+      info.quartiles = quartiles(nums);
+      info.outliers = outliersIQR(nums);
+      info.sum = nums.length ? nums.reduce((a, b) => a + b, 0) : null;
+    } else if (type === 'date') {
+      const ds = values.map((c) => String(c.value)).sort();
+      info.min = ds[0] || null;
+      info.max = ds[ds.length - 1] || null;
+      info.uniqueCount = new Set(ds).size;
+    } else {
+      const freq = new Map();
+      for (const c of values) {
+        const k = String(c.value);
+        freq.set(k, (freq.get(k) || 0) + 1);
+      }
+      info.uniqueCount = freq.size;
+      info.top = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+    }
+    return info;
+  }
+
+  /* ---------- 欠損・重複 ---------- */
+  function missingReport(headers, rows) {
+    return headers.map((h, ci) => {
+      let count = 0;
+      const rowIdx = [];
+      for (let ri = 0; ri < rows.length; ri++) {
+        if (rows[ri][ci] === null || rows[ri][ci] === undefined) { count++; if (rowIdx.length < 50) rowIdx.push(ri); }
+      }
+      return { column: h, count, pct: rows.length ? round(count / rows.length * 100, 1) : 0, sampleRows: rowIdx };
+    });
+  }
+  function duplicateReport(headers, rows) {
+    const seen = new Map();
+    const dupIndices = [];
+    for (let ri = 0; ri < rows.length; ri++) {
+      const key = JSON.stringify(rows[ri]);
+      if (seen.has(key)) {
+        dupIndices.push(ri);
+        if (seen.get(key).length < 50) seen.get(key).push(ri);
+      } else {
+        seen.set(key, [ri]);
+      }
+    }
+    const groups = [];
+    for (const idxList of seen.values()) {
+      if (idxList.length > 1) groups.push(idxList);
+      if (groups.length >= 50) break;
+    }
+    return { duplicateCount: dupIndices.length, uniqueRowCount: seen.size, sampleGroups: groups };
+  }
+  function dedupeRows(headers, rows) {
+    const seen = new Set();
+    const out = [];
+    for (const row of rows) {
+      const key = JSON.stringify(row);
+      if (!seen.has(key)) { seen.add(key); out.push(row); }
+    }
+    return out;
+  }
+
+  /* ---------- グループ集計 ---------- */
+  function aggregate(rows, groupIdx, valueIdx, agg) {
+    const groups = new Map();
+    for (const row of rows) {
+      const gc = classifyValue(row[groupIdx]);
+      const k = gc.kind === 'null' ? '（欠損）' : String(gc.value);
+      if (!groups.has(k)) groups.set(k, { count: 0, vals: [] });
+      const g = groups.get(k);
+      g.count++;
+      if (valueIdx >= 0) {
+        const vc = classifyValue(row[valueIdx]);
+        if (vc.kind === 'number') g.vals.push(vc.value);
+      }
+    }
+    const out = [];
+    for (const [key, g] of groups) {
+      const vals = g.vals;
+      let v;
+      if (agg === 'count') v = g.count;
+      else if (!vals.length) v = null;
+      else if (agg === 'sum') v = vals.reduce((a, b) => a + b, 0);
+      else if (agg === 'mean') v = mean(vals);
+      else if (agg === 'median') v = median(vals);
+      else if (agg === 'min') v = Math.min(...vals);
+      else if (agg === 'max') v = Math.max(...vals);
+      else v = vals.length;
+      out.push({ key, value: v });
+    }
+    out.sort((a, b) => (typeof a.key === 'string' && typeof b.key === 'string')
+      ? a.key.localeCompare(b.key, undefined, { numeric: true })
+      : a.key - b.key);
+    return out;
+  }
+
+  /* ---------- サンプルデータ（決定論的） ---------- */
+  function lcg(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+  function makeSampleDataset() {
+    const rand = lcg(20261212);
+    const regions = ['北海道', '東北', '関東', '中部', '関西', '九州'];
+    const categories = ['家電', '食品', '衣料', '書籍', '家具'];
+    const headers = ['日付', '地域', 'カテゴリ', '売上', '数量', '利益率'];
+    const rows = [];
+    let day = new Date(Date.UTC(2026, 9, 1)).getTime();
+    for (let i = 0; i < 180; i++) {
+      const date = new Date(day + Math.floor(i / 3) * 86400000);
+      const iso = date.toISOString().slice(0, 10);
+      const region = regions[Math.floor(rand() * regions.length)];
+      const cat = categories[Math.floor(rand() * categories.length)];
+      const base = 3000 + Math.floor(rand() * 27000);
+      const qty = 1 + Math.floor(rand() * 12);
+      const margin = Math.round((0.05 + rand() * 0.35) * 1000) / 1000;
+      const sales = i === 42 ? null : base;
+      const units = i === 77 ? null : qty;
+      rows.push([iso, region, cat, sales, units, margin]);
+    }
+    return { headers, rows };
+  }
+
+  /* ---------- プロジェクトのサニタイズ ---------- */
+  function sanitizeDataset(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('データセットが不正です');
+    const headers = (Array.isArray(raw.headers) ? raw.headers : [])
+      .map((h, i) => String(h || '列' + (i + 1)).slice(0, 64));
+    if (!headers.length) throw new Error('ヘッダがありません');
+    const rows = [];
+    if (Array.isArray(raw.rows)) {
+      for (const r of raw.rows.slice(0, 500000)) {
+        if (!Array.isArray(r)) continue;
+        const row = new Array(headers.length).fill(null);
+        for (let ci = 0; ci < headers.length && ci < r.length; ci++) {
+          const v = r[ci];
+          row[ci] = (v === undefined) ? null : v;
+        }
+        rows.push(row);
+      }
+    }
+    const cols = inferColumns(headers, rows);
+    return {
+      id: String(raw.id || 'ds' + Date.now()),
+      name: String(raw.name || 'dataset').slice(0, 60),
+      createdAt: String(raw.createdAt || new Date().toISOString()),
+      headers,
+      rows,
+      columns: cols
+    };
+  }
+
+  function sanitizeChart(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('グラフ定義が不正です');
+    const types = ['bar', 'line', 'scatter', 'histogram', 'box', 'pie', 'heatmap'];
+    if (!types.includes(raw.type)) throw new Error('未知のグラフ種別: ' + raw.type);
+    return {
+      id: String(raw.id || 'ch' + Date.now()),
+      type: raw.type,
+      datasetId: String(raw.datasetId || ''),
+      x: raw.x === undefined ? null : String(raw.x),
+      y: raw.y === undefined ? null : String(raw.y),
+      agg: ['count', 'sum', 'mean', 'median', 'min', 'max'].includes(raw.agg) ? raw.agg : 'sum',
+      bins: clamp(Math.round(num(raw.bins, 12)), 2, 60),
+      color: /^#[0-9a-fA-F]{6}$/.test(raw.color || '') ? raw.color : '#3fb8af',
+      title: String(raw.title || '無題のグラフ').slice(0, 80)
+    };
+  }
+
+  function toCSV(headers, rows) {
+    const esc = (v) => {
+      if (v === null || v === undefined) return '';
+      const s = String(v);
+      return (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\t')) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const lines = [headers.map(esc).join(',')];
+    for (const row of rows) lines.push(row.map(esc).join(','));
+    return lines.join('\n');
+  }
+
+  const api = {
+    TYPE_COLORS, MISSING_STRINGS,
+    clamp, num, round, classifyValue, inferColumn, inferColumns, numericValues,
+    parseDelimited, parseCSV, parseTSV, parseJSONTable, parseXMLTable, detectFormat, parseTable,
+    mean, median, quantile, quartiles, modes, variance, stdDev, pearson, spearman, rankArray,
+    outliersIQR, histogram, frequency, summarizeColumn, aggregate,
+    missingReport, duplicateReport, dedupeRows,
+    makeSampleDataset, sanitizeDataset, sanitizeChart, toCSV
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.StatCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+
+<script type="module">
+/* =====================================================================
+   STATFORGE UI層 — 状態管理 / Worker / IndexedDB / 描画 / イベント制御
+   （マークアップはindex.html本体のID体系に準拠）
+   ===================================================================== */
+import * as D3 from 'https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm';
+
+const Core = window.StatCore;
+const $ = (id) => document.getElementById(id);
+
+/* ---------- Web Worker（大きいファイルの解析をUIから分離） ---------- */
+let parseWorker = null;
+function getWorker() {
+  if (parseWorker) return parseWorker;
+  try {
+    const src = document.getElementById('stat-core').textContent;
+    const blob = new Blob([src], { type: 'text/javascript' });
+    parseWorker = new Worker(URL.createObjectURL(blob));
+  } catch (e) {
+    parseWorker = null;
+  }
+  return parseWorker;
+}
+function workerParse(text, format) {
+  const w = getWorker();
+  if (!w) {
+    const t = Core.parseTable(text, format);
+    return Promise.resolve({ headers: t.headers, rows: t.rows });
+  }
+  return new Promise((resolve, reject) => {
+    const onMsg = (e) => {
+      if (e.data.op !== 'parse') return;
+      w.removeEventListener('message', onMsg);
+      if (e.data.ok) resolve(e.data.result);
+      else reject(new Error(e.data.error));
+    };
+    w.addEventListener('message', onMsg);
+    w.postMessage({ op: 'parse', text, format });
+  });
+}
+
+/* ---------- IndexedDB（プロジェクト保存） ---------- */
+const DB_NAME = 'statforge';
+const STORE = 'projects';
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbSave(project) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(project);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function idbList() {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbDelete(id) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).delete(id);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/* ---------- 状態管理 ---------- */
+const state = {
+  datasets: [],
+  activeDatasetId: null,
+  filters: [],
+  sortSpec: null,
+  search: '',
+  pageSize: 100,
+  page: 0,
+  charts: [],
+  statCache: new Map(),
+  chartDraft: { type: 'bar', x: null, y: null, agg: 'sum', bins: 12, color: '#3fb8af', title: '' }
+};
+
+function activeDataset() {
+  return state.datasets.find((d) => d.id === state.activeDatasetId) || state.datasets[0] || null;
+}
+function colIndexOf(ds, name) {
+  if (!ds || name === null || name === undefined) return -1;
+  return ds.headers.indexOf(name);
+}
+function toast(msg, kind) {
+  const area = $('toasts');
+  if (!area) return;
+  const el = document.createElement('div');
+  el.className = 'toast' + (kind ? ' ' + kind : '');
+  el.textContent = msg;
+  area.appendChild(el);
+  setTimeout(() => { el.remove(); }, 3800);
+}
+function fmtNum(v) {
+  if (v === null || v === undefined) return '—';
+  if (typeof v !== 'number' || !isFinite(v)) return String(v);
+  const abs = Math.abs(v);
+  if (abs >= 1e9 || (abs !== 0 && abs < 1e-4)) return v.toExponential(3);
+  return v.toLocaleString('ja-JP', { maximumFractionDigits: 4 });
+}
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function showBusy(on, label) {
+  const el = $('busy');
+  if (!el) return;
+  el.classList.toggle('show', !!on);
+  $('busy-msg').textContent = label || '解析中…';
+}
+function showOverlay(on) {
+  $('drop-overlay').classList.toggle('show', !!on);
+}
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/* ---------- 汎用モーダル ---------- */
+function openModal(title, bodyEl, opts) {
+  const back = document.createElement('div');
+  back.className = 'modal-back';
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-label', title);
+  const h = document.createElement('h2');
+  h.textContent = title;
+  modal.appendChild(h);
+  modal.appendChild(bodyEl);
+  const row = document.createElement('div');
+  row.className = 'btn-row';
+  const close = document.createElement('button');
+  close.textContent = '閉じる';
+  close.addEventListener('click', () => back.remove());
+  row.appendChild(close);
+  modal.appendChild(row);
+  back.appendChild(modal);
+  back.addEventListener('click', (e) => { if (e.target === back) back.remove(); });
+  document.body.appendChild(back);
+  return { back, modal };
+}
+function openInfoModal(title, html) {
+  const body = document.createElement('div');
+  body.className = 'modal-body';
+  body.innerHTML = html;
+  return openModal(title, body);
+}
+
+/* ---------- データセット管理 ---------- */
+function addDataset(name, headers, rows, originLabel) {
+  const id = 'ds' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+  const ds = Core.sanitizeDataset({ id, name, headers, rows });
+  ds.origin = originLabel || '';
+  state.datasets.push(ds);
+  state.activeDatasetId = id;
+  state.filters = [];
+  state.sortSpec = null;
+  state.search = '';
+  state.page = 0;
+  state.statCache.clear();
+  return ds;
+}
+
+async function loadFile(file) {
+  showBusy(true, file.name + ' を解析中…');
+  try {
+    const text = await file.text();
+    const format = Core.detectFormat(file.name, text);
+    let headers, rows, viaWorker = false;
+    if (text.length > 2 * 1024 * 1024) {
+      const result = await workerParse(text, format);
+      headers = result.headers; rows = result.rows; viaWorker = true;
+    } else {
+      const t = Core.parseTable(text, format);
+      if (!t.headers.length) throw new Error('ヘッダ行が検出できません');
+      headers = t.headers; rows = t.rows;
+    }
+    addDataset(file.name, headers, rows,
+      format.toUpperCase() + ' / ' + Math.round(file.size / 1024) + 'KB' + (viaWorker ? ' / Worker処理' : ''));
+    toast('読込完了: ' + file.name + '（' + activeDataset().rows.length.toLocaleString('ja-JP') + '行）', 'ok');
+    renderAll();
+  } catch (e) {
+    toast('読込失敗: ' + (e.message || file.name), 'err');
+  } finally {
+    showBusy(false);
+  }
+}
+
+function loadSample() {
+  const s = Core.makeSampleDataset();
+  addDataset('サンプル: 売上トランザクション（欠損あり）', s.headers, s.rows, '内蔵サンプル / 180行 / 意図的欠損2件');
+  renderAll();
+  toast('サンプルデータを読み込みました（売上・数量に欠損2件）', 'ok');
+}
+
+/* ---------- フィルタ・ソート・検索 ---------- */
+function applyPipeline(ds) {
+  if (!ds) return [];
+  let rows = ds.rows;
+  const q = state.search.trim().toLowerCase();
+  if (q) {
+    rows = rows.filter((row) => row.some((v) => String(v ?? '').toLowerCase().includes(q)));
+  }
+  for (const f of state.filters) {
+    const ci = colIndexOf(ds, f.column);
+    if (ci < 0) continue;
+    if (f.kind === 'text') {
+      const vals = new Set(f.values.map(String));
+      rows = rows.filter((row) => vals.has(String(row[ci] ?? '')));
+    } else if (f.kind === 'range') {
+      const lo = f.min === '' ? -Infinity : Number(f.min);
+      const hi = f.max === '' ? Infinity : Number(f.max);
+      rows = rows.filter((row) => {
+        const c = Core.classifyValue(row[ci]);
+        if (c.kind !== 'number') return false;
+        return c.value >= lo && c.value <= hi;
+      });
+    } else if (f.kind === 'nonnull') {
+      rows = rows.filter((row) => row[ci] !== null && row[ci] !== undefined);
+    }
+  }
+  if (state.sortSpec) {
+    const ci = colIndexOf(ds, state.sortSpec.column);
+    const dir = state.sortSpec.dir === 'desc' ? -1 : 1;
+    const isNum = ds.columns[ci] && (ds.columns[ci].type === 'number' || ds.columns[ci].type === 'mixed');
+    rows = [...rows].sort((a, b) => {
+      const va = a[ci], vb = b[ci];
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      if (isNum) return (Core.classifyValue(va).value - Core.classifyValue(vb).value) * dir;
+      return String(va).localeCompare(String(vb), 'ja') * dir;
+    });
+  }
+  return rows;
+}
+
+/* ---------- 描画: サイドバー・トップバー ---------- */
+function renderSidebar() {
+  const list = $('ds-list');
+  list.innerHTML = '';
+  for (const d of state.datasets) {
+    const li = document.createElement('div');
+    li.className = 'ds-item' + (d.id === state.activeDatasetId ? ' sel' : '');
+    const nm = document.createElement('button');
+    nm.className = 'nm';
+    nm.textContent = d.name;
+    nm.title = d.name;
+    nm.addEventListener('click', () => {
+      state.activeDatasetId = d.id;
+      state.filters = [];
+      state.sortSpec = null;
+      state.page = 0;
+      state.statCache.clear();
+      renderAll();
+    });
+    const meta = document.createElement('span');
+    meta.className = 'meta';
+    meta.textContent = d.rows.length.toLocaleString('ja-JP') + '行';
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '×';
+    del.title = 'データセットを削除';
+    del.setAttribute('aria-label', d.name + ' を削除');
+    del.addEventListener('click', () => {
+      state.datasets = state.datasets.filter((x) => x.id !== d.id);
+      state.charts = state.charts.filter((c) => c.datasetId !== d.id);
+      if (state.activeDatasetId === d.id) state.activeDatasetId = state.datasets[0]?.id || null;
+      state.statCache.clear();
+      renderAll();
+      toast('データセットを削除しました');
+    });
+    li.append(nm, meta, del);
+    list.appendChild(li);
+  }
+  const colList = $('col-list');
+  colList.innerHTML = '';
+  const ds = activeDataset();
+  if (ds) {
+    for (let ci = 0; ci < ds.headers.length; ci++) {
+      const col = ds.columns[ci];
+      const li = document.createElement('div');
+      li.className = 'col-item';
+      const dot = document.createElement('span');
+      dot.className = 'ty';
+      dot.style.background = Core.TYPE_COLORS[col.type] || '#888';
+      const nm = document.createElement('span');
+      nm.className = 'nm';
+      nm.textContent = ds.headers[ci];
+      const badge = document.createElement('span');
+      badge.className = 'bd';
+      badge.textContent = col.type + (col.missing ? ' ・欠' + col.missing : '');
+      badge.style.color = Core.TYPE_COLORS[col.type] || '#888';
+      li.append(dot, nm, badge);
+      li.addEventListener('click', () => {
+        switchTab('stats');
+        const sel = $('stat-col-select');
+        if (sel) sel.value = ds.headers[ci];
+        renderStats();
+      });
+      colList.appendChild(li);
+    }
+  }
+  const sel = $('ds-select');
+  sel.innerHTML = state.datasets.map((d) =>
+    '<option value="' + escapeHtml(d.id) + '"' + (d.id === state.activeDatasetId ? ' selected' : '') + '>'
+    + escapeHtml(d.name) + '（' + d.rows.length.toLocaleString('ja-JP') + '行）</option>').join('');
+  $('btn-export-csv').disabled = !ds;
+}
+
+/* ---------- 描画: 探索テーブル ---------- */
+function renderTable() {
+  const ds = activeDataset();
+  const table = $('data-table');
+  const chips = $('filter-chips');
+  chips.innerHTML = '';
+  for (const f of state.filters) {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    const label = f.kind === 'range' ? '<b>' + escapeHtml(f.column) + '</b> ' + (f.min === '' ? '−∞' : escapeHtml(f.min)) + '〜' + (f.max === '' ? '∞' : escapeHtml(f.max))
+      : f.kind === 'nonnull' ? '<b>' + escapeHtml(f.column) + '</b> 欠損以外'
+      : '<b>' + escapeHtml(f.column) + '</b> ' + escapeHtml(f.values.join('|').slice(0, 30));
+    chip.innerHTML = label + '<span class="x" role="button" tabindex="0" aria-label="フィルタ解除">×</span>';
+    chip.querySelector('.x').addEventListener('click', () => {
+      state.filters = state.filters.filter((g) => g !== f);
+      state.page = 0;
+      renderTable();
+    });
+    chips.appendChild(chip);
+  }
+  if (!ds) {
+    table.innerHTML = '<tr><td class="null">データセットがありません。ファイルを読み込むかサンプルを開いてください。</td></tr>';
+    $('row-count-label').textContent = '';
+    $('pg-label').textContent = '';
+    for (const id of ['pg-first', 'pg-prev', 'pg-next', 'pg-last']) $(id).disabled = true;
+    return;
+  }
+  const rows = applyPipeline(ds);
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / state.pageSize));
+  state.page = Math.min(state.page, pages - 1);
+  const start = state.page * state.pageSize;
+  const pageRows = rows.slice(start, start + state.pageSize);
+  let hh = '<thead><tr>';
+  for (let ci = 0; ci < ds.headers.length; ci++) {
+    const col = ds.columns[ci];
+    const arrow = state.sortSpec && state.sortSpec.column === ds.headers[ci] ? '<span class="arr">' + (state.sortSpec.dir === 'asc' ? '▲' : '▼') + '</span>' : '';
+    hh += '<th data-ci="' + ci + '"><span class="ty-dot" style="background:' + (Core.TYPE_COLORS[col.type] || '#888') + '"></span>'
+      + escapeHtml(ds.headers[ci]) + arrow + '</th>';
+  }
+  hh += '</tr></thead><tbody></tbody>';
+  table.innerHTML = hh;
+  const tbody = table.tBodies[0];
+  const frag = document.createDocumentFragment();
+  for (let ri = 0; ri < pageRows.length; ri++) {
+    const tr = document.createElement('tr');
+    for (let ci = 0; ci < ds.headers.length; ci++) {
+      const td = document.createElement('td');
+      const v = pageRows[ri][ci];
+      if (v === null || v === undefined) { td.textContent = '—'; td.classList.add('null'); }
+      else {
+        td.textContent = String(v);
+        if (ds.columns[ci].type === 'number' || ds.columns[ci].type === 'mixed') td.classList.add('num');
+      }
+      tr.appendChild(td);
+    }
+    frag.appendChild(tr);
+  }
+  tbody.appendChild(frag);
+  $('row-count-label').textContent = total.toLocaleString('ja-JP') + ' / ' + ds.rows.length.toLocaleString('ja-JP')
+    + ' 行 ・ ' + ds.headers.length + ' 列';
+  $('pg-label').textContent = 'ページ ' + (state.page + 1) + ' / ' + pages;
+  $('pg-first').disabled = state.page === 0;
+  $('pg-prev').disabled = state.page === 0;
+  $('pg-next').disabled = state.page >= pages - 1;
+  $('pg-last').disabled = state.page >= pages - 1;
+}
+
+/* ---------- 描画: 統計タブ ---------- */
+function renderStats() {
+  const ds = activeDataset();
+  const cards = $('stats-cards');
+  const note = $('stat-definitions');
+  const corr = $('corr-chart');
+  if (!ds) {
+    cards.innerHTML = '<p style="color:var(--txt-faint);font-size:12px;">データセットがありません。</p>';
+    corr.innerHTML = '';
+    note.style.display = 'none';
+    return;
+  }
+  note.style.display = '';
+  note.innerHTML = '<b>統計量の定義</b> ・ 平均 = Σx/n ・ 分散 = 不偏分散 Σ(x−x̄)²/(n−1) ・ 標準偏差 = √分散 ・'
+    + ' 四分位数 = 線形補間（R type-7） ・ 相関 = ピアソンの積率相関（ペア単位・欠損ペアを除外） ・'
+    + ' 外れ値 = Q1−1.5×IQR 未満 または Q3+1.5×IQR 超過 ・'
+    + ' 欠損値 = null / 空文字 / na, n/a, null, none, -, nan, undefined（0に置き換えません）';
+  const sel = $('stat-col-select');
+  let colName;
+  if (!sel) {
+    colName = ds.headers[0];
+  } else {
+    if (sel.dataset.ds !== ds.id) {
+      sel.innerHTML = ds.headers.map((h) => '<option>' + escapeHtml(h) + '</option>').join('');
+      sel.dataset.ds = ds.id;
+    }
+    colName = sel.value || ds.headers[0];
+  }
+  const ci = colIndexOf(ds, colName);
+  const cacheKey = ds.id + ':' + colName;
+  let info = state.statCache.get(cacheKey);
+  if (!info) {
+    info = Core.summarizeColumn(ds.rows, ci, ds.columns[ci].type);
+    state.statCache.set(cacheKey, info);
+  }
+  const col = ds.columns[ci];
+  const numFmt = (v) => (v === null || v === undefined) ? '—' : fmtNum(Math.round(v * 1e6) / 1e6);
+  const card = document.createElement('div');
+  card.className = 'card';
+  let inner = '<h4><span class="ty-dot" style="background:' + (Core.TYPE_COLORS[col.type] || '#888') + '"></span>'
+    + escapeHtml(colName) + '</h4><div class="sub">' + info.n.toLocaleString('ja-JP') + '行 ・ 欠損 '
+    + info.missing + '（' + info.missingPct + '%）・ 型 ' + col.type + '</div><div class="stat-grid">';
+  const kv = (k, v) => '<span class="k">' + k + '</span><span class="v">' + v + '</span>';
+  if (col.type === 'number' || col.type === 'mixed') {
+    inner += kv('最小', numFmt(info.min)) + kv('最大', numFmt(info.max))
+      + kv('平均', numFmt(info.mean)) + kv('中央値', numFmt(info.median))
+      + kv('最頻値', info.modes.length ? info.modes.map(numFmt).join(', ') : 'なし（全値1回）')
+      + kv('合計', numFmt(info.sum))
+      + kv('分散', numFmt(info.variance)) + kv('標準偏差', numFmt(info.stdDev))
+      + kv('Q1（25%）', numFmt(info.quartiles && info.quartiles.q1)) + kv('Q3（75%）', numFmt(info.quartiles && info.quartiles.q3))
+      + kv('IQR', numFmt(info.quartiles ? info.quartiles.q3 - info.quartiles.q1 : null))
+      + kv('外れ値', info.outliers.values.length ? info.outliers.values.length + '件' : '0件');
+  } else if (col.type === 'date') {
+    inner += kv('最小日付', info.min || '—') + kv('最大日付', info.max || '—')
+      + kv('ユニーク数', String(info.uniqueCount)) + kv('欠損', String(info.missing));
+  } else {
+    inner += kv('ユニーク数', String(info.uniqueCount)) + kv('欠損', String(info.missing));
+    for (const [k, c] of (info.top || []).slice(0, 6)) {
+      inner += kv(escapeHtml(String(k).slice(0, 12)), c.toLocaleString('ja-JP'));
+    }
+  }
+  inner += '</div>';
+  card.innerHTML = inner;
+  cards.innerHTML = '';
+  cards.appendChild(card);
+  renderCorrelation(ds);
+}
+function renderCorrelation(ds) {
+  const wrap = $('corr-chart');
+  const numCols = [];
+  for (let ci = 0; ci < ds.headers.length; ci++) {
+    const t = ds.columns[ci].type;
+    if (t === 'number' || t === 'mixed') numCols.push(ci);
+  }
+  if (numCols.length < 2) {
+    wrap.innerHTML = '<p style="color:var(--txt-faint);font-size:11px;">相関ヒートマップには数値列が2つ以上必要です。</p>';
+    return;
+  }
+  const vectors = numCols.map((ci) => {
+    const v = [];
+    for (const row of ds.rows) {
+      const c = Core.classifyValue(row[ci]);
+      if (c.kind === 'number') v.push(c.value);
+    }
+    return v;
+  });
+  const matrix = numCols.map((_, i) => numCols.map((_, j) => i === j ? 1 : Core.pearson(vectors[i], vectors[j])));
+  const size = Math.min(46, Math.max(30, 540 / numCols.length));
+  const w = size * numCols.length + 120, h = size * numCols.length + 70;
+  wrap.innerHTML = '';
+  const svg = D3.create('svg').attr('viewBox', '0 0 ' + w + ' ' + h).attr('width', '100%').node();
+  const g = D3.select(svg);
+  const color = D3.scaleSequential(D3.interpolateRdBu).domain([1, -1]);
+  const axisCss = 'fill:#8d99a6;font-size:10px';
+  for (let i = 0; i < numCols.length; i++) {
+    g.append('text').attr('x', 110).attr('y', 36 + i * size + size / 2)
+      .attr('text-anchor', 'end').attr('style', axisCss)
+      .text(ds.headers[numCols[i]].slice(0, 12));
+    for (let j = 0; j < numCols.length; j++) {
+      const r = matrix[i][j];
+      g.append('rect')
+        .attr('x', 118 + j * size).attr('y', 26 + i * size)
+        .attr('width', size - 2).attr('height', size - 2).attr('rx', 3)
+        .attr('fill', r === null ? '#3a3f4b' : color(r))
+        .append('title').text(ds.headers[numCols[i]] + ' × ' + ds.headers[numCols[j]] + ': ' + (r === null ? '計算不能' : Math.round(r * 1000) / 1000));
+      if (r !== null && size >= 36) {
+        g.append('text').attr('x', 118 + j * size + (size - 2) / 2)
+          .attr('y', 26 + i * size + (size - 2) / 2 + 4)
+          .attr('text-anchor', 'middle').attr('style', 'fill:#101418;font-size:10px;font-weight:600')
+          .text(Math.round(r * 100) / 100);
+      }
+    }
+  }
+  for (let j = 0; j < numCols.length; j++) {
+    const tx = 118 + j * size + size / 2 - 1;
+    g.append('text').attr('x', tx).attr('y', 20).attr('style', axisCss)
+      .attr('transform', 'rotate(-40 ' + tx + ' 20)')
+      .text(ds.headers[numCols[j]].slice(0, 10));
+  }
+  wrap.appendChild(svg);
+}
+
+/* ---------- 可視化: コントロール生成と描画 ---------- */
+function ensureChartControls() {
+  const box = $('chart-controls');
+  if (box.children.length) return;
+  const mkRow = (labelText, id) => {
+    const row = document.createElement('div');
+    row.className = 'frow';
+    const label = document.createElement('label');
+    label.setAttribute('for', id);
+    label.textContent = labelText;
+    const ctrl = document.createElement('select');
+    ctrl.id = id;
+    row.append(label, ctrl);
+    return { row, ctrl };
+  };
+  const t = mkRow('種別', 'chart-type');
+  for (const [v, label] of [['bar', '棒グラフ'], ['line', '折れ線'], ['scatter', '散布図'], ['histogram', 'ヒストグラム'], ['box', '箱ひげ図'], ['pie', '円グラフ'], ['heatmap', '相関ヒートマップ']]) {
+    t.ctrl.appendChild(new Option(label, v));
+  }
+  const x = mkRow('X（区分/値）', 'chart-x');
+  const y = mkRow('Y（値）', 'chart-y');
+  const a = mkRow('集計', 'chart-agg');
+  for (const [v, label] of [['count', '件数'], ['sum', '合計'], ['mean', '平均'], ['median', '中央値'], ['min', '最小'], ['max', '最大']]) {
+    a.ctrl.appendChild(new Option(label, v));
+  }
+  const bRow = document.createElement('div');
+  bRow.className = 'frow';
+  const bLabel = document.createElement('label');
+  bLabel.setAttribute('for', 'chart-bins');
+  bLabel.textContent = 'ビン数';
+  const bins = document.createElement('input');
+  bins.id = 'chart-bins';
+  bins.type = 'number';
+  bins.min = '2';
+  bins.max = '60';
+  bRow.append(bLabel, bins);
+  const cRow = document.createElement('div');
+  cRow.className = 'frow';
+  const cLabel = document.createElement('label');
+  cLabel.setAttribute('for', 'chart-color');
+  cLabel.textContent = '色';
+  const color = document.createElement('input');
+  color.id = 'chart-color';
+  color.type = 'color';
+  cRow.append(cLabel, color);
+  const note = document.createElement('p');
+  note.style.cssText = 'font-size:10px;color:var(--txt-faint);line-height:1.6;margin-top:8px;';
+  note.textContent = 'Yなし＋集計=件数でカテゴリ別件数。ヒストグラム・箱ひげ図はXの数値のみ使用。散布図はX・Yとも数値列。';
+  box.append(t.row, x.row, y.row, a.row, bRow, cRow, note);
+}
+function syncChartControls() {
+  const ds = activeDataset();
+  ensureChartControls();
+  const typeSel = $('chart-type');
+  const xSel = $('chart-x');
+  const ySel = $('chart-y');
+  const aggSel = $('chart-agg');
+  const binsIn = $('chart-bins');
+  const colorIn = $('chart-color');
+  if (!ds) {
+    xSel.innerHTML = ''; ySel.innerHTML = '';
+    $('chart-stage').innerHTML = '<p style="color:var(--txt-faint);font-size:12px;padding:16px;">データセットがありません。</p>';
+    return;
+  }
+  const draft = state.chartDraft;
+  xSel.innerHTML = ds.headers.map((h) => '<option>' + escapeHtml(h) + '</option>').join('');
+  ySel.innerHTML = '<option value="">（なし / 件数）</option>' + ds.headers.map((h) => '<option>' + escapeHtml(h) + '</option>').join('');
+  if (!draft.x || !ds.headers.includes(draft.x)) draft.x = ds.headers[0];
+  if (draft.y && !ds.headers.includes(draft.y)) draft.y = null;
+  typeSel.value = draft.type;
+  xSel.value = draft.x;
+  ySel.value = draft.y || '';
+  aggSel.value = draft.agg;
+  binsIn.value = draft.bins;
+  colorIn.value = draft.color;
+}
+function renderChart() {
+  const ds = activeDataset();
+  if (!ds) return;
+  const draft = state.chartDraft;
+  const stage = $('chart-stage');
+  try {
+    const spec = buildChartSpec(ds, draft);
+    if (!spec) {
+      stage.innerHTML = '<p style="color:var(--txt-faint);font-size:12px;padding:16px;">選択した組み合わせでは描画できません。X/Yと集計方法を確認してください。</p>';
+      $('chart-note').textContent = '';
+      return;
+    }
+    stage.innerHTML = '';
+    const svg = D3.create('svg').attr('width', '100%')
+      .attr('viewBox', '0 0 ' + spec.W + ' ' + spec.H)
+      .attr('role', 'img').attr('aria-label', draft.title || draft.type);
+    drawChart(svg, spec, draft);
+    stage.appendChild(svg.node());
+    $('chart-note').textContent = spec.note || '';
+  } catch (e) {
+    stage.innerHTML = '<p style="color:var(--bad);font-size:12px;padding:16px;">描画エラー: ' + escapeHtml(e.message) + '</p>';
+  }
+}
+
+function buildChartSpec(ds, draft) {
+  const W = 720, H = 430, M = { top: 30, right: 26, bottom: 64, left: 74 };
+  const xCi = colIndexOf(ds, draft.x);
+  const yCi = colIndexOf(ds, draft.y);
+  if (xCi < 0) return null;
+  const xType = ds.columns[xCi].type;
+  if (draft.type === 'heatmap') {
+    const numCols = [];
+    for (let ci = 0; ci < ds.headers.length; ci++) {
+      const t = ds.columns[ci].type;
+      if (t === 'number' || t === 'mixed') numCols.push(ci);
+    }
+    if (numCols.length < 2) return null;
+    return { kind: 'heatmap', numCols, W: Math.max(560, 100 * numCols.length), H: Math.max(460, 80 * numCols.length) };
+  }
+  if (draft.type === 'scatter') {
+    if (yCi < 0) return null;
+    const pts = [];
+    for (const row of ds.rows) {
+      const cx = Core.classifyValue(row[xCi]);
+      const cy = Core.classifyValue(row[yCi]);
+      if (cx.kind === 'number' && cy.kind === 'number') pts.push([cx.value, cy.value]);
+    }
+    if (pts.length < 2) return null;
+    const r = Core.pearson(pts.map((p) => p[0]), pts.map((p) => p[1]));
+    return {
+      kind: 'scatter', pts, W, H, M, xLabel: draft.x, yLabel: draft.y,
+      note: 'n=' + pts.length + '（両列とも数値の行のみ）・ピアソン r=' + (r === null ? '計算不能' : Math.round(r * 1000) / 1000)
+    };
+  }
+  if (draft.type === 'histogram') {
+    if (yCi >= 0) return null;
+    const nums = [];
+    for (const row of ds.rows) {
+      const c = Core.classifyValue(row[xCi]);
+      if (c.kind === 'number') nums.push(c.value);
+    }
+    if (!nums.length) return null;
+    const hist = Core.histogram(nums, draft.bins);
+    return {
+      kind: 'histogram', hist, W, H, M, xLabel: draft.x,
+      note: 'n=' + nums.length + '（数値のみ・欠損と非数値を除外）・ビン幅 ' + Core.round(hist.binWidth, 4)
+    };
+  }
+  if (draft.type === 'box') {
+    const nums = [];
+    for (const row of ds.rows) {
+      const c = Core.classifyValue(row[xCi]);
+      if (c.kind === 'number') nums.push(c.value);
+    }
+    if (nums.length < 4) return null;
+    const out = Core.outliersIQR(nums);
+    return {
+      kind: 'box', nums, W, H, M, xLabel: draft.x,
+      note: 'n=' + nums.length + '・外れ値 ' + out.values.length + '件（1.5×IQR基準）'
+    };
+  }
+  if (draft.type === 'pie') {
+    const freq = Core.frequency(ds.rows, xCi).slice(0, 12);
+    if (!freq.length) return null;
+    const total = Core.frequency(ds.rows, xCi).reduce((a, [, c]) => a + c, 0);
+    return { kind: 'pie', freq, W: 600, H: 460, note: '上位12カテゴリ・全体 ' + total.toLocaleString('ja-JP') + '行' };
+  }
+  const agg = draft.agg;
+  if (yCi < 0 && agg !== 'count') return null;
+  const data = Core.aggregate(ds.rows, xCi, yCi, agg);
+  if (!data.length) return null;
+  const isNumX = xType === 'number' || xType === 'mixed';
+  return {
+    kind: draft.type === 'line' ? 'line' : 'bar', data, isNumX, W, H, M,
+    xLabel: draft.x, yLabel: yCi >= 0 ? draft.y + '（' + agg + '）' : '件数',
+    note: 'グループ数 ' + data.length + '・集計 ' + (yCi >= 0 ? agg : 'count') + '・非数値はグループから除外'
+  };
+}
+
+function drawChart(svg, spec, draft) {
+  const { W, H, M } = spec;
+  const color = draft.color || '#3fb8af';
+  const g = svg.append('g');
+  const axisCss = 'fill:#8d99a6;font-size:11px';
+  if (spec.kind === 'heatmap') {
+    const ds = activeDataset();
+    const size = Math.min(66, Math.max(36, (spec.W - 130) / spec.numCols.length));
+    const vectors = spec.numCols.map((ci) => {
+      const v = [];
+      for (const row of ds.rows) {
+        const c = Core.classifyValue(row[ci]);
+        if (c.kind === 'number') v.push(c.value);
+      }
+      return v;
+    });
+    const scale = D3.scaleSequential(D3.interpolateRdBu).domain([1, -1]);
+    for (let i = 0; i < spec.numCols.length; i++) {
+      g.append('text').attr('x', 118).attr('y', 26 + i * size + size / 2)
+        .attr('text-anchor', 'end').attr('style', axisCss)
+        .text(ds.headers[spec.numCols[i]].slice(0, 14));
+      for (let j = 0; j < spec.numCols.length; j++) {
+        const r = i === j ? 1 : Core.pearson(vectors[i], vectors[j]);
+        g.append('rect')
+          .attr('x', 126 + j * size).attr('y', 16 + i * size)
+          .attr('width', size - 2).attr('height', size - 2).attr('rx', 3)
+          .attr('fill', r === null ? '#3a3f4b' : scale(r));
+        if (r !== null && size >= 42) {
+          g.append('text').attr('x', 126 + j * size + (size - 2) / 2)
+            .attr('y', 16 + i * size + (size - 2) / 2 + 4)
+            .attr('text-anchor', 'middle').attr('style', 'fill:#101418;font-size:11px;font-weight:600')
+            .text(Math.round(r * 100) / 100);
+        }
+      }
+    }
+    for (let j = 0; j < spec.numCols.length; j++) {
+      const tx = 126 + j * size + size / 2 - 1;
+      g.append('text').attr('x', tx).attr('y', 12).attr('style', axisCss)
+        .attr('transform', 'rotate(-40 ' + tx + ' 12)')
+        .text(ds.headers[spec.numCols[j]].slice(0, 10));
+    }
+    return;
+  }
+  if (spec.kind === 'pie') {
+    const total = spec.freq.reduce((a, [, c]) => a + c, 0);
+    const pie = D3.pie().value((d) => d[1]).sort(null);
+    const arc = D3.arc().innerRadius(72).outerRadius(Math.min(spec.W, spec.H) / 2 - 70).padAngle(0.02);
+    const palette = D3.schemeTableau10;
+    const root = g.append('g').attr('transform', 'translate(' + (spec.W / 2 - 60) + ',' + (spec.H / 2) + ')');
+    root.selectAll('path').data(pie(spec.freq)).join('path')
+      .attr('d', arc).attr('fill', (d, i) => palette[i % palette.length])
+      .attr('stroke', '#12151b').attr('stroke-width', 1)
+      .append('title').text((d) => d.data[0] + ': ' + d.data[1] + '（' + Math.round(d.data[1] / total * 1000) / 10 + '%）');
+    let ly = 24;
+    const legend = g.append('g').attr('transform', 'translate(' + (spec.W - 128) + ',0)');
+    for (const [k, c] of spec.freq) {
+      legend.append('rect').attr('x', 0).attr('y', ly).attr('width', 10).attr('height', 10).attr('rx', 2)
+        .attr('fill', palette[spec.freq.findIndex(([kk]) => kk === k) % palette.length]);
+      legend.append('text').attr('x', 15).attr('y', ly + 9).attr('style', axisCss)
+        .text(k.slice(0, 9) + ' ' + c);
+      ly += 17;
+    }
+    return;
+  }
+  if (spec.kind === 'histogram') {
+    const x = D3.scaleLinear().domain([spec.hist.min, spec.hist.max]).nice().range([M.left, W - M.right]);
+    const y = D3.scaleLinear().domain([0, D3.max(spec.hist.bins, (b) => b.count)]).nice().range([H - M.bottom, M.top]);
+    g.append('g').attr('transform', 'translate(0,' + (H - M.bottom) + ')').call(D3.axisBottom(x).ticks(8));
+    g.append('g').attr('transform', 'translate(' + M.left + ',0)').call(D3.axisLeft(y).ticks(6));
+    g.selectAll('rect').data(spec.hist.bins).join('rect')
+      .attr('x', (b) => x(b.from) + 1).attr('y', (b) => y(b.count))
+      .attr('width', (b) => Math.max(1, x(b.to) - x(b.from) - 2))
+      .attr('height', (b) => Math.max(0, y(0) - y(b.count)))
+      .attr('fill', color).attr('rx', 2)
+      .append('title').text((b) => Core.round(b.from, 3) + '〜' + Core.round(b.to, 3) + ': ' + b.count);
+    g.append('text').attr('x', (M.left + W - M.right) / 2).attr('y', H - 16).attr('text-anchor', 'middle').attr('style', axisCss).text(spec.xLabel);
+    g.append('text').attr('transform', 'rotate(-90)').attr('x', -(M.top + H - M.bottom) / 2).attr('y', 16).attr('text-anchor', 'middle').attr('style', axisCss).text('度数');
+    return;
+  }
+  if (spec.kind === 'box') {
+    const q = Core.quartiles(spec.nums);
+    const s = [...spec.nums].sort((a, b) => a - b);
+    const out = Core.outliersIQR(spec.nums);
+    const x = D3.scaleLinear().domain([s[0], s[s.length - 1]]).nice().range([M.left, W - M.right]);
+    const cy = (M.top + H - M.bottom) / 2;
+    g.append('g').attr('transform', 'translate(0,' + (H - M.bottom) + ')').call(D3.axisBottom(x).ticks(8));
+    g.append('line').attr('x1', x(out.bounds.lo)).attr('x2', x(out.bounds.hi)).attr('y1', cy).attr('y2', cy).attr('stroke', color);
+    g.append('rect').attr('x', x(q.q1)).attr('y', cy - 30).attr('width', Math.max(2, x(q.q3) - x(q.q1))).attr('height', 60)
+      .attr('fill', color).attr('fill-opacity', 0.3).attr('stroke', color)
+      .append('title').text('Q1=' + Core.round(q.q1, 3) + ' 中央値=' + Core.round(q.q2, 3) + ' Q3=' + Core.round(q.q3, 3));
+    g.append('line').attr('x1', x(q.q2)).attr('x2', x(q.q2)).attr('y1', cy - 30).attr('y2', cy + 30).attr('stroke', '#e8ecf2').attr('stroke-width', 2);
+    for (const v of out.values) {
+      g.append('circle').attr('cx', x(v)).attr('cy', cy).attr('r', 3.5).attr('fill', '#d96459')
+        .append('title').text('外れ値: ' + v);
+    }
+    g.append('text').attr('x', (M.left + W - M.right) / 2).attr('y', H - 16).attr('text-anchor', 'middle').attr('style', axisCss).text(spec.xLabel);
+    return;
+  }
+  if (spec.kind === 'scatter') {
+    const xs = spec.pts.map((p) => p[0]), ys = spec.pts.map((p) => p[1]);
+    const x = D3.scaleLinear().domain([D3.min(xs), D3.max(xs)]).nice().range([M.left, W - M.right]);
+    const y = D3.scaleLinear().domain([D3.min(ys), D3.max(ys)]).nice().range([H - M.bottom, M.top]);
+    g.append('g').attr('transform', 'translate(0,' + (H - M.bottom) + ')').call(D3.axisBottom(x).ticks(8));
+    g.append('g').attr('transform', 'translate(' + M.left + ',0)').call(D3.axisLeft(y).ticks(6));
+    g.selectAll('circle').data(spec.pts).join('circle')
+      .attr('cx', (p) => x(p[0])).attr('cy', (p) => y(p[1])).attr('r', 3)
+      .attr('fill', color).attr('fill-opacity', 0.65)
+      .append('title').text((p) => '(' + p[0] + ', ' + p[1] + ')');
+    g.append('text').attr('x', (M.left + W - M.right) / 2).attr('y', H - 16).attr('text-anchor', 'middle').attr('style', axisCss).text(spec.xLabel);
+    g.append('text').attr('transform', 'rotate(-90)').attr('x', -(M.top + H - M.bottom) / 2).attr('y', 16).attr('text-anchor', 'middle').attr('style', axisCss).text(spec.yLabel);
+    return;
+  }
+  /* bar / line */
+  let x;
+  if (spec.isNumX) {
+    const keys = spec.data.map((d) => Number(d.key)).filter((n) => isFinite(n));
+    x = D3.scaleLinear().domain([D3.min(keys), D3.max(keys)]).nice().range([M.left, W - M.right]);
+  } else {
+    x = D3.scaleBand().domain(spec.data.map((d) => d.key)).range([M.left, W - M.right]).padding(0.2);
+  }
+  const y = D3.scaleLinear().domain([0, D3.max(spec.data, (d) => d.value || 0)]).nice().range([H - M.bottom, M.top]);
+  g.append('g').attr('transform', 'translate(0,' + (H - M.bottom) + ')')
+    .call(spec.isNumX ? D3.axisBottom(x).ticks(8) : D3.axisBottom(x).tickSize(0))
+    .selectAll('text').attr('style', axisCss)
+    .attr('transform', 'rotate(-32)').attr('text-anchor', 'end');
+  g.append('g').attr('transform', 'translate(' + M.left + ',0)').call(D3.axisLeft(y).ticks(6));
+  if (spec.kind === 'bar') {
+    if (spec.isNumX) {
+      const bw = Math.max(2, (W - M.left - M.right) / Math.max(1, spec.data.length) - 2);
+      g.selectAll('rect').data(spec.data).join('rect')
+        .attr('x', (d) => x(Number(d.key)) - bw / 2).attr('y', (d) => y(d.value || 0))
+        .attr('width', bw).attr('height', (d) => Math.max(0, y(0) - y(d.value || 0)))
+        .attr('fill', color).attr('rx', 2)
+        .append('title').text((d) => d.key + ': ' + fmtNum(d.value));
+    } else {
+      g.selectAll('rect').data(spec.data).join('rect')
+        .attr('x', (d) => x(d.key)).attr('y', (d) => y(d.value || 0))
+        .attr('width', x.bandwidth()).attr('height', (d) => Math.max(0, y(0) - y(d.value || 0)))
+        .attr('fill', color).attr('rx', 2)
+        .append('title').text((d) => d.key + ': ' + fmtNum(d.value));
+    }
+  } else {
+    const line = D3.line()
+      .x((d) => spec.isNumX ? x(Number(d.key)) : x(d.key) + x.bandwidth() / 2)
+      .y((d) => y(d.value || 0))
+      .defined((d) => d.value !== null && d.value !== undefined);
+    g.append('path').attr('d', line(spec.data)).attr('fill', 'none')
+      .attr('stroke', color).attr('stroke-width', 2).attr('stroke-linejoin', 'round');
+    g.selectAll('circle').data(spec.data.filter((d) => d.value !== null && d.value !== undefined)).join('circle')
+      .attr('cx', (d) => spec.isNumX ? x(Number(d.key)) : x(d.key) + x.bandwidth() / 2)
+      .attr('cy', (d) => y(d.value)).attr('r', 3).attr('fill', color)
+      .append('title').text((d) => d.key + ': ' + fmtNum(d.value));
+  }
+  g.append('text').attr('x', (M.left + W - M.right) / 2).attr('y', H - 16).attr('text-anchor', 'middle').attr('style', axisCss).text(spec.xLabel);
+  g.append('text').attr('transform', 'rotate(-90)').attr('x', -(M.top + H - M.bottom) / 2).attr('y', 16).attr('text-anchor', 'middle').attr('style', axisCss).text(spec.yLabel);
+}
+
+/* ---------- ダッシュボード ---------- */
+function renderDashboard() {
+  const grid = $('dashboard-grid');
+  grid.innerHTML = '';
+  $('dash-count').textContent = state.charts.length ? state.charts.length + '件のグラフ' : '';
+  if (!state.charts.length) {
+    grid.innerHTML = '<p style="color:var(--txt-faint);font-size:12px;">保存されたグラフがありません。可視化タブで「ダッシュボードへ保存」を実行してください。</p>';
+    return;
+  }
+  for (const ch of state.charts) {
+    const card = document.createElement('div');
+    card.className = 'dash-card';
+    const head = document.createElement('div');
+    head.className = 'head';
+    const title = document.createElement('b');
+    title.textContent = ch.title;
+    const del = document.createElement('button');
+    del.textContent = '×';
+    del.setAttribute('aria-label', ch.title + ' を削除');
+    del.addEventListener('click', () => {
+      state.charts = state.charts.filter((c) => c.id !== ch.id);
+      renderDashboard();
+      toast('ダッシュボードから削除しました');
+    });
+    head.append(title, del);
+    const body = document.createElement('div');
+    body.className = 'body';
+    const ds = state.datasets.find((d) => d.id === ch.datasetId);
+    if (!ds) {
+      body.innerHTML = '<p style="color:var(--txt-faint);font-size:11px;padding:10px;">元データセットが削除されています。</p>';
+    } else {
+      try {
+        const spec = buildChartSpec(ds, ch);
+        if (!spec) {
+          body.innerHTML = '<p style="color:var(--txt-faint);font-size:11px;padding:10px;">この組み合わせでは描画できません。</p>';
+        } else {
+          const svg = D3.create('svg').attr('width', '100%').attr('viewBox', '0 0 ' + spec.W + ' ' + spec.H);
+          drawChart(svg, spec, ch);
+          body.appendChild(svg.node());
+        }
+      } catch (e) {
+        body.innerHTML = '<p style="color:var(--bad);font-size:11px;padding:10px;">描画エラー</p>';
+      }
+    }
+    card.append(head, body);
+    grid.appendChild(card);
+  }
+}
+
+/* ---------- レポート ---------- */
+function buildReportHTML() {
+  const ds = activeDataset();
+  if (!ds) throw new Error('データセットがありません');
+  const now = new Date();
+  const stamp = now.toLocaleString('ja-JP');
+  const numFmt = (v) => (v === null || v === undefined) ? '—' : fmtNum(Math.round(v * 1e6) / 1e6);
+  let body = '<h2>1. データセット概要</h2>'
+    + '<table><tr><th>名前</th><td>' + escapeHtml(ds.name) + '</td></tr>'
+    + '<tr><th>行数</th><td>' + ds.rows.length.toLocaleString('ja-JP') + '</td></tr>'
+    + '<tr><th>列数</th><td>' + ds.headers.length + '</td></tr>'
+    + '<tr><th>由来</th><td>' + escapeHtml(ds.origin || '—') + '</td></tr>'
+    + '<tr><th>生成日時</th><td>' + stamp + '</td></tr></table>';
+  body += '<h2>2. 列サマリ（型・欠損）</h2><table><tr><th>列</th><th>型</th><th>欠損</th></tr>';
+  for (const col of ds.columns) {
+    body += '<tr><td>' + escapeHtml(col.key) + '</td><td>' + col.type + '</td><td>' + col.missing + '</td></tr>';
+  }
+  body += '</table>';
+  const numCols = ds.columns.map((c, i) => [c, i]).filter(([c]) => c.type === 'number' || c.type === 'mixed');
+  body += '<h2>3. 数値列の統計量</h2>';
+  if (numCols.length) {
+    body += '<table><tr><th>列</th><th>平均</th><th>中央値</th><th>標準偏差</th><th>最小</th><th>最大</th><th>外れ値</th></tr>';
+    for (const [col, ci] of numCols) {
+      const info = Core.summarizeColumn(ds.rows, ci, col.type);
+      body += '<tr><td>' + escapeHtml(col.key) + '</td><td>' + numFmt(info.mean) + '</td><td>' + numFmt(info.median)
+        + '</td><td>' + numFmt(info.stdDev) + '</td><td>' + numFmt(info.min) + '</td><td>' + numFmt(info.max)
+        + '</td><td>' + info.outliers.values.length + '件</td></tr>';
+    }
+    body += '</table>';
+  } else {
+    body += '<p>数値列がありません。</p>';
+  }
+  body += '<h2>4. 統計量の定義</h2><ul>'
+    + '<li>平均 = Σx / n</li>'
+    + '<li>分散 = 不偏分散 Σ(x−x̄)² / (n−1)、標準偏差 = √分散</li>'
+    + '<li>四分位数 = 線形補間（R type-7）</li>'
+    + '<li>相関 = ピアソンの積率相関（欠損ペアを除外）</li>'
+    + '<li>外れ値 = Q1−1.5×IQR 未満 または Q3+1.5×IQR 超過</li>'
+    + '<li>欠損値 = null / 空文字 / na, n/a, null, none, -, nan, undefined（0に置き換えません）</li>'
+    + '</ul>';
+  if (state.charts.length) {
+    body += '<h2>5. 保存済みグラフ（' + state.charts.length + '件）</h2>';
+    for (const ch of state.charts) {
+      const src = state.datasets.find((d) => d.id === ch.datasetId);
+      if (!src) continue;
+      try {
+        const spec = buildChartSpec(src, ch);
+        if (!spec) continue;
+        const tmp = D3.create('svg')
+          .attr('width', spec.W).attr('height', spec.H)
+          .attr('viewBox', '0 0 ' + spec.W + ' ' + spec.H)
+          .attr('xmlns', 'http://www.w3.org/2000/svg');
+        drawChart(tmp, spec, ch);
+        body += '<h3>' + escapeHtml(ch.title) + '</h3><div class="chart">' + new XMLSerializer().serializeToString(tmp.node()) + '</div>';
+      } catch (e) { /* 描画できないグラフはスキップ */ }
+    }
+  }
+  return '<!DOCTYPE html><html lang="ja"><head><meta charset="UTF-8">'
+    + '<title>STATFORGE 分析レポート — ' + escapeHtml(ds.name) + '</title>'
+    + '<style>body{font-family:"Hiragino Sans","Yu Gothic UI",sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem;color:#222;line-height:1.7}'
+    + 'h1{border-bottom:2px solid #3fb8af;padding-bottom:.4rem}h2{margin-top:2rem;font-size:1.05rem;border-left:4px solid #3fb8af;padding-left:.5rem}'
+    + 'h3{font-size:.95rem;margin-top:1.4rem}'
+    + 'table{border-collapse:collapse;width:100%;font-size:.82rem}th,td{border:1px solid #ccc;padding:5px 9px;text-align:left}th{background:#f2f5f7}'
+    + 'ul{font-size:.82rem}.chart{border:1px solid #ddd;padding:8px}.chart svg{max-width:100%;height:auto}</style></head><body>'
+    + '<h1>STATFORGE 分析レポート</h1><p style="font-size:.8rem;color:#666;">このレポートはブラウザ内のみで生成され、データは外部に送信されていません。</p>'
+    + body + '</body></html>';
+}
+function renderReport() {
+  const pane = $('report-pane');
+  try {
+    const html = buildReportHTML();
+    pane.innerHTML = '<iframe style="width:100%;height:100%;min-height:420px;border:0;background:#fff;" title="レポートプレビュー"></iframe>';
+    pane.querySelector('iframe').srcdoc = html;
+    $('btn-report-download').disabled = false;
+  } catch (e) {
+    pane.innerHTML = '<p style="color:var(--bad);font-size:12px;">' + escapeHtml(e.message) + '</p>';
+    $('btn-report-download').disabled = true;
+  }
+}
+
+/* ---------- プロジェクト保存・読込 ---------- */
+function projectPayload() {
+  return {
+    id: 'proj-' + Date.now().toString(36),
+    name: 'STATFORGEプロジェクト ' + new Date().toLocaleString('ja-JP'),
+    savedAt: new Date().toISOString(),
+    datasets: state.datasets.map((d) => ({
+      id: d.id, name: d.name, createdAt: d.createdAt, origin: d.origin,
+      headers: d.headers, rows: d.rows
+    })),
+    charts: state.charts
+  };
+}
+async function saveProject() {
+  if (!state.datasets.length) return toast('保存するデータセットがありません', 'err');
+  try {
+    const payload = projectPayload();
+    await idbSave(payload);
+    toast('プロジェクトを保存しました（' + state.datasets.length + 'データセット・' + state.charts.length + 'グラフ）', 'ok');
+  } catch (e) {
+    toast('保存に失敗しました: ' + (e.message || 'IndexedDBエラー'), 'err');
+  }
+}
+async function showProjectList() {
+  try {
+    const list = (await idbList()).sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+    const body = document.createElement('div');
+    body.className = 'modal-body';
+    if (!list.length) {
+      body.innerHTML = '<p>保存されたプロジェクトがありません。</p>';
+    }
+    for (const p of list) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const open = document.createElement('button');
+      open.style.cssText = 'flex:1;text-align:left;background:none;border:0;color:var(--txt);cursor:pointer;padding:0;';
+      open.innerHTML = '<b>' + escapeHtml(p.name) + '</b><br><span class="meta">' + p.datasets.length + 'データセット ・ '
+        + new Date(p.savedAt).toLocaleString('ja-JP') + '</span>';
+      open.addEventListener('click', () => { loadProject(p); back.remove(); });
+      const del = document.createElement('button');
+      del.textContent = '×';
+      del.setAttribute('aria-label', p.name + ' を削除');
+      del.addEventListener('click', async () => {
+        await idbDelete(p.id);
+        row.remove();
+        toast('プロジェクトを削除しました');
+      });
+      row.append(open, del);
+      body.appendChild(row);
+    }
+    const { back } = openModal('プロジェクト読込', body);
+  } catch (e) {
+    toast('プロジェクト一覧の取得に失敗しました', 'err');
+  }
+}
+function loadProject(p) {
+  try {
+    state.datasets = p.datasets.map((d) => Core.sanitizeDataset(d));
+    state.charts = (p.charts || []).map((c) => Core.sanitizeChart(c));
+    state.activeDatasetId = state.datasets[0]?.id || null;
+    state.filters = [];
+    state.sortSpec = null;
+    state.search = '';
+    state.page = 0;
+    state.statCache.clear();
+    $('search-box').value = '';
+    renderAll();
+    toast('プロジェクト「' + p.name + '」を読み込みました', 'ok');
+  } catch (e) {
+    toast('プロジェクトの読込に失敗しました: ' + e.message, 'err');
+  }
+}
+function exportProjectJSON() {
+  downloadBlob(new Blob([JSON.stringify(projectPayload(), null, 2)], { type: 'application/json' }), 'statforge-project.json');
+  toast('プロジェクトJSONをエクスポートしました', 'ok');
+}
+async function importProjectFile(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data.datasets) throw new Error('datasets フィールドがありません');
+    loadProject({ name: data.name || file.name, savedAt: data.savedAt || new Date().toISOString(), datasets: data.datasets, charts: data.charts || [] });
+  } catch (e) {
+    toast('インポート失敗: ' + e.message, 'err');
+  }
+}
+
+/* ---------- ヘルプ ---------- */
+function showHelp() {
+  openInfoModal('STATFORGE ヘルプ',
+    '<p><b>基本の流れ</b>: ファイル読込（またはサンプル）→ 探索タブで確認 → 統計・可視化 → ダッシュボードへ保存 → レポート出力。</p>'
+    + '<p><b>対応形式</b>: CSV / TSV / JSON（オブジェクト配列）/ XML（繰り返し要素）。画面へのドラッグ＆ドロップでも読み込めます。2MB超はWeb Workerで解析します。</p>'
+    + '<p><b>探索</b>: ヘッダークリックで並び替え。「列フィルタ追加」は数値列なら <kbd>10..50</kbd> 形式の範囲、それ以外はカンマ区切りの値リスト。空で追加すると「欠損以外」フィルタになります。</p>'
+    + '<p><b>可視化</b>: 種別・X・Y・集計・ビン数・色を変更すると即座に再描画。グラフにカーソルを合わせると詳細値を表示します。</p>'
+    + '<p><b>保存</b>: 「プロジェクト保存」でIndexedDBへ。JSONエクスポート／インポートはファイル単位のバックアップです。</p>'
+    + '<p><b>プライバシー</b>: すべての処理はブラウザ内で完結し、データが外部に送信されることはありません。</p>');
+}
+
+/* ---------- 描画ルート・タブ ---------- */
+function switchTab(name) {
+  document.querySelectorAll('#tabs button').forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('.tabpane').forEach((p) => {
+    p.classList.toggle('on', p.id === 'pane-' + name);
+  });
+  if (name === 'stats') renderStats();
+  if (name === 'charts') { syncChartControls(); renderChart(); }
+  if (name === 'dashboard') renderDashboard();
+  if (name === 'report') renderReport();
+}
+function renderAll() {
+  renderSidebar();
+  renderTable();
+  const active = document.querySelector('#tabs button.on')?.dataset.tab || 'explore';
+  if (active === 'stats') renderStats();
+  if (active === 'charts') { syncChartControls(); renderChart(); }
+  if (active === 'dashboard') renderDashboard();
+  if (active === 'report') renderReport();
+}
+
+/* ---------- 列フィルタ追加モーダル ---------- */
+function openFilterModal() {
+  const ds = activeDataset();
+  if (!ds) return toast('データセットがありません', 'err');
+  const body = document.createElement('div');
+  body.className = 'modal-body';
+  const row = document.createElement('div');
+  row.className = 'frow';
+  const label = document.createElement('label');
+  label.style.width = '70px';
+  label.textContent = '列';
+  const sel = document.createElement('select');
+  sel.innerHTML = ds.headers.map((h) => '<option>' + escapeHtml(h) + '</option>').join('');
+  row.append(label, sel);
+  const valRow = document.createElement('div');
+  valRow.className = 'frow';
+  const valLabel = document.createElement('label');
+  valLabel.style.width = '70px';
+  const valInput = document.createElement('input');
+  valInput.type = 'text';
+  valRow.append(valLabel, valInput);
+  const hint = document.createElement('p');
+  hint.style.cssText = 'font-size:11px;color:var(--txt-dim);line-height:1.7;margin-top:10px;';
+  const apply = document.createElement('button');
+  apply.textContent = 'フィルタを追加';
+  apply.style.marginTop = '12px';
+  const updateHint = () => {
+    const ci = colIndexOf(ds, sel.value);
+    const type = ds.columns[ci].type;
+    if (type === 'number' || type === 'mixed') {
+      valLabel.textContent = '範囲';
+      valInput.placeholder = '10..50';
+      hint.innerHTML = '数値列は <kbd>10..50</kbd> のように範囲指定（片方省略可: <kbd>..100</kbd>）。';
+    } else {
+      valLabel.textContent = '値リスト';
+      valInput.placeholder = '関東, 九州';
+      hint.innerHTML = 'カテゴリ列はカンマ区切りの値リスト。空欄で「欠損以外」フィルタになります。';
+    }
+  };
+  sel.addEventListener('change', updateHint);
+  updateHint();
+  body.append(row, valRow, hint, apply);
+  const { back } = openModal('列フィルタ追加', body);
+  apply.addEventListener('click', () => {
+    const ci = colIndexOf(ds, sel.value);
+    const type = ds.columns[ci].type;
+    const v = valInput.value.trim();
+    if (type === 'number' || type === 'mixed') {
+      if (!v) return;
+      const parts = v.split('..').map((s2) => s2.trim());
+      if (!parts[0] && !parts[1]) return;
+      state.filters.push({ kind: 'range', column: sel.value, min: parts[0] || '', max: parts.length > 1 ? parts[1] : '' });
+    } else if (v) {
+      state.filters.push({ kind: 'text', column: sel.value, values: v.split(',').map((s2) => s2.trim()).filter(Boolean) });
+    } else {
+      state.filters.push({ kind: 'nonnull', column: sel.value });
+    }
+    back.remove();
+    state.page = 0;
+    renderTable();
+  });
+}
+
+/* ---------- イベント制御 ---------- */
+function bindEvents() {
+  $('btn-load-file').addEventListener('click', () => $('file-input').click());
+  $('file-input').addEventListener('change', (e) => {
+    for (const f of e.target.files) loadFile(f);
+    e.target.value = '';
+  });
+  $('file-project').addEventListener('change', (e) => {
+    if (e.target.files[0]) importProjectFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  $('btn-sample').addEventListener('click', loadSample);
+  $('btn-project-save').addEventListener('click', saveProject);
+  $('btn-project-open').addEventListener('click', showProjectList);
+  $('btn-report').addEventListener('click', () => { switchTab('report'); });
+  $('btn-help').addEventListener('click', showHelp);
+  $('ds-select').addEventListener('change', (e) => {
+    state.activeDatasetId = e.target.value;
+    state.filters = [];
+    state.sortSpec = null;
+    state.page = 0;
+    state.statCache.clear();
+    renderAll();
+  });
+  for (const btn of document.querySelectorAll('#tabs button')) {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  }
+  $('search-box').addEventListener('input', (e) => {
+    state.search = e.target.value;
+    state.page = 0;
+    renderTable();
+  });
+  $('pg-size').addEventListener('change', (e) => {
+    state.pageSize = Number(e.target.value) || 100;
+    state.page = 0;
+    renderTable();
+  });
+  $('pg-first').addEventListener('click', () => { state.page = 0; renderTable(); });
+  $('pg-prev').addEventListener('click', () => { state.page--; renderTable(); });
+  $('pg-next').addEventListener('click', () => { state.page++; renderTable(); });
+  $('pg-last').addEventListener('click', () => {
+    const ds = activeDataset();
+    const total = ds ? applyPipeline(ds).length : 0;
+    state.page = Math.max(0, Math.ceil(total / state.pageSize) - 1);
+    renderTable();
+  });
+  $('data-table').addEventListener('click', (e) => {
+    const th = e.target.closest('th[data-ci]');
+    if (!th) return;
+    const ds = activeDataset();
+    const col = ds.headers[Number(th.dataset.ci)];
+    if (state.sortSpec && state.sortSpec.column === col) {
+      if (state.sortSpec.dir === 'asc') state.sortSpec.dir = 'desc';
+      else state.sortSpec = null;
+    } else {
+      state.sortSpec = { column: col, dir: 'asc' };
+    }
+    renderTable();
+  });
+  $('btn-add-filter').addEventListener('click', openFilterModal);
+  $('btn-missing-report').addEventListener('click', () => {
+    const ds = activeDataset();
+    if (!ds) return toast('データセットがありません', 'err');
+    const rep = Core.missingReport(ds.headers, ds.rows).filter((r) => r.count > 0);
+    openInfoModal('欠損値レポート', rep.length
+      ? '<table><tr><th>列</th><th>件数</th><th>割合</th><th>行（例）</th></tr>'
+        + rep.map((r) => '<tr><td>' + escapeHtml(r.column) + '</td><td>' + r.count + '</td><td>' + r.pct + '%</td><td>' + r.sampleRows.slice(0, 8).map((i) => i + 1).join(', ') + '</td></tr>').join('') + '</table>'
+      : '<p>欠損値は検出されませんでした。</p>');
+  });
+  $('btn-dup-check').addEventListener('click', () => {
+    const ds = activeDataset();
+    if (!ds) return toast('データセットがありません', 'err');
+    const rep = Core.duplicateReport(ds.headers, ds.rows);
+    openInfoModal('重複チェック', '<p>重複行: <b>' + rep.duplicateCount + '</b>件（ユニーク行数 '
+      + rep.uniqueRowCount.toLocaleString('ja-JP') + ' / 全体 ' + ds.rows.length.toLocaleString('ja-JP') + '行）</p>'
+      + (rep.sampleGroups.length ? '<table><tr><th>重複グループ（行番号）</th></tr>'
+        + rep.sampleGroups.slice(0, 12).map((g) => '<tr><td>' + g.map((i) => i + 1).join(', ') + '</td></tr>').join('') + '</table>' : ''));
+  });
+  $('btn-export-csv').addEventListener('click', () => {
+    const ds = activeDataset();
+    if (!ds) return;
+    const rows = applyPipeline(ds);
+    downloadBlob(new Blob(['\uFEFF' + Core.toCSV(ds.headers, rows)], { type: 'text/csv' }),
+      ds.name.replace(/\.[^.]*$/, '') + '-filtered.csv');
+    toast('CSVを出力しました（' + rows.length.toLocaleString('ja-JP') + '行・フィルタ後）', 'ok');
+  });
+  $('btn-report-generate').addEventListener('click', renderReport);
+  $('btn-report-download').addEventListener('click', () => {
+    try {
+      downloadBlob(new Blob([buildReportHTML()], { type: 'text/html' }), 'statforge-report.html');
+      toast('レポートHTMLをダウンロードしました', 'ok');
+    } catch (e) {
+      toast(e.message, 'err');
+    }
+  });
+  const chartBind = (id, key, cast) => {
+    $(id).addEventListener('change', (e) => {
+      state.chartDraft[key] = cast ? cast(e.target.value) : e.target.value;
+      renderChart();
+    });
+  };
+  chartBind('chart-type', 'type');
+  chartBind('chart-x', 'x');
+  chartBind('chart-y', 'y', (v) => (v || null));
+  chartBind('chart-agg', 'agg');
+  chartBind('chart-bins', 'bins', Number);
+  chartBind('chart-color', 'color');
+  $('btn-save-chart').addEventListener('click', () => {
+    const ds = activeDataset();
+    if (!ds) return toast('データセットがありません', 'err');
+    const draft = state.chartDraft;
+    state.charts.push(Core.sanitizeChart({
+      id: 'ch' + Date.now().toString(36),
+      type: draft.type, datasetId: ds.id, x: draft.x, y: draft.y,
+      agg: draft.agg, bins: draft.bins, color: draft.color,
+      title: $('chart-title').value.trim() || (draft.type + ': ' + draft.x + (draft.y ? ' × ' + draft.y : ''))
+    }));
+    renderDashboard();
+    toast('ダッシュボードに保存しました（計' + state.charts.length + '件）', 'ok');
+  });
+  const overlay = $('drop-overlay');
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) {
+      dragDepth++;
+      showOverlay(true);
+    }
+  });
+  window.addEventListener('dragleave', () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) showOverlay(false);
+  });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    showOverlay(false);
+    for (const f of e.dataTransfer.files) {
+      if (/\.json$/i.test(f.name) && !/\.(csv|tsv)$/i.test(f.name)) importProjectFile(f);
+      else loadFile(f);
+    }
+  });
+}
+
+/* ---------- 統計タブの列セレクタ（動的挿入） ---------- */
+function ensureStatsToolbar() {
+  const pane = $('pane-stats');
+  if ($('stat-col-select')) return;
+  const bar = document.createElement('div');
+  bar.className = 'toolbar';
+  bar.style.flex = 'none';
+  const label = document.createElement('label');
+  label.textContent = '統計する列:';
+  label.style.fontSize = '11px';
+  label.style.color = 'var(--txt-dim)';
+  const sel = document.createElement('select');
+  sel.id = 'stat-col-select';
+  sel.style.minWidth = '160px';
+  sel.addEventListener('change', renderStats);
+  bar.append(label, sel);
+  pane.insertBefore(bar, pane.firstChild);
+}
+
+/* ---------- 起動処理 ---------- */
+function boot() {
+  try {
+    ensureStatsToolbar();
+    bindEvents();
+    renderAll();
+    loadSample();
+  } catch (e) {
+    console.error('STATFORGE boot error:', e);
+    toast('起動中にエラーが発生しました: ' + e.message, 'err');
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
+</script>
+</body>
+</html>
