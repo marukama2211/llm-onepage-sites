@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """
-inbox/ に追加された HTML アーティファクトを projects/ 配下へ自動整理し、
+projects/ 配下の HTML アーティファクトを正規化し、
 ルート README.md とルート index.html のプロジェクト一覧を更新するスクリプト。
 """
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import re
-import shutil
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
@@ -18,7 +16,6 @@ BASE_PAGES_URL = "https://marukama2211.github.io/htmls/"
 BASE_REPO_URL = "https://github.com/marukama2211/htmls/tree/main/"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-INBOX_DIR = ROOT_DIR / "inbox"
 PROJECTS_DIR = ROOT_DIR / "projects"
 README_PATH = ROOT_DIR / "README.md"
 ROOT_INDEX_PATH = ROOT_DIR / "index.html"
@@ -27,8 +24,6 @@ README_START = "<!-- AGENT_PAGES_START -->"
 README_END = "<!-- AGENT_PAGES_END -->"
 DATA_START = "<!-- PROJECTS_DATA_START -->"
 DATA_END = "<!-- PROJECTS_DATA_END -->"
-
-JST = dt.timezone(dt.timedelta(hours=9))
 
 
 class MetadataParser(HTMLParser):
@@ -70,95 +65,35 @@ class MetadataParser(HTMLParser):
         return re.sub(r"\s+", " ", "".join(self.title_parts)).strip()
 
 
-def slugify(raw: str) -> str:
-    """文字列をケバブケースのスラッグに変換する。"""
-    cleaned = re.sub(r"^\d{4}-\d{2}-\d{2}[_-]?", "", raw.strip().lower())
-    slug = re.sub(r"[^a-z0-9]+", "-", cleaned).strip("-")
-    return slug or "untitled-project"
-
-
-def unique_project_dir(date_str: str, slug: str) -> Path:
-    """重複しない projects/YYYY-MM-DD_<slug> パスを返す。"""
-    candidate = PROJECTS_DIR / f"{date_str}_{slug}"
-    if not candidate.exists():
-        return candidate
-    index = 2
-    while True:
-        numbered = PROJECTS_DIR / f"{date_str}_{slug}-{index}"
-        if not numbered.exists():
-            return numbered
-        index += 1
-
-
-def process_inbox() -> list[Path]:
-    """inbox/ 内の新規 HTML と付属 README を projects/ へ移動・変換する。"""
-    if not INBOX_DIR.exists():
+def normalize_projects() -> list[Path]:
+    """projects/<dir>/ 内の HTML と README のファイル名を正規化する。"""
+    if not PROJECTS_DIR.exists():
         return []
 
-    PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
-    today_str = dt.datetime.now(JST).strftime("%Y-%m-%d")
-    created_dirs: list[Path] = []
-
-    entries = sorted(INBOX_DIR.iterdir(), key=lambda p: p.name.lower())
-    processed_names: set[str] = set()
-
-    # 1. サブディレクトリ形式 (inbox/<project>/...) を先に処理
-    for entry in entries:
-        if not entry.is_dir() or entry.name.startswith("."):
+    normalized: list[Path] = []
+    for project_dir in sorted(PROJECTS_DIR.iterdir(), key=lambda p: p.name.lower()):
+        if not project_dir.is_dir() or project_dir.name.startswith("."):
             continue
 
-        html_files = sorted(entry.glob("*.html"), key=lambda p: (p.name.lower() != "index.html", p.name.lower()))
-        if not html_files:
-            continue
+        index_file = project_dir / "index.html"
+        if not index_file.is_file():
+            html_files = sorted(
+                (p for p in project_dir.iterdir() if p.is_file() and p.suffix.lower() in (".html", ".htm")),
+                key=lambda p: (p.name.lower() != "index.html", p.name.lower()),
+            )
+            if html_files:
+                html_files[0].rename(index_file)
+                normalized.append(index_file)
 
-        main_html = html_files[0]
-        slug = slugify(entry.name)
-        dest_dir = unique_project_dir(today_str, slug)
-        dest_dir.mkdir(parents=True, exist_ok=True)
+        readme_file = project_dir / "README.md"
+        if not readme_file.is_file():
+            for item in project_dir.iterdir():
+                if item.is_file() and item.name.lower() == "readme.md":
+                    item.rename(readme_file)
+                    normalized.append(readme_file)
+                    break
 
-        shutil.move(str(main_html), str(dest_dir / "index.html"))
-
-        for item in list(entry.iterdir()):
-            if item.name.lower() == "readme.md":
-                shutil.move(str(item), str(dest_dir / "README.md"))
-            elif item.is_file() or item.is_dir():
-                shutil.move(str(item), str(dest_dir / item.name))
-
-        shutil.rmtree(entry, ignore_errors=True)
-        created_dirs.append(dest_dir)
-        processed_names.add(entry.name)
-
-    # 2. 直下ファイル形式 (inbox/<name>.html + 任意の <name>.md / <name>.README.md) を処理
-    entries = sorted(INBOX_DIR.iterdir(), key=lambda p: p.name.lower())
-    for entry in entries:
-        if entry.name in processed_names or not entry.is_file():
-            continue
-        if entry.name.startswith(".") or entry.name.lower() == "readme.md":
-            continue
-        if entry.suffix.lower() != ".html":
-            continue
-
-        stem = entry.stem
-        slug = slugify(stem)
-        dest_dir = unique_project_dir(today_str, slug)
-        dest_dir.mkdir(parents=True, exist_ok=True)
-
-        shutil.move(str(entry), str(dest_dir / "index.html"))
-
-        readme_candidates = [
-            INBOX_DIR / f"{stem}.README.md",
-            INBOX_DIR / f"{stem}-README.md",
-            INBOX_DIR / f"{stem}.readme.md",
-            INBOX_DIR / f"{stem}.md",
-        ]
-        for candidate in readme_candidates:
-            if candidate.exists() and candidate.is_file():
-                shutil.move(str(candidate), str(dest_dir / "README.md"))
-                break
-
-        created_dirs.append(dest_dir)
-
-    return created_dirs
+    return normalized
 
 
 def extract_readme_summary(readme_path: Path) -> str:
@@ -256,7 +191,7 @@ def update_readme(projects: list[dict[str, object]]) -> None:
     ]
 
     if not projects:
-        lines.append("_まだ公開されているプロジェクトはありません。`inbox/` に HTML を追加すると自動で一覧化されます。_")
+        lines.append("_まだ公開されているプロジェクトはありません。`projects/` に HTML を追加すると自動で一覧化されます。_")
     else:
         lines.extend(
             [
@@ -306,10 +241,10 @@ def update_root_index(projects: list[dict[str, object]]) -> None:
 
 
 def main() -> None:
-    created = process_inbox()
-    if created:
-        for d in created:
-            print(f"Inboxからプロジェクトを作成しました: {d.relative_to(ROOT_DIR)}")
+    normalized = normalize_projects()
+    if normalized:
+        for path in normalized:
+            print(f"ファイル名を正規化しました: {path.relative_to(ROOT_DIR)}")
     projects = collect_projects()
     update_readme(projects)
     update_root_index(projects)

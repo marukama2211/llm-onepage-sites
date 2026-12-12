@@ -2,27 +2,26 @@
 
 > **Live Gallery:** [https://marukama2211.github.io/htmls/](https://marukama2211.github.io/htmls/)
 
-LLM や自分で作成した**単一ファイル HTML アプリケーション・実験作・可視化ページ**を集約し、自動整理・自動公開するアーカイブ＆ポータルリポジトリです。
+LLM や自分で作成した**単一ファイル HTML アプリケーション・実験作・可視化ページ**を集約し、自動一覧化・公開するアーカイブ＆ポータルリポジトリです。
 
 ---
 
-## 仕組み（完全自動化パイプライン）
+## 仕組み（自動化パイプライン）
 
-人間や LLM がやることは **`inbox/` に HTML を置くだけ** です。ディレクトリ作成からリンク集約まで、すべて GitHub Actions 上の Python スクリプト（`scripts/sync_projects.py`）が自動で処理します。
+人間や LLM がやることは **`projects/YYYY-MM-DD_<slug>/` に HTML と `README.md` を置くだけ** です。ファイル名の正規化からリンク集約まで、GitHub Actions 上の Python スクリプト（`scripts/sync_projects.py`）が自動で処理します。
 
 ```mermaid
 flowchart LR
-    A["人間 / LLM<br/>inbox/ へ HTML を push"] --> B["GitHub Actions<br/>scripts/sync_projects.py"]
-    B --> C["projects/YYYY-MM-DD_slug/<br/>index.html へ自動変換・配置"]
-    C --> D["README.md & index.html<br/>GitHub Pages リンクを自動追記"]
+    A["人間 / LLM<br/>projects/YYYY-MM-DD_slug/ へ push"] --> B["GitHub Actions<br/>scripts/sync_projects.py"]
+    B --> C["index.html 正規化＆メタデータ抽出"]
+    C --> D["README.md & index.html<br/>GitHub Pages リンクを自動更新"]
     D --> E["GitHub Pages 公開<br/>marukama2211.github.io/htmls/"]
 ```
 
 ### 自動で行われること
-1. **`inbox/` の回収**: `inbox/<slug>.html`（または `inbox/<slug>/任意の.html` と任意の `README.md`）を検知します。
-2. **ディレクトリ生成と変換**: `projects/YYYY-MM-DD_<slug>/` を作成し、アーティファクトを `index.html` として配置します。
-3. **メタデータ抽出**: HTML 内の `<title>`・`<meta name="description">`・`<meta name="keywords">` を自動解析します。
-4. **ポータル更新**: ルートの [`index.html`](./index.html)（GitHub Pages トップページ）およびこの `README.md` の一覧を自動更新します。
+1. **ファイル名正規化**: `projects/<dir>/` 内に `index.html` が無い場合、任意の `.html` を自動で `index.html` にリネームします。
+2. **メタデータ抽出**: HTML 内の `<title>`・`<meta name="description">`・`<meta name="keywords">` を自動解析します。
+3. **ポータル更新**: ルートの [`index.html`](./index.html)（GitHub Pages トップページ）およびこの `README.md` の一覧を自動更新します。
 
 ---
 
@@ -30,12 +29,9 @@ flowchart LR
 
 詳しいエージェント向け規則は [`AGENTS.md`](./AGENTS.md) を参照してください。
 
-- **単一 HTML のみの場合**:
-  `inbox/<英語ケバブケース>.html` として配置して `main` へ push（または PR）する。
-- **プロジェクト用の説明 `README.md` も添えたい場合**:
-  `inbox/<英語ケバブケース>/` ディレクトリを作り、その中に任意の `.html` と `README.md` を入れて push する。
+- `projects/YYYY-MM-DD_<英語ケバブケース>/` ディレクトリを作成し、その中に `index.html`（または任意の `.html`）と `README.md` を入れて `main` へ push（または PR）する。
 
-> **注意**: ルートの `README.md` や `index.html`、`projects/` 配下を直接編集する必要はありません。
+> **注意**: ルートの `README.md` や `index.html` を直接編集する必要はありません。
 
 ---
 
@@ -55,15 +51,14 @@ flowchart LR
 
 ```text
 htmls/
-├── inbox/                  # 投稿専用ディレクトリ（ここにHTMLを入れるだけ）
-├── projects/               # 自動生成されるプロジェクト格納先
+├── projects/               # プロジェクト格納先（ここに直接追加）
 │   └── YYYY-MM-DD_slug/
-│       ├── index.html      # 変換されたメインHTML
-│       └── README.md       # 任意のプロジェクト説明（ある場合）
+│       ├── index.html      # メインHTML（任意名も自動でindex.html化）
+│       └── README.md       # 任意のプロジェクト説明
 ├── scripts/
-│   └── sync_projects.py    # 自動整理・メタデータ抽出・リンク更新スクリプト
+│   └── sync_projects.py    # HTML正規化・メタデータ抽出・リンク更新スクリプト
 ├── .github/workflows/      # 自動実行ワークフロー
 ├── index.html              # GitHub Pages トップページ（検索・フィルタ付きギャラリー）
 ├── README.md               # リポジトリ説明＆自動更新リンク一覧
-└── AGENTS.md               # LLM向け厳格ルール定義
+└── AGENTS.md               # LLM向けルール定義
 ```
