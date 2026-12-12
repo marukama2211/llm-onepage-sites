@@ -32,6 +32,27 @@
     "relativePath": "projects/2026-12-12_waveforge/index.html"
   },
   {
+    "id": "2026-12-12_terraforge",
+    "slug": "terraforge",
+    "date": "2026-12-12",
+    "title": "TERRAFORGE — Procedural Terrain Editor",
+    "description": "Perlin / Simplex / FBM / Ridged / Domain Warpingによるプロシージャル3D地形生成エディタ。単一HTMLで動作し、高さマップPNG・地形JSON・OBJを書き出せます。",
+    "tags": [
+      "地形生成",
+      "プロシージャル",
+      "Perlin",
+      "Simplex",
+      "FBM",
+      "Three.js",
+      "OBJ",
+      "高さマップ"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_terraforge/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_terraforge",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_terraforge/README.md",
+    "relativePath": "projects/2026-12-12_terraforge/index.html"
+  },
+  {
     "id": "2026-12-12_suri-os",
     "slug": "suri-os",
     "date": "2026-12-12",
