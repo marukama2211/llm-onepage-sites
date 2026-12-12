@@ -149,6 +149,25 @@
     "relativePath": "projects/2026-12-12_lumen-os/index.html"
   },
   {
+    "id": "2026-12-12_koro-os",
+    "slug": "koro-os",
+    "date": "2026-12-12",
+    "title": "KŌRO OS — Web Desktop Environment",
+    "description": "IndexedDBによる永続化と仮想ファイルシステムを備えた、単一HTML完結型のWebデスクトップ環境（KŌRO OS）。ファイルマネージャー、テキストエディタ、関数電卓、仮想ターミナル、システム設定を搭載。",
+    "tags": [
+      "Web OS",
+      "Desktop Environment",
+      "IndexedDB",
+      "VFS",
+      "Preact",
+      "Single HTML"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_koro-os/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_koro-os",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_koro-os/README.md",
+    "relativePath": "projects/2026-12-12_koro-os/index.html"
+  },
+  {
     "id": "2026-12-12_kinetic-archive",
     "slug": "kinetic-archive",
     "date": "2026-12-12",
