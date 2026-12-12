@@ -1,0 +1,1560 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBITAL GARDEN — N体重力サンドボックス</title>
+<meta name="description" content="Canvas上で天体をドラッグ打ち上げし、重力・衝突合体・軌道予測をリアルタイムに観察できる単一ファイルのN体シミュレーター。連星・三体・降着円盤など11シナリオを収録。">
+<meta name="keywords" content="重力,N体,シミュレーター,軌道,Canvas,物理,天体">
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f5f3ee;
+  --surface:#fffefb;
+  --surface-2:#efede6;
+  --ink:#211f1a;
+  --ink-2:#67635a;
+  --line:#dcd7ca;
+  --line-strong:#c6c0b0;
+  --accent:#a04b22;
+  --accent-ink:#fdfcf9;
+  --accent-soft:#f2e2d6;
+  --focus:#1c5fd6;
+  --danger:#a13327;
+  --ok:#2f6b4f;
+  --sky:#0b0e14;
+  --hud-ink:#e8ecf4;
+  --hud-dim:#98a1b3;
+  --hud-line:rgba(255,255,255,.12);
+  --shadow:0 1px 2px rgb(28 25 18 / .08), 0 10px 28px rgb(28 25 18 / .07);
+  --radius:8px;
+}
+[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#14161b;
+  --surface:#1b1e25;
+  --surface-2:#22262f;
+  --ink:#e9e7e0;
+  --ink-2:#a3a094;
+  --line:#2e3340;
+  --line-strong:#3e4453;
+  --accent:#d98e4a;
+  --accent-ink:#171310;
+  --accent-soft:#3a2d22;
+  --focus:#8db0ff;
+  --danger:#e06a5a;
+  --ok:#5fae87;
+  --shadow:0 1px 2px rgb(0 0 0 / .45), 0 12px 32px rgb(0 0 0 / .35);
+}
+*,*::before,*::after{ box-sizing:border-box; }
+*{ margin:0; }
+html,body{ height:100%; }
+body{
+  font-family:"Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  font-size:clamp(14px, 1vw + 10px, 15.5px);
+  line-height:1.55;
+  color:var(--ink);
+  background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+  display:flex;
+  flex-direction:column;
+  min-height:100dvh;
+}
+h1,h2,h3{ line-height:1.25; font-weight:650; letter-spacing:.01em; }
+button,input,select,output{ font:inherit; color:inherit; }
+:focus-visible{ outline:2px solid var(--focus); outline-offset:2px; border-radius:4px; }
+::selection{ background:var(--accent-soft); }
+
+.app-header{
+  display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap;
+  padding:clamp(14px, 2vw, 22px) clamp(14px, 2.5vw, 26px) 12px;
+  border-bottom:1px solid var(--line);
+  background:var(--surface);
+}
+.brand{ min-width:0; }
+.brand-eyebrow{
+  font-size:.68rem; letter-spacing:.22em; text-transform:uppercase;
+  color:var(--accent); font-weight:700;
+}
+.brand h1{ font-size:clamp(1.2rem, 2.4vw, 1.55rem); margin-top:2px; }
+.brand-sub{ color:var(--ink-2); font-size:.8rem; margin-top:2px; }
+.header-actions{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+
+.btn{
+  appearance:none; border:1px solid var(--line-strong); background:var(--surface);
+  border-radius:var(--radius); padding:.45em .9em; cursor:pointer;
+  font-size:.85rem; font-weight:600; color:var(--ink);
+  transition:background .15s ease, border-color .15s ease, transform .1s ease;
+}
+.btn:hover{ background:var(--surface-2); border-color:var(--ink-2); }
+.btn:active{ transform:translateY(1px); }
+.btn-primary{ background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+.btn-primary:hover{ filter:brightness(1.06); background:var(--accent); }
+.btn-danger{ color:var(--danger); border-color:color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.btn-danger:hover{ background:color-mix(in srgb, var(--danger) 12%, var(--surface)); border-color:var(--danger); }
+.btn-small{ padding:.3em .7em; font-size:.78rem; }
+.icon-btn{
+  appearance:none; border:1px solid var(--line-strong); background:var(--surface);
+  border-radius:var(--radius); width:34px; height:34px; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center;
+  color:var(--ink); transition:background .15s ease, border-color .15s ease, color .15s ease;
+}
+.icon-btn:hover{ background:var(--surface-2); }
+.icon-btn[aria-pressed="true"]{ background:var(--accent-soft); border-color:var(--accent); color:var(--accent); }
+.icon-btn svg{ width:16px; height:16px; display:block; }
+
+.layout{
+  flex:1; min-height:0;
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(280px, 26vw, 352px);
+  gap:clamp(10px, 1.4vw, 16px);
+  padding:clamp(10px, 1.4vw, 16px) clamp(14px, 2.5vw, 26px);
+}
+.stage{
+  position:relative; min-width:0;
+  border:1px solid var(--line); border-radius:var(--radius);
+  overflow:hidden; background:var(--sky);
+  box-shadow:var(--shadow);
+  height:clamp(380px, calc(100dvh - 210px), 840px);
+}
+.stage canvas{ display:block; width:100%; height:100%; touch-action:none; cursor:crosshair; }
+
+.hud{
+  position:absolute; top:10px; left:10px;
+  display:grid; grid-template-columns:auto auto; gap:1px 14px;
+  padding:10px 12px; border-radius:var(--radius);
+  background:rgba(10,13,20,.62); backdrop-filter:blur(6px);
+  border:1px solid var(--hud-line);
+  font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size:.72rem; color:var(--hud-ink); pointer-events:none;
+}
+.hud dt{ color:var(--hud-dim); }
+.hud dd{ text-align:right; font-variant-numeric:tabular-nums; }
+.paused-badge{
+  position:absolute; top:10px; right:10px;
+  padding:.35em .8em; border-radius:999px;
+  background:rgba(10,13,20,.7); border:1px solid var(--hud-line);
+  color:#f0c987; font-size:.72rem; font-weight:700; letter-spacing:.12em;
+  pointer-events:none;
+}
+.stage-toolbar{
+  position:absolute; left:50%; bottom:12px; transform:translateX(-50%);
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:center;
+  padding:8px 12px; border-radius:var(--radius);
+  background:rgba(10,13,20,.66); backdrop-filter:blur(6px);
+  border:1px solid var(--hud-line);
+}
+.tool-field{
+  display:flex; align-items:center; gap:7px;
+  font-size:.72rem; color:var(--hud-dim); white-space:nowrap;
+}
+.tool-field output{ color:var(--hud-ink); font-variant-numeric:tabular-nums; min-width:3.2em; }
+.tool-field input[type="range"]{
+  width:110px; accent-color:#d98e4a; height:18px;
+}
+.stage-toolbar .icon-btn{ background:rgba(255,255,255,.06); border-color:var(--hud-line); color:var(--hud-ink); }
+.stage-toolbar .icon-btn:hover{ background:rgba(255,255,255,.14); }
+.stage-toolbar .icon-btn[aria-pressed="true"]{ background:rgba(217,142,74,.25); border-color:#d98e4a; color:#f0c987; }
+
+.panel{
+  min-width:0; display:flex; flex-direction:column; gap:clamp(10px, 1.2vw, 14px);
+  overflow-y:auto; padding-right:2px;
+}
+.card{
+  background:var(--surface); border:1px solid var(--line); border-radius:var(--radius);
+  padding:clamp(12px, 1.4vw, 16px); box-shadow:var(--shadow);
+}
+.card h2{ font-size:.8rem; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-2); font-weight:700; }
+.card-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.card-head .count{ color:var(--accent); font-variant-numeric:tabular-nums; letter-spacing:0; }
+.desc{ color:var(--ink-2); font-size:.8rem; margin-top:8px; min-height:2.6em; }
+
+select, input[type="text"], input[type="search"], input[type="number"]{
+  width:100%; padding:.45em .6em;
+  border:1px solid var(--line-strong); border-radius:6px;
+  background:var(--surface-2); color:var(--ink);
+}
+select:focus-visible, input:focus-visible{ outline:2px solid var(--focus); outline-offset:1px; }
+input[type="color"]{
+  width:100%; height:34px; padding:2px;
+  border:1px solid var(--line-strong); border-radius:6px; background:var(--surface-2); cursor:pointer;
+}
+label{ display:flex; flex-direction:column; gap:3px; font-size:.74rem; color:var(--ink-2); font-weight:600; min-width:0; }
+.form-row{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.check{ flex-direction:row; align-items:center; gap:8px; margin-top:10px; font-size:.8rem; }
+.check input{ width:15px; height:15px; accent-color:var(--accent); }
+
+.body-list{ list-style:none; padding:0; margin:10px 0 0; display:flex; flex-direction:column; gap:3px; max-height:230px; overflow-y:auto; }
+.body-list li{ display:flex; align-items:stretch; gap:4px; min-width:0; }
+.body-row{
+  flex:1; min-width:0; display:flex; align-items:center; gap:8px;
+  appearance:none; border:1px solid transparent; background:transparent; cursor:pointer;
+  padding:.35em .55em; border-radius:6px; text-align:left; color:var(--ink);
+  transition:background .12s ease;
+}
+.body-row:hover{ background:var(--surface-2); }
+.body-row[aria-current="true"]{ background:var(--accent-soft); border-color:color-mix(in srgb, var(--accent) 40%, transparent); }
+.swatch{ width:10px; height:10px; border-radius:50%; background:var(--c,#888); flex:none; box-shadow:0 0 0 1px rgb(0 0 0 / .25) inset; }
+.body-name{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.82rem; }
+.body-mass{ font-size:.72rem; color:var(--ink-2); font-variant-numeric:tabular-nums; flex:none; }
+.body-tag{ font-size:.62rem; color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius:4px; padding:0 4px; flex:none; }
+.row-del{
+  appearance:none; border:none; background:transparent; cursor:pointer;
+  color:var(--ink-2); font-size:.95rem; width:26px; border-radius:6px; flex:none;
+}
+.row-del:hover{ color:var(--danger); background:color-mix(in srgb, var(--danger) 12%, transparent); }
+.list-empty{ color:var(--ink-2); font-size:.78rem; padding:10px 2px; }
+
+.inspector-empty{ color:var(--ink-2); font-size:.8rem; padding:6px 0 2px; }
+.form-actions{ display:flex; gap:8px; margin-top:12px; }
+.data-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+
+.app-footer{
+  padding:10px clamp(14px, 2.5vw, 26px) 16px;
+  color:var(--ink-2); font-size:.72rem;
+  display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;
+}
+.app-footer kbd{
+  font-family:ui-monospace, Menlo, Consolas, monospace; font-size:.68rem;
+  border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:4px;
+  padding:0 5px; background:var(--surface); color:var(--ink);
+}
+
+.toasts{
+  position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
+  display:flex; flex-direction:column; align-items:center; gap:6px; z-index:50; pointer-events:none;
+}
+.toast{
+  padding:.5em 1em; border-radius:var(--radius);
+  background:var(--ink); color:var(--bg); font-size:.8rem; font-weight:600;
+  box-shadow:var(--shadow);
+  animation:toast-in .22s ease;
+}
+.toast.err{ background:var(--danger); color:#fff; }
+.toast.out{ opacity:0; transition:opacity .22s ease; }
+@keyframes toast-in{ from{ opacity:0; transform:translateY(8px); } to{ opacity:1; transform:none; } }
+
+dialog{
+  border:1px solid var(--line); border-radius:var(--radius);
+  background:var(--surface); color:var(--ink);
+  padding:clamp(16px, 2.4vw, 26px); max-width:480px; width:min(92vw, 480px);
+  box-shadow:var(--shadow);
+}
+dialog::backdrop{ background:rgb(8 9 12 / .55); backdrop-filter:blur(2px); }
+.dialog-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+.dialog-head h2{ font-size:1rem; }
+.help-table{ width:100%; border-collapse:collapse; font-size:.8rem; }
+.help-table th,.help-table td{ text-align:left; padding:.42em .5em; border-bottom:1px solid var(--line); }
+.help-table th{ color:var(--ink-2); font-weight:600; font-size:.72rem; letter-spacing:.06em; }
+.help-table td:last-child{ text-align:right; }
+.help-note{ margin-top:12px; color:var(--ink-2); font-size:.76rem; }
+
+.fatal{
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+  padding:24px; color:#f0c987; font-size:.85rem; text-align:center; background:var(--sky);
+}
+
+@media (max-width: 900px){
+  .layout{ grid-template-columns:1fr; }
+  .stage{ height:clamp(340px, 56dvh, 560px); }
+  .panel{ overflow:visible; }
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
+}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="brand">
+    <p class="brand-eyebrow">Single File Lab</p>
+    <h1>ORBITAL GARDEN</h1>
+    <p class="brand-sub">N体重力サンドボックス — 打ち上げ、衝突、軌道をその場で彫る。</p>
+  </div>
+  <div class="header-actions">
+    <button id="btn-sound" class="icon-btn" aria-pressed="false" title="効果音の切り替え (S)" aria-label="効果音の切り替え">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h2.5L8 3v10L4.5 10H2z"/><path d="M10.5 5.5c1.4 1.4 1.4 3.6 0 5" stroke-linecap="round"/></svg>
+    </button>
+    <button id="btn-theme" class="icon-btn" title="テーマの切り替え (D)" aria-label="テーマの切り替え">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11A5.5 5.5 0 0 0 8 2.5z" fill="currentColor" stroke="none"/></svg>
+    </button>
+    <button id="btn-help" class="btn">操作ガイド <kbd style="font-size:.68rem">?</kbd></button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage" aria-label="重力シミュレーション領域">
+    <canvas id="canvas"></canvas>
+    <dl class="hud" aria-label="統計情報">
+      <dt>天体</dt><dd id="stat-bodies">0</dd>
+      <dt>総質量</dt><dd id="stat-mass">0</dd>
+      <dt>経過時間</dt><dd id="stat-time">0.0s</dd>
+      <dt>運動E</dt><dd id="stat-ke">—</dd>
+      <dt>位置E</dt><dd id="stat-pe">—</dd>
+      <dt>全E</dt><dd id="stat-e">—</dd>
+    </dl>
+    <div id="paused-badge" class="paused-badge" hidden>PAUSED</div>
+    <div class="stage-toolbar">
+      <button id="btn-play" class="icon-btn" aria-pressed="true" title="再生 / 一時停止 (Space)" aria-label="再生 / 一時停止"></button>
+      <button id="btn-trails" class="icon-btn" aria-pressed="true" title="軌跡の表示 (T)" aria-label="軌跡の表示">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 12c3-8 9-8 12-1"/><circle cx="14" cy="11" r="1.6" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button id="btn-fit" class="icon-btn" title="全体表示 (0)" aria-label="全体表示">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3"/></svg>
+      </button>
+      <label class="tool-field">打上げ質量
+        <input id="launch-mass" type="range" min="0.5" max="400" step="0.5" value="10">
+        <output id="launch-mass-out">10</output>
+      </label>
+      <label class="tool-field">速度
+        <input id="time-scale" type="range" min="0.1" max="3" step="0.1" value="1">
+        <output id="time-scale-out">×1.0</output>
+      </label>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <section class="card" aria-label="シナリオ選択">
+      <h2>シナリオ</h2>
+      <select id="preset-select" aria-label="シナリオを選択" style="margin-top:8px"></select>
+      <p id="preset-desc" class="desc"></p>
+    </section>
+
+    <section class="card" aria-label="天体リスト">
+      <div class="card-head">
+        <h2>天体 <span id="body-count" class="count"></span></h2>
+        <button id="btn-add" class="btn btn-small">＋ 静止天体を追加</button>
+      </div>
+      <input id="body-search" type="search" placeholder="名前で絞り込み" aria-label="天体を検索">
+      <ul id="body-list" class="body-list"></ul>
+    </section>
+
+    <section class="card" aria-label="天体の編集">
+      <h2>インスペクタ</h2>
+      <p id="inspector-empty" class="inspector-empty">天体を選ぶとここで編集できます。空き空間をドラッグすると新しい天体を打ち上げられます。</p>
+      <form id="inspector-form" hidden>
+        <label style="margin-top:8px">名前
+          <input id="f-name" type="text" maxlength="24" autocomplete="off">
+        </label>
+        <div class="form-row">
+          <label>質量
+            <input id="f-mass" type="number" min="0.1" max="5000" step="0.1">
+          </label>
+          <label>色
+            <input id="f-color" type="color">
+          </label>
+        </div>
+        <div class="form-row">
+          <label>速度 Vx
+            <input id="f-vx" type="number" step="1">
+          </label>
+          <label>速度 Vy
+            <input id="f-vy" type="number" step="1">
+          </label>
+        </div>
+        <label class="check"><input id="f-fixed" type="checkbox"> 空間に固定する（恒星など）</label>
+        <div class="form-actions">
+          <button type="button" id="btn-center" class="btn btn-small">視点を合わせる</button>
+          <button type="button" id="btn-delete" class="btn btn-small btn-danger">この天体を削除</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-label="データ操作">
+      <h2>データ</h2>
+      <p class="desc" style="margin-top:4px">編集内容は自動でブラウザに保存されます。</p>
+      <div class="data-actions">
+        <button id="btn-export" class="btn btn-small">JSONで書き出し (E)</button>
+        <button id="btn-import" class="btn btn-small">JSONを読み込み</button>
+        <button id="btn-reset" class="btn btn-small btn-danger">初期状態に戻す</button>
+      </div>
+      <input type="file" id="import-file" accept="application/json,.json" hidden>
+    </section>
+  </aside>
+</main>
+
+<footer class="app-footer">
+  <span><kbd>Space</kbd> 再生/停止 ・ <kbd>T</kbd> 軌跡 ・ <kbd>N</kbd> 追加 ・ <kbd>Del</kbd> 削除 ・ <kbd>0</kbd> 全体表示</span>
+  <span>ドラッグで打ち上げ ／ ホイールでズーム ／ <kbd>Shift</kbd>+ドラッグで視点移動</span>
+</footer>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+
+<dialog id="help-dialog" aria-labelledby="help-title">
+  <div class="dialog-head">
+    <h2 id="help-title">操作ガイド</h2>
+    <button id="help-close" class="icon-btn" aria-label="閉じる">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
+  </div>
+  <table class="help-table">
+    <tbody>
+      <tr><th>天体を打ち上げ</th><td>空き空間をドラッグ（引くほど速く）</td></tr>
+      <tr><th>天体を選択・移動</th><td>クリック / ドラッグ</td></tr>
+      <tr><th>視点の中心に</th><td>天体をダブルクリック</td></tr>
+      <tr><th>ズーム</th><td>ホイール / <kbd>+</kbd> <kbd>-</kbd></td></tr>
+      <tr><th>視点移動</th><td><kbd>Shift</kbd>+ドラッグ・中/右ボタンドラッグ</td></tr>
+      <tr><th>再生 / 一時停止</th><td><kbd>Space</kbd></td></tr>
+      <tr><th>軌跡の表示</th><td><kbd>T</kbd></td></tr>
+      <tr><th>静止天体を追加</th><td><kbd>N</kbd></td></tr>
+      <tr><th>選択中を削除</th><td><kbd>Delete</kbd></td></tr>
+      <tr><th>JSONで書き出し</th><td><kbd>E</kbd></td></tr>
+      <tr><th>全体表示</th><td><kbd>0</kbd></td></tr>
+      <tr><th>効果音 / テーマ</th><td><kbd>S</kbd> / <kbd>D</kbd></td></tr>
+      <tr><th>選択解除・閉じる</th><td><kbd>Esc</kbd></td></tr>
+    </tbody>
+  </table>
+  <p class="help-note">打ち上げ中の破線は、現在の天体配置から求めた近似予測軌道です。</p>
+</dialog>
+
+<script type="application/json" id="seed-data">
+{
+  "defaultPreset": "planetary",
+  "presets": [
+    {
+      "id": "planetary",
+      "name": "惑星系プロトタイプ",
+      "description": "固定恒星ヘリオスのまわりを4つの惑星が巡る、安定した基本の惑星系。月セレネがガイアの周りを逆向きに回る様子も観察できる。",
+      "zoom": 1,
+      "bodies": [
+        { "name": "恒星ヘリオス", "mass": 1200, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 },
+        { "name": "ヘルメス", "mass": 5, "color": "#8a93a6", "orbit": { "center": 0, "r": 90, "angle": 0.4 } },
+        { "name": "ガイア", "mass": 16, "color": "#5aa88f", "orbit": { "center": 0, "r": 140, "angle": 2.15 } },
+        { "name": "月セレネ", "mass": 0.8, "color": "#c9b45a", "orbit": { "center": 2, "r": 12, "angle": 1.0, "dir": -1 } },
+        { "name": "アレス", "mass": 9, "color": "#c96f5f", "orbit": { "center": 0, "r": 205, "angle": 3.95 } },
+        { "name": "ゼフィロス", "mass": 20, "color": "#6b8fc9", "orbit": { "center": 0, "r": 280, "angle": 5.3 } }
+      ]
+    },
+    {
+      "id": "binary",
+      "name": "連星ワルツ",
+      "description": "質量の等しい2つの恒星が共通重心を中心に旋回し、その外側を周回惑星ケイが安定軌道で追う二重舞踏。",
+      "zoom": 0.85,
+      "bodies": [
+        { "name": "ツイン・アルファ", "mass": 800, "color": "#e6a23c", "x": -110, "y": 0, "vx": 0, "vy": -104.4 },
+        { "name": "ツイン・ベータ", "mass": 800, "color": "#c96f5f", "x": 110, "y": 0, "vx": 0, "vy": 104.4 },
+        { "name": "周回惑星ケイ", "mass": 6, "color": "#5aa88f", "x": 420, "y": 0, "vx": 0, "vy": 151.2 }
+      ]
+    },
+    {
+      "id": "figure8",
+      "name": "三体・8の字解",
+      "description": "等質量3体が互いを追って8の字を描く、有名な特殊解。わずかでも摂動を与えると即座に崩れ始める繊細な均衡。",
+      "zoom": 1.1,
+      "bodies": [
+        { "name": "アルファ", "mass": 400, "color": "#5aa88f", "x": 97, "y": -24.31, "vx": 68.8, "vy": 63.9 },
+        { "name": "ベータ", "mass": 400, "color": "#6b8fc9", "x": -97, "y": 24.31, "vx": 68.8, "vy": 63.9 },
+        { "name": "ガンマ", "mass": 400, "color": "#e6a23c", "x": 0, "y": 0, "vx": -137.7, "vy": -127.7 }
+      ]
+    },
+    {
+      "id": "chaos",
+      "name": "カオス三体",
+      "description": "質量の異なる3体が互いに絡み合う非対称カオス。数秒ごとに配列が入れ替わり、同じ初期値でも僅かな差が増幅する。",
+      "zoom": 1,
+      "bodies": [
+        { "name": "重核", "mass": 500, "color": "#e6a23c", "x": -160, "y": -90, "vx": 40, "vy": 60 },
+        { "name": "中核", "mass": 300, "color": "#c96f5f", "x": 170, "y": -70, "vx": -50, "vy": 30 },
+        { "name": "軽核", "mass": 200, "color": "#6b8fc9", "x": 0, "y": 150, "vx": 10, "vy": -80 }
+      ]
+    },
+    {
+      "id": "slingshot",
+      "name": "スリングショット実験",
+      "description": "脱出速度を超える移動惑星ボイジャが恒星を掠めて進路を曲げられる。探査体ピクシーの重力アシストの軌跡を追ってみよう。",
+      "zoom": 0.8,
+      "bodies": [
+        { "name": "恒星ヘリオス", "mass": 1000, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 },
+        { "name": "移動惑星ボイジャ", "mass": 30, "color": "#6b8fc9", "x": -320, "y": -60, "vx": 260, "vy": 30 },
+        { "name": "探査体ピクシー", "mass": 0.5, "color": "#c9b45a", "x": -300, "y": 40, "vx": 270, "vy": -12 },
+        { "name": "衛星ニクス", "mass": 8, "color": "#9a7fb8", "x": 180, "y": 150, "vx": -102.5, "vy": 122.9 }
+      ]
+    },
+    {
+      "id": "collision",
+      "name": "惑星衝突コース",
+      "description": "2つの惑星が互いに向かい合い、やがて衝突して合体する。運動量保存で残骸が飛散し、新しい軌道が生まれる瞬間を見届けよう。",
+      "zoom": 0.8,
+      "bodies": [
+        { "name": "恒星ヘリオス", "mass": 1100, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 },
+        { "name": "惑星アスカ", "mass": 25, "color": "#5aa88f", "x": 240, "y": 0, "vx": 0, "vy": 165.8 },
+        { "name": "惑星タマ", "mass": 25, "color": "#c96f5f", "x": -240, "y": 0, "vx": 0, "vy": -91.2 },
+        { "name": "衛星ミツ", "mass": 2, "color": "#8a93a6", "x": 0, "y": -260, "vx": 159.3, "vy": 0 }
+      ]
+    },
+    {
+      "id": "comets",
+      "name": "恒星と彗星群",
+      "description": "遠日点からゆっくり落ちてくる楕円軌道の彗星たち。恒星に近づくと加速し、長い尾のような軌跡が描かれる。",
+      "zoom": 0.7,
+      "bodies": [
+        { "name": "恒星ルーメン", "mass": 1400, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 },
+        { "name": "内惑星キリア", "mass": 10, "color": "#5aa88f", "orbit": { "center": 0, "r": 120, "angle": 1.2 } },
+        { "name": "彗星ロング", "mass": 0.4, "color": "#c9b45a", "x": 354.9, "y": 242.8, "vx": -23.7, "vy": 34.6 },
+        { "name": "彗星スイフト", "mass": 0.5, "color": "#8a93a6", "x": -388.8, "y": 183.8, "vx": -21.5, "vy": -45.4 },
+        { "name": "彗星テンペル", "mass": 0.3, "color": "#9a7fb8", "x": -48.2, "y": -427.3, "vx": 44.4, "vy": -5.0 }
+      ]
+    },
+    {
+      "id": "trojan",
+      "name": "ラグランジュのトロヤ",
+      "description": "惑星ディオネの公転周期に同期して、先行60度・後退60度のL4/L5点に留まり続けるトロヤ小天体の姿。",
+      "zoom": 0.9,
+      "bodies": [
+        { "name": "恒星ヘリオス", "mass": 1300, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 },
+        { "name": "惑星ディオネ", "mass": 20, "color": "#6b8fc9", "x": 200, "y": 0, "vx": 0, "vy": 197.5 },
+        { "name": "トロヤL4", "mass": 0.8, "color": "#5aa88f", "x": 100, "y": 173.2, "vx": -171.0, "vy": 98.8 },
+        { "name": "トロヤL5", "mass": 0.8, "color": "#7fae6b", "x": 100, "y": -173.2, "vx": 171.0, "vy": 98.8 },
+        { "name": "外惑星エリス", "mass": 12, "color": "#c96f5f", "orbit": { "center": 0, "r": 330, "angle": 2.4 } }
+      ]
+    },
+    {
+      "id": "accretion",
+      "name": "降着円盤",
+      "description": "内縁・外縁の2層に分かれた64個の塵が若い恒星イグニスを囲む。差動回転が巻き波を生み、円盤がゆっくり癒えていく。",
+      "zoom": 0.75,
+      "bodies": [
+        { "name": "恒星イグニス", "mass": 1500, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 }
+      ],
+      "rings": [
+        { "rMin": 90, "rMax": 180, "count": 30, "mMin": 0.3, "mMax": 0.9, "prefix": "内縁塵", "color": "#c9b45a" },
+        { "rMin": 190, "rMax": 300, "count": 34, "mMin": 0.3, "mMax": 1.1, "prefix": "外縁塵", "color": "#8a93a6" }
+      ]
+    },
+    {
+      "id": "asteroid",
+      "name": "小惑星リング",
+      "description": "44個の小惑星が主環を形成し、衛星シアがリングの縁を掃き集める。外側の惑星ボレアが環に微妙な揺らぎを与える。",
+      "zoom": 0.8,
+      "bodies": [
+        { "name": "恒星ヘリオス", "mass": 1300, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 },
+        { "name": "衛星シア", "mass": 6, "color": "#9a7fb8", "orbit": { "center": 0, "r": 255, "angle": 2.0 } },
+        { "name": "惑星ボレア", "mass": 14, "color": "#6b8fc9", "orbit": { "center": 0, "r": 310, "angle": 4.4 } }
+      ],
+      "rings": [
+        { "rMin": 170, "rMax": 250, "count": 44, "mMin": 0.4, "mMax": 1.6, "prefix": "小惑星", "color": "#8a93a6" }
+      ]
+    },
+    {
+      "id": "sandbox",
+      "name": "静寂の砂箱",
+      "description": "恒星がひとつだけ浮かぶ何もない空間。ドラッグで天体を打ち上げ、自分だけの惑星系を設計しよう。",
+      "zoom": 1,
+      "bodies": [
+        { "name": "恒星ヘリオス", "mass": 1200, "color": "#e6a23c", "fixed": true, "x": 0, "y": 0 }
+      ]
+    }
+  ]
+}
+</script>
+
+<script type="module">
+const $ = (sel, el = document) => el.querySelector(sel);
+
+const G = 6000;
+const SOFT2 = 4;
+const DT = 1 / 240;
+const MAX_BODIES = 200;
+const MAX_TRAIL = 260;
+const PALETTE = ['#e6a23c', '#5aa88f', '#c96f5f', '#6b8fc9', '#9a7fb8', '#c9b45a', '#7fae6b', '#c97f9a', '#8a93a6'];
+const STORE_KEY = 'orbital-garden.v1';
+
+const seed = JSON.parse($('#seed-data').textContent);
+const PRESETS = seed.presets;
+const PRESET_BY_ID = new Map(PRESETS.map(p => [p.id, p]));
+
+const canvas = $('#canvas');
+const ctx = canvas.getContext('2d');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let bodies = [];
+let selectedId = null;
+let simTime = 0;
+let acc = 0;
+let running = true;
+let timeScale = 1;
+let trailsOn = true;
+let soundOn = false;
+let launchMass = 10;
+let currentPresetId = seed.defaultPreset;
+let theme = 'dark';
+let bodyCounter = 0;
+let effects = [];
+let drag = null;
+let frameCount = 0;
+
+const view = { x: 0, y: 0, scale: 1 };
+
+const stars = (() => {
+  const rand = mulberry32(20261212);
+  return Array.from({ length: 170 }, () => ({
+    fx: rand(), fy: rand(),
+    r: 0.4 + rand() * 1.1,
+    a: 0.15 + rand() * 0.5
+  }));
+})();
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const radiusOf = m => 3 + 5 * Math.cbrt(m / 1000);
+const fmt = x => {
+  if (!Number.isFinite(x)) return '—';
+  const a = Math.abs(x);
+  if (a >= 1e6) return (x / 1e6).toFixed(2) + 'M';
+  if (a >= 1e3) return (x / 1e3).toFixed(1) + 'k';
+  return x.toFixed(a < 10 ? 2 : 1);
+};
+
+function makeBody(name, mass, color, x, y, vx, vy, fixed) {
+  bodyCounter += 1;
+  return {
+    id: 'b' + bodyCounter + '-' + Math.random().toString(36).slice(2, 7),
+    name: String(name || '天体').slice(0, 24),
+    mass: clamp(Number(mass) || 1, 0.1, 5000),
+    color: /^#[0-9a-f]{6}$/i.test(color) ? color : PALETTE[0],
+    x: Number(x) || 0, y: Number(y) || 0,
+    vx: Number(vx) || 0, vy: Number(vy) || 0,
+    fixed: !!fixed,
+    trail: []
+  };
+}
+
+const validBody = b => b && typeof b === 'object' &&
+  [b.x, b.y, b.vx, b.vy, b.mass].every(v => typeof v === 'number' && Number.isFinite(v));
+
+function materializePreset(p) {
+  const out = [];
+  for (const e of p.bodies || []) {
+    let x = 0, y = 0, vx = 0, vy = 0;
+    const o = e.orbit;
+    if (o && Number.isInteger(o.center) && out[o.center]) {
+      const c = out[o.center];
+      const r = Math.max(6, Number(o.r) || 50);
+      const ang = Number(o.angle) || 0;
+      const vc = Math.sqrt(G * Math.max(c.mass, 1) / r);
+      const dir = o.dir === -1 ? -1 : 1;
+      x = c.x + Math.cos(ang) * r;
+      y = c.y + Math.sin(ang) * r;
+      vx = c.vx - vc * Math.sin(ang) * dir;
+      vy = c.vy + vc * Math.cos(ang) * dir;
+    } else {
+      x = e.x || 0; y = e.y || 0; vx = e.vx || 0; vy = e.vy || 0;
+    }
+    out.push(makeBody(e.name, e.mass, e.color, x, y, vx, vy, e.fixed));
+  }
+  const rng = mulberry32(hashStr(p.id));
+  for (const ring of p.rings || []) {
+    const star = out[0];
+    if (!star) continue;
+    for (let i = 0; i < ring.count; i++) {
+      const r = ring.rMin + rng() * (ring.rMax - ring.rMin);
+      const a = rng() * Math.PI * 2;
+      const m = ring.mMin + rng() * (ring.mMax - ring.mMin);
+      const vc = Math.sqrt(G * star.mass / r) * (0.99 + rng() * 0.02);
+      out.push(makeBody(
+        `${ring.prefix || '小惑星'}-${String(i + 1).padStart(2, '0')}`,
+        m, ring.color || PALETTE[8],
+        star.x + Math.cos(a) * r, star.y + Math.sin(a) * r,
+        star.vx - vc * Math.sin(a), star.vy + vc * Math.cos(a), false
+      ));
+    }
+  }
+  return out.slice(0, MAX_BODIES);
+}
+
+function loadPreset(id, { notify = false } = {}) {
+  const p = PRESET_BY_ID.get(id);
+  if (!p) return;
+  bodies = materializePreset(p);
+  selectedId = null;
+  simTime = 0; acc = 0; effects = [];
+  view.x = 0; view.y = 0; view.scale = Number(p.zoom) || 1;
+  currentPresetId = id;
+  renderPresetSelect();
+  renderList();
+  updateInspector();
+  saveState();
+  if (notify) toast(`シナリオ「${p.name}」を読み込みました`);
+}
+
+function physicsStep(dt) {
+  const n = bodies.length;
+  if (!n) return;
+  const ax = new Float64Array(n), ay = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = bodies[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = bodies[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy + SOFT2;
+      const inv = 1 / (d2 * Math.sqrt(d2));
+      const fa = G * inv * b.mass, fb = G * inv * a.mass;
+      ax[i] += fa * dx; ay[i] += fa * dy;
+      ax[j] -= fb * dx; ay[j] -= fb * dy;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i];
+    if (b.fixed) continue;
+    b.vx += ax[i] * dt; b.vy += ay[i] * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+  }
+}
+
+function handleCollisions() {
+  outer: while (true) {
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i], b = bodies[j];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const rr = (radiusOf(a.mass) + radiusOf(b.mass)) * 0.8;
+        if (dx * dx + dy * dy < rr * rr) { mergeBodies(i, j); continue outer; }
+      }
+    }
+    break;
+  }
+}
+
+function mergeBodies(i, j) {
+  const a = bodies[i], b = bodies[j];
+  const big = a.mass >= b.mass ? a : b;
+  const small = big === a ? b : a;
+  const m = a.mass + b.mass;
+  big.vx = (a.mass * a.vx + b.mass * b.vx) / m;
+  big.vy = (a.mass * a.vy + b.mass * b.vy) / m;
+  big.x = (a.mass * a.x + b.mass * b.x) / m;
+  big.y = (a.mass * a.y + b.mass * b.y) / m;
+  big.mass = m;
+  if (!reducedMotion) effects.push({ x: big.x, y: big.y, age: 0 });
+  bodies.splice(bodies.indexOf(small), 1);
+  if (selectedId === small.id) selectedId = big.id;
+  playTone({ freq: clamp(700 / Math.cbrt(m / 40), 90, 900), dur: 0.35, type: 'sine', vol: 0.14, slide: -0.35 });
+  renderList();
+  updateInspector();
+  saveState();
+}
+
+function energies() {
+  let ke = 0, pe = 0;
+  for (const b of bodies) ke += 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy);
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      const a = bodies[i], b = bodies[j];
+      pe -= G * a.mass * b.mass / (Math.hypot(b.x - a.x, b.y - a.y) + 1e-6);
+    }
+  }
+  return { ke, pe };
+}
+
+function worldToScreen(x, y) {
+  return [(x - view.x) * view.scale + canvas.clientWidth / 2, (y - view.y) * view.scale + canvas.clientHeight / 2];
+}
+function screenToWorld(sx, sy) {
+  return [(sx - canvas.clientWidth / 2) / view.scale + view.x, (sy - canvas.clientHeight / 2) / view.scale + view.y];
+}
+
+function resizeCanvas() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function draw(dtReal) {
+  resizeCanvas();
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, w, h);
+
+  const px = -view.x * view.scale * 0.04, py = -view.y * view.scale * 0.04;
+  ctx.fillStyle = '#dfe6f2';
+  for (const s of stars) {
+    ctx.globalAlpha = s.a;
+    ctx.beginPath();
+    ctx.arc((s.fx * w + px + w) % w, (s.fy * h + py + h) % h, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (view.scale > 0.3) {
+    const step = 100;
+    const [wx0, wy0] = screenToWorld(0, 0);
+    const [wx1, wy1] = screenToWorld(w, h);
+    ctx.lineWidth = 1;
+    for (let x = Math.floor(wx0 / step) * step; x <= wx1; x += step) {
+      const sx = Math.round((x - view.x) * view.scale + w / 2) + 0.5;
+      ctx.strokeStyle = x === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.045)';
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
+    }
+    for (let y = Math.floor(wy0 / step) * step; y <= wy1; y += step) {
+      const sy = Math.round((y - view.y) * view.scale + h / 2) + 0.5;
+      ctx.strokeStyle = y === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(255,255,255,0.045)';
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+    }
+  }
+
+  if (trailsOn) {
+    ctx.lineWidth = 1.25;
+    for (const b of bodies) {
+      if (b.trail.length < 2) continue;
+      ctx.strokeStyle = b.color;
+      ctx.globalAlpha = 0.28;
+      ctx.beginPath();
+      const [tx0, ty0] = worldToScreen(b.trail[0].x, b.trail[0].y);
+      ctx.moveTo(tx0, ty0);
+      for (let i = 1; i < b.trail.length; i++) {
+        const [tx, ty] = worldToScreen(b.trail[i].x, b.trail[i].y);
+        ctx.lineTo(tx, ty);
+      }
+      const [bx, by] = worldToScreen(b.x, b.y);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  const sel = getSelected();
+  for (const b of bodies) {
+    const [sx, sy] = worldToScreen(b.x, b.y);
+    const r = Math.max(1.8, radiusOf(b.mass) * view.scale);
+    if (sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60) continue;
+    if (b.mass >= 60) {
+      const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 3.4);
+      glow.addColorStop(0, b.color + '55');
+      glow.addColorStop(1, b.color + '00');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(sx, sy, r * 3.4, 0, Math.PI * 2); ctx.fill();
+      if (b.fixed) {
+        ctx.strokeStyle = b.color + '44';
+        ctx.lineWidth = 1;
+        for (let k = 0; k < 4; k++) {
+          const ang = k * Math.PI / 2 + Math.PI / 4;
+          ctx.beginPath();
+          ctx.moveTo(sx + Math.cos(ang) * r * 1.5, sy + Math.sin(ang) * r * 1.5);
+          ctx.lineTo(sx + Math.cos(ang) * r * 2.6, sy + Math.sin(ang) * r * 2.6);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.fillStyle = b.color;
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    if (b === sel) {
+      ctx.strokeStyle = '#f0c987';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(sx, sy, r + 6, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      const vs = 0.5 * view.scale;
+      if (Math.hypot(b.vx, b.vy) > 1) {
+        const ex = sx + b.vx * vs, ey = sy + b.vy * vs;
+        ctx.strokeStyle = '#f0c987';
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+        const ang = Math.atan2(ey - sy, ex - sx);
+        ctx.beginPath();
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - 7 * Math.cos(ang - 0.4), ey - 7 * Math.sin(ang - 0.4));
+        ctx.moveTo(ex, ey);
+        ctx.lineTo(ex - 7 * Math.cos(ang + 0.4), ey - 7 * Math.sin(ang + 0.4));
+        ctx.stroke();
+      }
+    }
+  }
+
+  if (!reducedMotion) {
+    effects = effects.filter(e => (e.age += dtReal) < 0.7);
+    for (const e of effects) {
+      const [sx, sy] = worldToScreen(e.x, e.y);
+      ctx.strokeStyle = '#f0c987';
+      ctx.globalAlpha = (1 - e.age / 0.7) * 0.55;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, e.age * 150 * view.scale + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  if (drag && drag.mode === 'launch') {
+    const [ax2, ay2] = worldToScreen(drag.sx, drag.sy);
+    const [bx2, by2] = worldToScreen(drag.cx, drag.cy);
+    const dist = Math.hypot(drag.cx - drag.sx, drag.cy - drag.sy);
+    ctx.strokeStyle = 'rgba(240,201,135,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(ax2, ay2); ctx.lineTo(bx2, by2); ctx.stroke();
+    ctx.setLineDash([]);
+    if (dist > 8) {
+      if (!drag.path) drag.path = ghostPath(drag.sx, drag.sy, (drag.sx - drag.cx) * 2, (drag.sy - drag.cy) * 2);
+      ctx.strokeStyle = 'rgba(240,201,135,0.7)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      drag.path.forEach((p, i) => {
+        const [sx, sy] = worldToScreen(p[0], p[1]);
+        i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+      const ang = Math.atan2(drag.sy - drag.cy, drag.sx - drag.cx);
+      ctx.strokeStyle = '#f0c987';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(ax2, ay2);
+      ctx.lineTo(ax2 + 18 * Math.cos(ang), ay2 + 18 * Math.sin(ang));
+      ctx.stroke();
+    }
+  }
+}
+
+function ghostPath(sx, sy, vx, vy) {
+  const pts = [];
+  let x = sx, y = sy;
+  const h = 1 / 30;
+  const field = bodies.map(b => ({ x: b.x, y: b.y, m: b.mass, r: radiusOf(b.mass) }));
+  for (let i = 0; i < 360; i++) {
+    let ax2 = 0, ay2 = 0;
+    for (const b of field) {
+      const dx = b.x - x, dy = b.y - y;
+      const d2 = dx * dx + dy * dy + SOFT2;
+      const inv = 1 / (d2 * Math.sqrt(d2));
+      ax2 += G * b.mass * inv * dx;
+      ay2 += G * b.mass * inv * dy;
+      if (d2 < (b.r + 3) * (b.r + 3)) return pts;
+    }
+    vx += ax2 * h; vy += ay2 * h;
+    x += vx * h; y += vy * h;
+    if (i % 3 === 0) pts.push([x, y]);
+  }
+  return pts;
+}
+
+let hudTimer = 0;
+function updateHud(dtReal) {
+  hudTimer += dtReal;
+  if (hudTimer < 0.16) return;
+  hudTimer = 0;
+  $('#stat-bodies').textContent = String(bodies.length);
+  $('#stat-mass').textContent = fmt(bodies.reduce((s, b) => s + b.mass, 0));
+  $('#stat-time').textContent = simTime.toFixed(1) + 's';
+  const { ke, pe } = energies();
+  $('#stat-ke').textContent = fmt(ke);
+  $('#stat-pe').textContent = fmt(pe);
+  $('#stat-e').textContent = fmt(ke + pe);
+}
+
+function pushTrails() {
+  frameCount += 1;
+  if (frameCount % 2) return;
+  const cap = bodies.length > 30 ? 110 : MAX_TRAIL;
+  for (const b of bodies) {
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > cap) b.trail.splice(0, b.trail.length - cap);
+  }
+}
+
+let lastT = performance.now();
+function frame(t) {
+  const dtReal = Math.min(0.05, Math.max(0, (t - lastT) / 1000));
+  lastT = t;
+  if (running && bodies.length) {
+    acc += dtReal * timeScale;
+    let iter = 0;
+    while (acc >= DT && iter < 30) {
+      physicsStep(DT);
+      handleCollisions();
+      acc -= DT;
+      iter += 1;
+    }
+    if (iter >= 30) acc = 0;
+    simTime += dtReal * timeScale;
+    pushTrails();
+  }
+  draw(dtReal);
+  updateHud(dtReal);
+  requestAnimationFrame(frame);
+}
+
+function pickBody(sx, sy) {
+  for (let i = bodies.length - 1; i >= 0; i--) {
+    const b = bodies[i];
+    const [bx, by] = worldToScreen(b.x, b.y);
+    const r = Math.max(radiusOf(b.mass) * view.scale, 7) + 4;
+    if ((sx - bx) ** 2 + (sy - by) ** 2 < r * r) return b;
+  }
+  return null;
+}
+
+function addBody(name, mass, color, x, y, vx, vy, fixed, { notify = false } = {}) {
+  if (bodies.length >= MAX_BODIES) {
+    toast('天体が多すぎます（上限 ' + MAX_BODIES + '）', 'err');
+    return null;
+  }
+  const b = makeBody(name, mass, color, x, y, vx, vy, fixed);
+  bodies.push(b);
+  renderList();
+  updateInspector();
+  saveState();
+  if (notify) toast(`「${b.name}」を追加しました`);
+  return b;
+}
+
+function removeBody(id, { notify = false } = {}) {
+  const idx = bodies.findIndex(b => b.id === id);
+  if (idx < 0) return;
+  const [b] = bodies.splice(idx, 1);
+  if (selectedId === id) selectedId = null;
+  renderList();
+  updateInspector();
+  saveState();
+  if (notify) toast(`「${b.name}」を削除しました`);
+}
+
+function getSelected() {
+  return bodies.find(b => b.id === selectedId) || null;
+}
+
+function selectBody(id, { focusInspector = false } = {}) {
+  selectedId = id;
+  renderList();
+  updateInspector();
+  if (focusInspector) $('#f-name').focus({ preventScroll: true });
+}
+
+function renderPresetSelect() {
+  const sel = $('#preset-select');
+  const customExists = [...sel.options].some(o => o.value === '');
+  if (!customExists) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '— 読み込み済み / 編集済み —';
+    opt.disabled = true;
+    sel.appendChild(opt);
+  }
+  if (![...sel.options].some(o => o.value === currentPresetId && o.value !== '')) {
+    for (const p of PRESETS) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      sel.appendChild(opt);
+    }
+  }
+  sel.value = PRESET_BY_ID.has(currentPresetId) ? currentPresetId : '';
+  $('#preset-desc').textContent = PRESET_BY_ID.get(currentPresetId)?.description ?? 'プリセットにない、この場で作られたシーンです。';
+}
+
+function renderList() {
+  const ul = $('#body-list');
+  const q = $('#body-search').value.trim().toLowerCase();
+  const shown = bodies.filter(b =>
+    !q || b.name.toLowerCase().includes(q) || String(b.mass).includes(q)
+  );
+  ul.textContent = '';
+  $('#body-count').textContent = `${bodies.length} / ${MAX_BODIES}`;
+  if (!shown.length) {
+    const li = document.createElement('li');
+    li.className = 'list-empty';
+    li.textContent = q ? '該当する天体がありません' : '天体がありません';
+    ul.appendChild(li);
+    return;
+  }
+  for (const b of shown) {
+    const li = document.createElement('li');
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'body-row';
+    row.setAttribute('aria-current', b.id === selectedId ? 'true' : 'false');
+    row.dataset.id = b.id;
+    const sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.setProperty('--c', b.color);
+    const nm = document.createElement('span');
+    nm.className = 'body-name';
+    nm.textContent = b.name;
+    const ms = document.createElement('span');
+    ms.className = 'body-mass';
+    ms.textContent = fmt(b.mass);
+    row.append(sw, nm, ms);
+    if (b.fixed) {
+      const tag = document.createElement('span');
+      tag.className = 'body-tag';
+      tag.textContent = '固定';
+      row.appendChild(tag);
+    }
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'row-del';
+    del.dataset.del = b.id;
+    del.setAttribute('aria-label', `${b.name} を削除`);
+    del.textContent = '×';
+    li.append(row, del);
+    ul.appendChild(li);
+  }
+}
+
+function updateInspector() {
+  const b = getSelected();
+  $('#inspector-empty').hidden = !!b;
+  $('#inspector-form').hidden = !b;
+  if (!b) return;
+  $('#f-name').value = b.name;
+  $('#f-mass').value = b.mass;
+  $('#f-color').value = b.color;
+  $('#f-vx').value = Math.round(b.vx * 10) / 10;
+  $('#f-vy').value = Math.round(b.vy * 10) / 10;
+  $('#f-fixed').checked = b.fixed;
+}
+
+function updatePlayButton() {
+  const btn = $('#btn-play');
+  btn.setAttribute('aria-pressed', String(running));
+  btn.innerHTML = running
+    ? '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="1"/></svg>'
+    : '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.6v10.8l8.6-5.4z"/></svg>';
+  btn.setAttribute('aria-label', running ? '一時停止' : '再生');
+}
+
+function setRunning(v) {
+  running = v;
+  $('#paused-badge').hidden = running;
+  updatePlayButton();
+  saveState();
+}
+
+function applyTheme(t) {
+  theme = t;
+  document.documentElement.dataset.theme = t;
+  saveState();
+}
+
+let saveTimer = 0;
+function saveState() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        version: 1,
+        bodies: bodies.map(b => ({
+          name: b.name, mass: b.mass, color: b.color,
+          x: b.x, y: b.y, vx: b.vx, vy: b.vy, fixed: b.fixed
+        })),
+        simTime, view, currentPresetId,
+        settings: { running, timeScale, trailsOn, soundOn, launchMass, theme }
+      }));
+    } catch { /* localStorage が使えない環境では保存を諦める */ }
+  }, 400);
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.bodies) || !data.bodies.length) return false;
+    const list = data.bodies.filter(validBody)
+      .map(b => makeBody(b.name, b.mass, b.color, b.x, b.y, b.vx, b.vy, b.fixed))
+      .slice(0, MAX_BODIES);
+    if (!list.length) return false;
+    bodies = list;
+    simTime = Number.isFinite(data.simTime) ? data.simTime : 0;
+    if (data.view && Number.isFinite(data.view.scale)) {
+      view.x = data.view.x || 0; view.y = data.view.y || 0;
+      view.scale = clamp(data.view.scale, 0.08, 6);
+    }
+    currentPresetId = typeof data.currentPresetId === 'string' ? data.currentPresetId : seed.defaultPreset;
+    const s = data.settings || {};
+    running = s.running !== false;
+    timeScale = clamp(Number(s.timeScale) || 1, 0.1, 3);
+    trailsOn = s.trailsOn !== false;
+    soundOn = !!s.soundOn;
+    launchMass = clamp(Number(s.launchMass) || 10, 0.5, 400);
+    theme = s.theme === 'light' || s.theme === 'dark' ? s.theme : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.dataset.theme = theme;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function exportJSON() {
+  try {
+    const payload = {
+      app: 'orbital-garden',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      preset: currentPresetId,
+      simTime, view,
+      bodies: bodies.map(b => ({
+        name: b.name, mass: b.mass, color: b.color,
+        x: b.x, y: b.y, vx: b.vx, vy: b.vy, fixed: b.fixed
+      }))
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `orbital-garden-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('JSONを書き出しました');
+  } catch {
+    toast('書き出しに失敗しました', 'err');
+  }
+}
+
+function importJSON(data) {
+  if (!data || !Array.isArray(data.bodies) || !data.bodies.length) throw new Error('天体データがありません');
+  const list = data.bodies.filter(validBody)
+    .map(b => makeBody(b.name, b.mass, b.color, b.x, b.y, b.vx, b.vy, b.fixed))
+    .slice(0, MAX_BODIES);
+  if (!list.length) throw new Error('有効な天体がありません');
+  bodies = list;
+  selectedId = null;
+  simTime = Number.isFinite(data.simTime) ? data.simTime : 0;
+  effects = []; acc = 0;
+  if (data.view && Number.isFinite(data.view.scale)) {
+    view.x = data.view.x || 0; view.y = data.view.y || 0;
+    view.scale = clamp(data.view.scale, 0.08, 6);
+  }
+  currentPresetId = typeof data.preset === 'string' && PRESET_BY_ID.has(data.preset) ? data.preset : seed.defaultPreset;
+  renderPresetSelect();
+  renderList();
+  updateInspector();
+  saveState();
+  toast(`${bodies.length} 個の天体を読み込みました`);
+}
+
+function resetAll() {
+  try { localStorage.removeItem(STORE_KEY); } catch { /* 無視 */ }
+  theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  trailsOn = true; soundOn = false; timeScale = 1; launchMass = 10;
+  $('#time-scale').value = '1';
+  $('#launch-mass').value = '10';
+  syncToolbarOutputs();
+  loadPreset(seed.defaultPreset);
+  setRunning(true);
+  toast('初期状態に戻しました');
+}
+
+function toast(msg, kind = 'info') {
+  const wrap = $('#toasts');
+  const el = document.createElement('div');
+  el.className = 'toast' + (kind === 'err' ? ' err' : '');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  while (wrap.children.length > 3) wrap.firstChild.remove();
+  setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 240);
+  }, 2600);
+}
+
+let actx = null, master = null;
+function ensureAudio() {
+  if (actx) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    actx = new AC();
+    master = actx.createGain();
+    master.gain.value = 0.8;
+    master.connect(actx.destination);
+  } catch { actx = null; }
+}
+
+function playTone({ freq = 440, dur = 0.15, type = 'sine', vol = 0.12, slide = 0 } = {}) {
+  if (!soundOn) return;
+  try {
+    ensureAudio();
+    if (!actx) return;
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * (1 + slide)), t0 + dur);
+    g.gain.setValueAtTime(vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + dur + 0.03);
+  } catch { /* 音は必須でない */ }
+}
+
+function syncToolbarOutputs() {
+  $('#launch-mass-out').textContent = fmt(launchMass);
+  $('#time-scale-out').textContent = '×' + timeScale.toFixed(1);
+  $('#btn-trails').setAttribute('aria-pressed', String(trailsOn));
+  $('#btn-sound').setAttribute('aria-pressed', String(soundOn));
+  updatePlayButton();
+}
+
+function zoomAt(sx, sy, factor) {
+  const [wx, wy] = screenToWorld(sx, sy);
+  view.scale = clamp(view.scale * factor, 0.08, 6);
+  const [wx2, wy2] = screenToWorld(sx, sy);
+  view.x += wx - wx2;
+  view.y += wy - wy2;
+  saveState();
+}
+
+function fitView() {
+  if (!bodies.length) { view.x = 0; view.y = 0; view.scale = 1; return; }
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const b of bodies) {
+    minX = Math.min(minX, b.x); maxX = Math.max(maxX, b.x);
+    minY = Math.min(minY, b.y); maxY = Math.max(maxY, b.y);
+  }
+  const pad = 90;
+  const w = canvas.clientWidth || 600, h = canvas.clientHeight || 400;
+  view.x = (minX + maxX) / 2;
+  view.y = (minY + maxY) / 2;
+  view.scale = clamp(Math.min(w / (maxX - minX + pad * 2), h / (maxY - minY + pad * 2)), 0.08, 6);
+  saveState();
+}
+
+function bindEvents() {
+  canvas.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    ensureAudio();
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    const [wx, wy] = screenToWorld(sx, sy);
+    if (e.button === 1 || e.button === 2 || e.shiftKey) {
+      drag = { mode: 'pan', sx, sy, vx: view.x, vy: view.y };
+      return;
+    }
+    const hit = pickBody(sx, sy);
+    if (hit) {
+      selectBody(hit.id);
+      drag = { mode: 'move', id: hit.id, dx: hit.x - wx, dy: hit.y - wy, moved: false };
+    } else {
+      drag = { mode: 'launch', sx: wx, sy: wy, cx: wx, cy: wy, path: null };
+    }
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+    const [wx, wy] = screenToWorld(sx, sy);
+    if (drag.mode === 'pan') {
+      view.x = drag.vx - (sx - drag.sx) / view.scale;
+      view.y = drag.vy - (sy - drag.sy) / view.scale;
+    } else if (drag.mode === 'move') {
+      const b = bodies.find(x => x.id === drag.id);
+      if (b) {
+        b.x = wx + drag.dx; b.y = wy + drag.dy;
+        b.trail.length = 0;
+        drag.moved = true;
+      }
+    } else if (drag.mode === 'launch') {
+      drag.cx = wx; drag.cy = wy;
+      drag.path = null;
+    }
+  });
+
+  canvas.addEventListener('pointerup', e => {
+    if (!drag) return;
+    if (drag.mode === 'move' && drag.moved) saveState();
+    if (drag.mode === 'launch') {
+      const dist = Math.hypot(drag.cx - drag.sx, drag.cy - drag.sy);
+      if (dist > 8) {
+        const b = addBody(
+          `新天体-${String(bodyCounter + 1).padStart(2, '0')}`,
+          launchMass,
+          PALETTE[Math.floor(Math.random() * PALETTE.length)],
+          drag.sx, drag.sy,
+          (drag.sx - drag.cx) * 2, (drag.sy - drag.cy) * 2,
+          false
+        );
+        if (b) {
+          selectBody(b.id);
+          playTone({ freq: 340, dur: 0.12, type: 'triangle', vol: 0.1, slide: -0.45 });
+          toast(`「${b.name}」を打ち上げました`);
+        }
+      } else {
+        selectBody(null);
+      }
+    }
+    drag = null;
+  });
+
+  canvas.addEventListener('pointercancel', () => { drag = null; });
+  canvas.addEventListener('dblclick', e => {
+    const rect = canvas.getBoundingClientRect();
+    const hit = pickBody(e.clientX - rect.left, e.clientY - rect.top);
+    if (hit) {
+      view.x = hit.x; view.y = hit.y;
+      saveState();
+      toast(`視点を「${hit.name}」に合わせました`);
+    }
+  });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    zoomAt(e.clientX - rect.left, e.clientY - rect.top, Math.exp(-e.deltaY * 0.0012));
+  }, { passive: false });
+
+  $('#btn-play').addEventListener('click', () => setRunning(!running));
+  $('#btn-trails').addEventListener('click', () => {
+    trailsOn = !trailsOn;
+    if (!trailsOn) for (const b of bodies) b.trail.length = 0;
+    syncToolbarOutputs();
+    saveState();
+  });
+  $('#btn-fit').addEventListener('click', fitView);
+  $('#launch-mass').addEventListener('input', e => {
+    launchMass = Number(e.target.value);
+    $('#launch-mass-out').textContent = fmt(launchMass);
+    saveState();
+  });
+  $('#time-scale').addEventListener('input', e => {
+    timeScale = Number(e.target.value);
+    $('#time-scale-out').textContent = '×' + timeScale.toFixed(1);
+    saveState();
+  });
+
+  $('#preset-select').addEventListener('change', e => {
+    if (e.target.value) loadPreset(e.target.value, { notify: true });
+  });
+  $('#btn-add').addEventListener('click', () => {
+    const b = addBody(
+      `新天体-${String(bodyCounter + 1).padStart(2, '0')}`,
+      launchMass,
+      PALETTE[Math.floor(Math.random() * PALETTE.length)],
+      view.x, view.y, 0, 0, false, { notify: true }
+    );
+    if (b) selectBody(b.id);
+  });
+  $('#body-search').addEventListener('input', renderList);
+  $('#body-list').addEventListener('click', e => {
+    const del = e.target.closest('[data-del]');
+    if (del) { removeBody(del.dataset.del, { notify: true }); return; }
+    const row = e.target.closest('.body-row');
+    if (row) selectBody(row.dataset.id);
+  });
+
+  for (const [id, key] of [['#f-name', 'name'], ['#f-mass', 'mass'], ['#f-color', 'color'], ['#f-vx', 'vx'], ['#f-vy', 'vy'], ['#f-fixed', 'fixed']]) {
+    $(id).addEventListener('input', e => {
+      const b = getSelected();
+      if (!b) return;
+      if (key === 'name') b.name = e.target.value.slice(0, 24) || '天体';
+      else if (key === 'mass') b.mass = clamp(Number(e.target.value) || b.mass, 0.1, 5000);
+      else if (key === 'vx') b.vx = Number(e.target.value) || 0;
+      else if (key === 'vy') b.vy = Number(e.target.value) || 0;
+      else if (key === 'fixed') b.fixed = e.target.checked;
+      renderList();
+      saveState();
+    });
+  }
+  $('#btn-center').addEventListener('click', () => {
+    const b = getSelected();
+    if (!b) return;
+    view.x = b.x; view.y = b.y;
+    saveState();
+  });
+  $('#btn-delete').addEventListener('click', () => {
+    const b = getSelected();
+    if (b) removeBody(b.id, { notify: true });
+  });
+
+  $('#btn-export').addEventListener('click', exportJSON);
+  $('#btn-import').addEventListener('click', () => $('#import-file').click());
+  $('#import-file').addEventListener('change', async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      importJSON(JSON.parse(await file.text()));
+    } catch (err) {
+      toast('読み込みに失敗しました: ' + (err instanceof Error ? err.message : '不正なデータ'), 'err');
+    }
+  });
+  $('#btn-reset').addEventListener('click', resetAll);
+
+  $('#btn-sound').addEventListener('click', () => {
+    soundOn = !soundOn;
+    if (soundOn) { ensureAudio(); playTone({ freq: 520, dur: 0.1, type: 'sine', vol: 0.1 }); }
+    syncToolbarOutputs();
+    saveState();
+    toast(soundOn ? '効果音をオンにしました' : '効果音をオフにしました');
+  });
+  $('#btn-theme').addEventListener('click', () => applyTheme(theme === 'dark' ? 'light' : 'dark'));
+  $('#btn-help').addEventListener('click', () => $('#help-dialog').showModal());
+  $('#help-close').addEventListener('click', () => $('#help-dialog').close());
+  $('#help-dialog').addEventListener('click', e => {
+    if (e.target === e.currentTarget) e.currentTarget.close();
+  });
+
+  window.addEventListener('keydown', e => {
+    const dlg = $('#help-dialog');
+    if (dlg.open) { if (e.key === 'Escape') dlg.close(); return; }
+    const t = e.target;
+    if (t instanceof HTMLElement && t.closest('input, select, textarea')) return;
+    switch (e.key) {
+      case ' ': e.preventDefault(); setRunning(!running); break;
+      case 't': case 'T': $('#btn-trails').click(); break;
+      case 'n': case 'N': $('#btn-add').click(); break;
+      case 'e': case 'E': exportJSON(); break;
+      case 's': case 'S': $('#btn-sound').click(); break;
+      case 'd': case 'D': $('#btn-theme').click(); break;
+      case '0': fitView(); break;
+      case '+': case '=': zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.2); break;
+      case '-': zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1 / 1.2); break;
+      case 'Delete': case 'Backspace': {
+        const b = getSelected();
+        if (b) { e.preventDefault(); removeBody(b.id, { notify: true }); }
+        break;
+      }
+      case 'Escape': selectBody(null); break;
+      case '?': $('#help-dialog').showModal(); break;
+    }
+  });
+}
+
+function init() {
+  if (!loadState()) loadPreset(seed.defaultPreset);
+  $('#time-scale').value = String(timeScale);
+  $('#launch-mass').value = String(launchMass);
+  $('#paused-badge').hidden = running;
+  renderPresetSelect();
+  renderList();
+  updateInspector();
+  syncToolbarOutputs();
+  bindEvents();
+  resizeCanvas();
+  requestAnimationFrame(t => { lastT = t; requestAnimationFrame(frame); });
+}
+
+try {
+  init();
+} catch (err) {
+  const stage = $('.stage');
+  const div = document.createElement('div');
+  div.className = 'fatal';
+  div.textContent = '起動中にエラーが発生しました: ' + (err instanceof Error ? err.message : String(err));
+  stage.appendChild(div);
+}
+</script>
+</body>
+</html>
