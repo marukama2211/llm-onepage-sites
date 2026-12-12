@@ -1,0 +1,2188 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COSMOS FORGE — 天体物理シミュレーター</title>
+<meta name="description" content="ブラウザ単体で動作する惑星系構築・N体重力シミュレーター。Velocity Verlet積分、実単位系（AU / 太陽質量 / 日）、軌道分析を備える。">
+<style>
+:root{
+  --bg:#04060c;
+  --bg-deep:#02030a;
+  --panel:rgba(9,14,26,.86);
+  --panel-solid:#0a101e;
+  --panel-border:rgba(122,178,255,.16);
+  --panel-border-strong:rgba(122,178,255,.34);
+  --text:#d9e4f5;
+  --text-dim:#8194b0;
+  --text-faint:#5a6a85;
+  --accent:#5cc8ff;
+  --accent-dim:rgba(92,200,255,.18);
+  --amber:#ffb454;
+  --danger:#ff5d6c;
+  --ok:#57e0a0;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:"Segoe UI","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  --radius:6px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{
+  background:var(--bg-deep);
+  color:var(--text);
+  font-family:var(--sans);
+  font-size:14px;
+  overflow:hidden;
+  display:grid;
+  grid-template-rows:auto 1fr auto;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select{font-family:inherit;color:inherit;font-size:13px;}
+button{cursor:pointer;background:none;border:none;}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-thumb{background:rgba(122,178,255,.22);border-radius:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+
+/* ---------- top bar ---------- */
+#topbar{
+  display:flex;align-items:center;gap:14px;
+  height:46px;padding:0 14px;
+  background:linear-gradient(180deg,rgba(13,20,36,.95),rgba(8,12,24,.92));
+  border-bottom:1px solid var(--panel-border);
+  position:relative;z-index:30;
+}
+.brand{display:flex;align-items:baseline;gap:9px;min-width:0;}
+.brand strong{font-size:15px;letter-spacing:.14em;color:var(--accent);font-weight:600;white-space:nowrap;}
+.brand span{font-size:11px;color:var(--text-dim);letter-spacing:.08em;white-space:nowrap;}
+.tb-spacer{flex:1;min-width:0;}
+.btn{
+  border:1px solid var(--panel-border-strong);
+  background:rgba(18,28,48,.7);
+  border-radius:var(--radius);
+  padding:6px 12px;color:var(--text);
+  transition:background .15s,border-color .15s;
+  white-space:nowrap;
+}
+.btn:hover{background:rgba(30,46,78,.8);border-color:var(--accent);}
+.btn.primary{background:rgba(92,200,255,.16);border-color:var(--accent);color:var(--accent);}
+.btn.primary:hover{background:rgba(92,200,255,.26);}
+.btn.danger{border-color:rgba(255,93,108,.5);color:var(--danger);}
+.btn.danger:hover{background:rgba(255,93,108,.14);}
+.btn.icon{padding:6px 9px;line-height:1;}
+.sim-clock{font-family:var(--mono);font-size:12px;color:var(--text);display:flex;flex-direction:column;align-items:flex-end;line-height:1.3;min-width:0;}
+.sim-clock .d{color:var(--accent);font-weight:600;}
+.sim-clock .y{color:var(--text-dim);font-size:10.5px;}
+.status{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--text-dim);white-space:nowrap;}
+#status-dot{width:8px;height:8px;border-radius:50%;background:var(--text-faint);transition:background .2s;}
+#status-dot.run{background:var(--ok);box-shadow:0 0 6px rgba(87,224,160,.7);}
+#status-dot.diverged{background:var(--danger);box-shadow:0 0 6px rgba(255,93,108,.7);}
+#fps{font-family:var(--mono);font-size:10.5px;color:var(--text-faint);min-width:52px;text-align:right;}
+.panel-toggle{display:none;}
+
+/* ---------- stage ---------- */
+#stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,#0a1226 0%,#04060c 62%,#02030a 100%);}
+#stage canvas{display:block;position:absolute;inset:0;}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5;}
+.blabel{
+  position:absolute;transform:translate(-50%,-140%);
+  font-size:10.5px;letter-spacing:.05em;color:var(--text-dim);
+  font-family:var(--mono);white-space:nowrap;
+  text-shadow:0 1px 3px rgba(0,0,0,.9);
+  display:flex;align-items:center;gap:4px;
+}
+.blabel::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.8;}
+.blabel.selected{color:var(--accent);font-weight:700;}
+.blabel.star-type{color:#ffd9a0;}
+.blabel.hidden{display:none;}
+
+/* ---------- side panels ---------- */
+.panel{
+  position:absolute;top:12px;bottom:12px;width:302px;
+  background:var(--panel);border:1px solid var(--panel-border);
+  border-radius:10px;backdrop-filter:blur(10px);
+  overflow-y:auto;overflow-x:hidden;z-index:20;
+  padding:12px 12px 16px;
+  transition:transform .22s ease,opacity .22s ease;
+}
+#left-panel{left:12px;}
+#right-panel{right:12px;}
+.panel h2{
+  font-size:11px;font-weight:600;letter-spacing:.16em;color:var(--text-dim);
+  text-transform:uppercase;margin:2px 0 8px;
+  display:flex;align-items:center;gap:8px;
+}
+.panel h2::after{content:"";flex:1;height:1px;background:var(--panel-border);}
+.panel h2 .count{font-family:var(--mono);color:var(--accent);letter-spacing:0;}
+.panel-block{margin-bottom:16px;}
+
+/* body list */
+#body-list{list-style:none;display:flex;flex-direction:column;gap:2px;}
+#body-list li{
+  display:flex;align-items:center;gap:8px;
+  padding:5px 8px;border-radius:var(--radius);
+  border:1px solid transparent;cursor:pointer;min-width:0;
+  transition:background .12s,border-color .12s;
+}
+#body-list li:hover{background:rgba(40,60,96,.4);}
+#body-list li.selected{background:var(--accent-dim);border-color:rgba(92,200,255,.4);}
+#body-list .dot{width:9px;height:9px;border-radius:50%;flex:none;box-shadow:0 0 5px currentColor;}
+#body-list .bname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;}
+#body-list .btype{font-size:9.5px;color:var(--text-faint);letter-spacing:.06em;border:1px solid var(--panel-border);border-radius:3px;padding:1px 4px;flex:none;}
+#body-list .bmass{font-family:var(--mono);font-size:10px;color:var(--text-dim);flex:none;min-width:64px;text-align:right;}
+#body-list .del{color:var(--text-faint);font-size:13px;flex:none;width:20px;height:20px;line-height:18px;border-radius:4px;}
+#body-list .del:hover{color:var(--danger);background:rgba(255,93,108,.14);}
+
+/* editor form */
+.form-grid{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center;}
+.form-grid label{font-size:11px;color:var(--text-dim);letter-spacing:.04em;white-space:nowrap;}
+.field-row{display:flex;gap:5px;min-width:0;}
+.field-row input{min-width:0;flex:1;}
+input[type=text],input[type=number],select{
+  background:rgba(6,10,20,.85);border:1px solid var(--panel-border-strong);
+  border-radius:4px;padding:5px 7px;width:100%;min-width:0;
+  font-family:var(--mono);font-size:12px;
+}
+input[type=color]{width:100%;height:28px;padding:1px;background:rgba(6,10,20,.85);border:1px solid var(--panel-border-strong);border-radius:4px;}
+.unit-hint{font-family:var(--mono);font-size:9.5px;color:var(--text-faint);grid-column:2;margin-top:-4px;}
+.editor-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+.editor-actions .btn{flex:1;padding:6px 8px;font-size:12px;}
+
+/* analysis */
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px;}
+.kv dt{color:var(--text-dim);white-space:nowrap;}
+.kv dd{font-family:var(--mono);text-align:right;min-width:0;overflow-wrap:anywhere;color:var(--text);}
+.kv dd.hl{color:var(--accent);}
+.kv dd.warn{color:var(--amber);}
+.subhead{font-size:10.5px;letter-spacing:.12em;color:var(--text-faint);margin:10px 0 6px;text-transform:uppercase;}
+.energy-bars{display:flex;flex-direction:column;gap:6px;}
+.ebar-row{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;font-size:11px;}
+.ebar-row .lbl{color:var(--text-dim);}
+.ebar{height:6px;background:rgba(122,178,255,.1);border-radius:3px;overflow:hidden;min-width:0;}
+.ebar i{display:block;height:100%;border-radius:3px;transition:width .3s;}
+.ebar-row .val{font-family:var(--mono);font-size:10px;color:var(--text-dim);}
+
+.conditions{font-size:11px;line-height:1.7;color:var(--text-dim);}
+.conditions li{margin-left:16px;margin-bottom:2px;}
+
+/* ---------- time bar ---------- */
+#timebar{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  min-height:56px;padding:8px 14px;
+  background:linear-gradient(0deg,rgba(13,20,36,.95),rgba(8,12,24,.92));
+  border-top:1px solid var(--panel-border);
+  position:relative;z-index:30;
+}
+.tgroup{display:flex;align-items:center;gap:6px;min-width:0;}
+.tgroup .sep{width:1px;height:26px;background:var(--panel-border-strong);margin:0 4px;flex:none;}
+.tbtn{
+  width:34px;height:32px;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--panel-border-strong);border-radius:var(--radius);
+  background:rgba(18,28,48,.7);transition:background .15s,border-color .15s;flex:none;
+}
+.tbtn:hover{border-color:var(--accent);background:rgba(30,46,78,.8);}
+.tbtn.active{background:var(--accent-dim);border-color:var(--accent);color:var(--accent);}
+.tbtn svg{display:block;}
+.tbtn:disabled{opacity:.35;cursor:default;}
+.speed-wrap{display:flex;flex-direction:column;gap:3px;min-width:130px;}
+.speed-wrap .slabel{font-family:var(--mono);font-size:10px;color:var(--text-dim);display:flex;justify-content:space-between;}
+input[type=range]{-webkit-appearance:none;appearance:none;height:4px;background:rgba(122,178,255,.2);border-radius:2px;width:100%;min-width:0;cursor:pointer;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--accent);border:2px solid #0a101e;box-shadow:0 0 5px rgba(92,200,255,.6);}
+input[type=range]::-moz-range-thumb{width:11px;height:11px;border-radius:50%;background:var(--accent);border:2px solid #0a101e;}
+.chip{
+  font-size:11px;letter-spacing:.04em;padding:5px 10px;border-radius:20px;
+  border:1px solid var(--panel-border-strong);color:var(--text-dim);
+  transition:all .15s;white-space:nowrap;flex:none;
+}
+.chip:hover{border-color:var(--accent);color:var(--text);}
+.chip.on{background:var(--accent-dim);border-color:var(--accent);color:var(--accent);}
+.chip.toggle-cam.on{background:rgba(255,180,84,.15);border-color:var(--amber);color:var(--amber);}
+.size-wrap{display:flex;flex-direction:column;gap:3px;width:110px;}
+.size-wrap .slabel{font-family:var(--mono);font-size:10px;color:var(--text-dim);}
+
+/* ---------- toasts ---------- */
+#toasts{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;max-width:min(520px,92vw);}
+.toast{
+  background:rgba(10,16,30,.94);border:1px solid var(--panel-border-strong);
+  border-left:3px solid var(--accent);
+  border-radius:var(--radius);padding:9px 14px;font-size:12.5px;
+  box-shadow:0 6px 24px rgba(0,0,0,.5);
+  animation:toast-in .22s ease;max-width:100%;
+}
+.toast.warn{border-left-color:var(--amber);}
+.toast.error{border-left-color:var(--danger);}
+.toast.ok{border-left-color:var(--ok);}
+.toast.fade{opacity:0;transition:opacity .4s;}
+@keyframes toast-in{from{opacity:0;transform:translateY(-8px);}to{opacity:1;transform:none;}}
+
+/* ---------- menus / modal ---------- */
+.menu{
+  position:absolute;top:44px;left:0;min-width:230px;z-index:70;
+  background:var(--panel-solid);border:1px solid var(--panel-border-strong);
+  border-radius:8px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.6);
+}
+.menu.hidden{display:none;}
+.menu button{
+  display:block;width:100%;text-align:left;padding:8px 10px;border-radius:5px;
+  font-size:12.5px;transition:background .12s;
+}
+.menu button:hover{background:rgba(40,60,96,.6);}
+.menu button small{display:block;color:var(--text-faint);font-size:10px;margin-top:2px;}
+.menu .menu-sep{height:1px;background:var(--panel-border);margin:5px 4px;}
+.modal-backdrop{
+  position:fixed;inset:0;background:rgba(2,4,10,.7);z-index:80;
+  display:flex;align-items:center;justify-content:center;padding:20px;
+}
+.modal-backdrop.hidden{display:none;}
+.modal{
+  background:var(--panel-solid);border:1px solid var(--panel-border-strong);
+  border-radius:10px;max-width:640px;width:100%;max-height:82vh;overflow-y:auto;
+  padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.7);
+}
+.modal h3{font-size:15px;color:var(--accent);letter-spacing:.08em;margin-bottom:12px;}
+.modal h4{font-size:12px;color:var(--text-dim);letter-spacing:.1em;margin:14px 0 6px;text-transform:uppercase;}
+.modal p,.modal li{font-size:12.5px;line-height:1.75;color:var(--text);}
+.modal ul{margin-left:18px;}
+.modal kbd{
+  font-family:var(--mono);font-size:11px;background:rgba(122,178,255,.12);
+  border:1px solid var(--panel-border-strong);border-radius:3px;padding:1px 5px;
+}
+.modal .close-row{margin-top:16px;text-align:right;}
+
+.fatal-card{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:90;
+  background:rgba(2,4,10,.92);padding:20px;
+}
+.fatal-card .inner{
+  background:var(--panel-solid);border:1px solid rgba(255,93,108,.4);
+  border-radius:10px;padding:24px 28px;max-width:460px;text-align:center;
+}
+.fatal-card h3{color:var(--danger);margin-bottom:10px;font-size:15px;}
+.fatal-card p{font-size:12.5px;line-height:1.7;color:var(--text-dim);}
+
+/* ---------- narrow screens ---------- */
+@media (max-width:980px){
+  .panel-toggle{display:flex;}
+  .panel{top:auto;bottom:0;height:min(58vh,430px);width:min(88vw,320px);z-index:50;
+    border-radius:12px 12px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.6);}
+  #left-panel{left:0;transform:translateY(105%);}
+  #right-panel{right:0;transform:translateY(105%);}
+  #left-panel.open,#right-panel.open{transform:none;}
+  .brand span{display:none;}
+  #fps{display:none;}
+  #timebar{gap:8px;padding:6px 8px;}
+  .tbtn{width:30px;height:30px;}
+  .speed-wrap{min-width:96px;}
+  .size-wrap{display:none;}
+  .chip{padding:4px 8px;font-size:10.5px;}
+}
+@media (max-width:620px){
+  .sim-clock{display:none;}
+  .chip.opt-optional{display:none;}
+}
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand"><strong>COSMOS FORGE</strong><span>天体物理シミュレーター / N-BODY LAB</span></div>
+  <div style="position:relative">
+    <button id="btn-presets" class="btn primary" aria-haspopup="true" aria-expanded="false">シナリオ ▾</button>
+    <div id="preset-menu" class="menu hidden" role="menu">
+      <button data-preset="solar">太陽系<small>太陽 + 8惑星 + 月 + 小惑星帯 + 周期彗星</small></button>
+      <button data-preset="earthmoon">地球と月<small>実スケールの近接二体系</small></button>
+      <button data-preset="binary">二重星系<small>連星 + 周回惑星 + 小惑星帯</small></button>
+      <button data-preset="threebody">三体問題<small>フィギュアエイト解（周期解）</small></button>
+      <button data-preset="random">ランダム惑星系<small>シード生成で毎回異なる系</small></button>
+      <div class="menu-sep"></div>
+      <button data-preset="empty">空の系<small>自作の系をゼロから構築</small></button>
+    </div>
+  </div>
+  <div class="tb-spacer"></div>
+  <div class="sim-clock">
+    <span class="d" id="clock-days">0.00 日</span>
+    <span class="y" id="clock-years">0.000 年</span>
+  </div>
+  <div class="status"><span id="status-dot"></span><span id="status-text">停止中</span></div>
+  <span id="fps">-- fps</span>
+  <button class="btn icon panel-toggle" id="btn-toggle-left" aria-label="天体パネル">☰</button>
+  <button class="btn icon panel-toggle" id="btn-toggle-right" aria-label="分析パネル">📈</button>
+  <button class="btn icon" id="btn-help" aria-label="ヘルプ">?</button>
+</header>
+
+<main id="stage">
+  <div id="labels" aria-hidden="true"></div>
+
+  <aside class="panel" id="left-panel" aria-label="天体リストとエディタ">
+    <section class="panel-block">
+      <h2>天体 <span class="count" id="body-count">0</span></h2>
+      <ul id="body-list"></ul>
+    </section>
+    <section class="panel-block">
+      <h2>天体エディタ</h2>
+      <form id="body-editor" onsubmit="return false;">
+        <div class="form-grid">
+          <label for="ed-name">名前</label><input type="text" id="ed-name" value="新天体" maxlength="24">
+          <label for="ed-type">種類</label>
+          <select id="ed-type">
+            <option value="planet">惑星</option>
+            <option value="star">恒星</option>
+            <option value="moon">衛星</option>
+            <option value="asteroid">小惑星</option>
+            <option value="comet">彗星</option>
+          </select>
+          <label for="ed-mass">質量</label><input type="number" id="ed-mass" value="3.0e-6" step="any" min="0">
+          <label for="ed-radius">半径</label><input type="number" id="ed-radius" value="4.26e-5" step="any" min="1e-9">
+          <label>位置 [AU]</label>
+          <div class="field-row">
+            <input type="number" id="ed-px" value="1" step="any" aria-label="位置X">
+            <input type="number" id="ed-py" value="0" step="any" aria-label="位置Y">
+            <input type="number" id="ed-pz" value="0" step="any" aria-label="位置Z">
+          </div>
+          <label>速度 [AU/日]</label>
+          <div class="field-row">
+            <input type="number" id="ed-vx" value="0" step="any" aria-label="速度X">
+            <input type="number" id="ed-vy" value="0" step="any" aria-label="速度Y">
+            <input type="number" id="ed-vz" value="0.0172" step="any" aria-label="速度Z">
+          </div>
+          <label for="ed-spin">自転周期</label><input type="number" id="ed-spin" value="1" step="any">
+          <label for="ed-color">色</label><input type="color" id="ed-color" value="#5cc8ff">
+        </div>
+        <p class="unit-hint">質量: M☉ (1 M☉ = 1.989×10³⁰ kg) / 半径: AU / 自転: 日/回転（負で逆行）</p>
+        <div class="editor-actions">
+          <button class="btn primary" id="ed-apply" type="button">適用</button>
+          <button class="btn" id="ed-circ" type="button" title="最も重い天体の周りの円軌道速度を自動設定">円軌道速度</button>
+          <button class="btn" id="ed-add" type="button">追加</button>
+          <button class="btn danger" id="ed-delete" type="button">削除</button>
+        </div>
+      </form>
+    </section>
+  </aside>
+
+  <aside class="panel" id="right-panel" aria-label="分析">
+    <section class="panel-block">
+      <h2>選択天体の分析</h2>
+      <dl class="kv" id="analysis-selected">
+        <dt>状態</dt><dd id="an-status">—</dd>
+      </dl>
+    </section>
+    <section class="panel-block">
+      <h2>系全体のエネルギー</h2>
+      <div class="energy-bars">
+        <div class="ebar-row"><span class="lbl">運動</span><div class="ebar"><i id="bar-ke" style="width:60%;background:var(--accent)"></i></div><span class="val" id="val-ke">—</span></div>
+        <div class="ebar-row"><span class="lbl">位置</span><div class="ebar"><i id="bar-pe" style="width:40%;background:var(--amber)"></i></div><span class="val" id="val-pe">—</span></div>
+        <div class="ebar-row"><span class="lbl">全体</span><div class="ebar"><i id="bar-te" style="width:50%;background:var(--ok)"></i></div><span class="val" id="val-te">—</span></div>
+      </div>
+      <dl class="kv" style="margin-top:8px">
+        <dt>保存誤差</dt><dd id="an-drift">—</dd>
+        <dt>天体数</dt><dd id="an-count">—</dd>
+        <dt>積分step</dt><dd id="an-step">—</dd>
+      </dl>
+    </section>
+    <section class="panel-block">
+      <h2>近似条件</h2>
+      <ul class="conditions">
+        <li>数値積分: Velocity Verlet（固定ステップ Δt ≤ 0.02 日、高倍率で自動伸長）</li>
+        <li>重力: 全対直接和（N²）、ソフトニング ε = 10⁻⁵ AU</li>
+        <li>衝突: 完全合体（運動量保存・非弾性）、判定半径は実半径の和</li>
+        <li>無視: 相対論効果・潮汐・大気抵抗・辐射圧・自転軸の歳差</li>
+        <li>単位: 距離 AU / 質量 M☉ / 時間 日（G = 2.9591×10⁻⁴ AU³ M☉⁻¹ 日⁻²）</li>
+        <li>表示半径は可視化用スケール（実半径と衝突判定は独立）</li>
+      </ul>
+    </section>
+  </aside>
+
+  <div id="toasts" role="status" aria-live="polite"></div>
+</main>
+
+<footer id="timebar">
+  <div class="tgroup">
+    <button class="tbtn" id="tb-reset" title="初期状態へリセット (R)" aria-label="リセット">
+      <svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 2v4h4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.6 6A5 5 0 1 0 7 2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+    </button>
+    <button class="tbtn" id="tb-rewind" title="時間を戻す（履歴 0.5日/ステップ）" aria-label="時間を戻す">
+      <svg width="14" height="14" viewBox="0 0 14 14"><path d="M11 2 4 7l7 5z" fill="currentColor"/><path d="M3 2v10" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+    <button class="tbtn" id="tb-play" title="再生 / 一時停止 (Space)" aria-label="再生">
+      <svg id="ic-play" width="14" height="14" viewBox="0 0 14 14"><path d="M3 1.5 12 7 3 12.5z" fill="currentColor"/></svg>
+      <svg id="ic-pause" width="14" height="14" viewBox="0 0 14 14" style="display:none"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg>
+    </button>
+    <button class="tbtn" id="tb-step" title="0.5日だけ進める（一時停止中）" aria-label="時間を進める">
+      <svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 2l7 5-7 5z" fill="currentColor"/><path d="M11 2v10" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+  </div>
+  <div class="tgroup">
+    <div class="sep"></div>
+    <div class="speed-wrap">
+      <span class="slabel"><span>時間倍率</span><span id="speed-label">10 日/秒</span></span>
+      <input type="range" id="speed-slider" min="0" max="6" step="1" value="3" aria-label="時間倍率">
+    </div>
+  </div>
+  <div class="tgroup">
+    <div class="sep"></div>
+    <button class="chip on" id="tg-trails" aria-pressed="true">軌跡</button>
+    <button class="chip on" id="tg-orbit" aria-pressed="true">予報軌道</button>
+    <button class="chip on" id="tg-labels" aria-pressed="true">ラベル</button>
+    <button class="chip opt-optional" id="tg-field" aria-pressed="false">重力場</button>
+  </div>
+  <div class="tgroup">
+    <div class="sep"></div>
+    <div class="size-wrap">
+      <span class="slabel">天体表示サイズ</span>
+      <input type="range" id="size-slider" min="0" max="4" step="1" value="2" aria-label="天体表示サイズ">
+    </div>
+    <button class="chip" id="tg-follow" aria-pressed="false">追従: OFF</button>
+  </div>
+</footer>
+
+<div class="modal-backdrop hidden" id="help-backdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <h3 id="help-title">COSMOS FORGE — 操作ガイド</h3>
+    <h4>操作</h4>
+    <ul>
+      <li>ドラッグ: 視点回転 / ホイール・ピンチ: ズーム / 右ドラッグ: 平行移動（自由視点）</li>
+      <li>天体をクリック: 選択 / ダブルクリック: 選択して追従</li>
+      <li><kbd>Space</kbd> 再生/一時停止、<kbd>R</kbd> リセット、<kbd>T</kbd> 軌跡、<kbd>F</kbd> 追従、<kbd>←</kbd> 時間を戻す、<kbd>Esc</kbd> 閉じる</li>
+      <li>エディタで質量・位置・速度を編集し「追加」で天体を新規投入。「円軌道速度」で安定周回速度を自動設定。</li>
+    </ul>
+    <h4>数値モデル</h4>
+    <ul>
+      <li>単位系: AU / M☉ / 日。内部の物理量はすべて実単位（表示への変換は別スケール）。</li>
+      <li>積分: Velocity Verlet。Δt = 0.02 日を基本に、時間倍率に応じて 1 フレーム内で部分ステップ。高倍率時は Δt が伸びエネルギー誤差が増大します（保存誤差で確認できます）。</li>
+      <li>重力: N² 直接和 + ソフトニング ε = 10⁻⁵ AU（極近接での発散を抑制）。</li>
+      <li>衝突: 表面接触で完全合体。合体後の質量・運動量は保存、半径は体積保存で合成。</li>
+      <li>発散検出: 速度が光速の 20% 超または非有限値で自動停止。</li>
+      <li>軌道周期の推定: 選択天体と最重天体の二体近似（vis-viva より a, e を導出）。</li>
+    </ul>
+    <div class="close-row"><button class="btn primary" id="btn-help-close">閉じる</button></div>
+  </div>
+</div>
+
+<noscript><p style="padding:20px">このアプリケーションには JavaScript が必要です。</p></noscript>
+
+<script id="physics-core">
+(function () {
+'use strict';
+
+const G = 2.9591220828559115e-4;
+const AU_KM = 1.495978707e8;
+const AU_M = AU_KM * 1000;
+const MSUN_KG = 1.98892e30;
+const DAY_S = 86400;
+const AU_PER_DAY_KMS = AU_KM / DAY_S;
+const ENERGY_J = MSUN_KG * AU_M * AU_M / (DAY_S * DAY_S);
+const C_AU_DAY = 173.144632674;
+const DEG = Math.PI / 180;
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+let bodySeq = 1;
+function makeBody(opt) {
+  return {
+    id: bodySeq++,
+    name: opt.name || '天体',
+    type: opt.type || 'planet',
+    mass: opt.mass,
+    radius: opt.radius,
+    pos: opt.pos ? opt.pos.slice() : [0, 0, 0],
+    vel: opt.vel ? opt.vel.slice() : [0, 0, 0],
+    spin: opt.spin || 0,
+    color: opt.color || '#8fb7ff',
+    tex: opt.tex || 'rock',
+    alive: true
+  };
+}
+function cloneBody(b) {
+  return {
+    id: b.id, name: b.name, type: b.type, mass: b.mass, radius: b.radius,
+    pos: b.pos.slice(), vel: b.vel.slice(), spin: b.spin,
+    color: b.color, tex: b.tex || 'rock', alive: b.alive !== false
+  };
+}
+function cloneBodies(bodies) { return bodies.map(cloneBody); }
+
+function accelerations(bodies, soft) {
+  const n = bodies.length;
+  const acc = new Float64Array(n * 3);
+  const eps2 = soft * soft;
+  for (let i = 0; i < n; i++) {
+    const bi = bodies[i];
+    for (let j = i + 1; j < n; j++) {
+      const bj = bodies[j];
+      const dx = bj.pos[0] - bi.pos[0];
+      const dy = bj.pos[1] - bi.pos[1];
+      const dz = bj.pos[2] - bi.pos[2];
+      const r2 = dx * dx + dy * dy + dz * dz + eps2;
+      const inv = 1 / Math.sqrt(r2);
+      const inv3 = inv * inv * inv;
+      const fi = G * bj.mass * inv3;
+      const fj = G * bi.mass * inv3;
+      acc[i * 3] += dx * fi; acc[i * 3 + 1] += dy * fi; acc[i * 3 + 2] += dz * fi;
+      acc[j * 3] -= dx * fj; acc[j * 3 + 1] -= dy * fj; acc[j * 3 + 2] -= dz * fj;
+    }
+  }
+  return acc;
+}
+
+function stepVerlet(bodies, dt, soft) {
+  const n = bodies.length;
+  const a0 = accelerations(bodies, soft);
+  const h = 0.5 * dt;
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i], k = i * 3;
+    b.pos[0] += (b.vel[0] + a0[k] * h) * dt;
+    b.pos[1] += (b.vel[1] + a0[k + 1] * h) * dt;
+    b.pos[2] += (b.vel[2] + a0[k + 2] * h) * dt;
+  }
+  const a1 = accelerations(bodies, soft);
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i], k = i * 3;
+    b.vel[0] += (a0[k] + a1[k]) * h;
+    b.vel[1] += (a0[k + 1] + a1[k + 1]) * h;
+    b.vel[2] += (a0[k + 2] + a1[k + 2]) * h;
+  }
+}
+
+function kineticEnergy(bodies) {
+  let e = 0;
+  for (const b of bodies) {
+    const v2 = b.vel[0] * b.vel[0] + b.vel[1] * b.vel[1] + b.vel[2] * b.vel[2];
+    e += 0.5 * b.mass * v2;
+  }
+  return e;
+}
+function potentialEnergy(bodies, soft) {
+  const n = bodies.length;
+  const eps2 = soft * soft;
+  let e = 0;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const dx = bodies[j].pos[0] - bodies[i].pos[0];
+      const dy = bodies[j].pos[1] - bodies[i].pos[1];
+      const dz = bodies[j].pos[2] - bodies[i].pos[2];
+      const r = Math.sqrt(dx * dx + dy * dy + dz * dz + eps2);
+      e -= G * bodies[i].mass * bodies[j].mass / r;
+    }
+  }
+  return e;
+}
+function totalEnergy(bodies, soft) { return kineticEnergy(bodies) + potentialEnergy(bodies, soft); }
+
+function checkDivergence(bodies) {
+  const lim = (0.2 * C_AU_DAY) * (0.2 * C_AU_DAY);
+  for (const b of bodies) {
+    if (!isFinite(b.pos[0]) || !isFinite(b.pos[1]) || !isFinite(b.pos[2]) ||
+        !isFinite(b.vel[0]) || !isFinite(b.vel[1]) || !isFinite(b.vel[2]) ||
+        !isFinite(b.mass)) {
+      return b.name + ' の状態が非有限値になりました';
+    }
+    const v2 = b.vel[0] * b.vel[0] + b.vel[1] * b.vel[1] + b.vel[2] * b.vel[2];
+    if (v2 > lim) return b.name + ' の速度が光速の20%を超えました（数値発散）';
+  }
+  return null;
+}
+
+function findCollision(bodies) {
+  const n = bodies.length;
+  for (let i = 0; i < n; i++) {
+    const a = bodies[i];
+    for (let j = i + 1; j < n; j++) {
+      const b = bodies[j];
+      const dx = b.pos[0] - a.pos[0], dy = b.pos[1] - a.pos[1], dz = b.pos[2] - a.pos[2];
+      const rr = a.radius + b.radius;
+      if (dx * dx + dy * dy + dz * dz < rr * rr) return [i, j];
+    }
+  }
+  return null;
+}
+function mergeBodies(a, b) {
+  const big = a.mass >= b.mass ? a : b;
+  const small = big === a ? b : a;
+  const m = a.mass + b.mass;
+  const pos = [
+    (a.pos[0] * a.mass + b.pos[0] * b.mass) / m,
+    (a.pos[1] * a.mass + b.pos[1] * b.mass) / m,
+    (a.pos[2] * a.mass + b.pos[2] * b.mass) / m
+  ];
+  const vel = [
+    (a.vel[0] * a.mass + b.vel[0] * b.mass) / m,
+    (a.vel[1] * a.mass + b.vel[1] * b.mass) / m,
+    (a.vel[2] * a.mass + b.vel[2] * b.mass) / m
+  ];
+  big.mass = m;
+  big.pos = pos;
+  big.vel = vel;
+  big.radius = Math.cbrt(a.radius * a.radius * a.radius + b.radius * b.radius * b.radius);
+  if (a.type === 'star' || b.type === 'star') big.type = 'star';
+  small.alive = false;
+  return { survivor: big, absorbed: small };
+}
+
+function dominantCentral(bodies, self) {
+  let best = null;
+  for (const b of bodies) {
+    if (b === self || !b.alive) continue;
+    if (!best || b.mass > best.mass) best = b;
+  }
+  return best;
+}
+
+function orbitalElements(relPos, relVel, mu) {
+  const r = Math.hypot(relPos[0], relPos[1], relPos[2]);
+  const v2 = relVel[0] * relVel[0] + relVel[1] * relVel[1] + relVel[2] * relVel[2];
+  const eps = v2 / 2 - mu / Math.max(r, 1e-12);
+  const hx = relPos[1] * relVel[2] - relPos[2] * relVel[1];
+  const hy = relPos[2] * relVel[0] - relPos[0] * relVel[2];
+  const hz = relPos[0] * relVel[1] - relPos[1] * relVel[0];
+  const h = Math.hypot(hx, hy, hz);
+  const e = h > 0 ? Math.sqrt(Math.max(0, 1 + 2 * eps * h * h / (mu * mu))) : (eps < 0 ? 0 : 1);
+  const a = Math.abs(eps) > 1e-15 ? -mu / (2 * eps) : Infinity;
+  const inc = h > 0 ? Math.acos(Math.min(1, Math.max(-1, hz / h))) : 0;
+  const period = (a > 0 && isFinite(a)) ? 2 * Math.PI * Math.sqrt(a * a * a / mu) : null;
+  return { r, speed: Math.sqrt(v2), eps, a, e, inc, period };
+}
+
+function keplerPoints(relPos, relVel, mu, samples) {
+  samples = samples || 160;
+  const el = orbitalElements(relPos, relVel, mu);
+  if (!isFinite(mu) || mu <= 0 || el.r < 1e-9) return null;
+  const rx = relPos[0], ry = relPos[1], rz = relPos[2];
+  const vx = relVel[0], vy = relVel[1], vz = relVel[2];
+  const rv = rx * vx + ry * vy + rz * vz;
+  const evec = [
+    ((el.speed * el.speed - mu / el.r) * rx - rv * vx) / mu,
+    ((el.speed * el.speed - mu / el.r) * ry - rv * vy) / mu,
+    ((el.speed * el.speed - mu / el.r) * rz - rv * vz) / mu
+  ];
+  const ecc = Math.hypot(evec[0], evec[1], evec[2]);
+  let ph;
+  if (ecc < 1e-8) {
+    ph = [rx / el.r, ry / el.r, rz / el.r];
+  } else {
+    ph = [evec[0] / ecc, evec[1] / ecc, evec[2] / ecc];
+  }
+  const hx = ry * vz - rz * vy, hy = rz * vx - rx * vz, hz = rx * vy - ry * vx;
+  const h = Math.hypot(hx, hy, hz);
+  if (h < 1e-12) return null;
+  const qh = [
+    (hy * ph[2] - hz * ph[1]) / h,
+    (hz * ph[0] - hx * ph[2]) / h,
+    (hx * ph[1] - hy * ph[0]) / h
+  ];
+  const p = h * h / mu;
+  const pts = [];
+  const hyper = ecc >= 1;
+  const thMax = hyper ? Math.acos(-1 / ecc) - 0.12 : Math.PI;
+  for (let i = 0; i < samples; i++) {
+    const th = hyper
+      ? -thMax + (2 * thMax) * i / (samples - 1)
+      : 2 * Math.PI * i / samples;
+    const r = p / (1 + ecc * Math.cos(th));
+    if (!isFinite(r) || r <= 0 || r > 500) { pts.push(null); continue; }
+    const c = Math.cos(th), s = Math.sin(th);
+    pts.push([
+      r * (c * ph[0] + s * qh[0]),
+      r * (c * ph[1] + s * qh[1]),
+      r * (c * ph[2] + s * qh[2])
+    ]);
+  }
+  return pts;
+}
+
+function circularVelocity(mu, r) { return Math.sqrt(mu / r); }
+
+function encodeState(bodies, time) {
+  const n = bodies.length;
+  const arr = new Float64Array(6 * n + 1);
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i];
+    arr[i * 6] = b.pos[0]; arr[i * 6 + 1] = b.pos[1]; arr[i * 6 + 2] = b.pos[2];
+    arr[i * 6 + 3] = b.vel[0]; arr[i * 6 + 4] = b.vel[1]; arr[i * 6 + 5] = b.vel[2];
+  }
+  arr[6 * n] = time;
+  return arr;
+}
+function applyState(bodies, arr) {
+  const n = Math.min(bodies.length, (arr.length - 1) / 6);
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i];
+    b.pos[0] = arr[i * 6]; b.pos[1] = arr[i * 6 + 1]; b.pos[2] = arr[i * 6 + 2];
+    b.vel[0] = arr[i * 6 + 3]; b.vel[1] = arr[i * 6 + 4]; b.vel[2] = arr[i * 6 + 5];
+  }
+  return arr[arr.length - 1];
+}
+
+/* ---------- presets ---------- */
+
+const PLANET_TABLE = [
+  ['水星', 1.652e-7, 0.3871, 2439.7, '#9c8e7e', 7.0, 58.65, 'rock', 0.8],
+  ['金星', 2.447e-6, 0.7233, 6051.8, '#e0c07e', 3.4, -243.02, 'cloud', 2.4],
+  ['地球', 3.003e-6, 1.0000, 6371.0, '#4f7fd9', 0.0, 1.0, 'ocean', 4.4],
+  ['火星', 3.227e-7, 1.5237, 3389.5, '#c1553b', 1.85, 1.03, 'rock', 1.6],
+  ['木星', 9.5458e-4, 5.2026, 69911, '#c8a06e', 1.303, 0.41, 'gas', 3.4],
+  ['土星', 2.858e-4, 9.5549, 58232, '#dcc38f', 2.485, 0.44, 'gas', 5.6],
+  ['天王星', 4.366e-5, 19.2184, 25362, '#8fd1d8', 0.773, -0.72, 'ice', 0.4],
+  ['海王星', 5.151e-5, 30.1104, 24622, '#4a6fd4', 1.770, 0.67, 'ice', 2.9]
+];
+const SUN_RADIUS_AU = 695700 / AU_KM;
+
+function zeroMomentum(bodies) {
+  let px = 0, py = 0, pz = 0, mMax = 0, sun = null;
+  for (const b of bodies) {
+    px += b.mass * b.vel[0]; py += b.mass * b.vel[1]; pz += b.mass * b.vel[2];
+    if (b.mass > mMax) { mMax = b.mass; sun = b; }
+  }
+  if (sun) {
+    sun.vel[0] -= px / sun.mass;
+    sun.vel[1] -= py / sun.mass;
+    sun.vel[2] -= pz / sun.mass;
+  }
+}
+
+function presetSolar() {
+  const bodies = [];
+  bodies.push(makeBody({
+    name: '太陽', type: 'star', mass: 1, radius: SUN_RADIUS_AU,
+    pos: [0, 0, 0], vel: [0, 0, 0], spin: 2 * Math.PI / 25.4,
+    color: '#ffca7a', tex: 'star'
+  }));
+  for (const [name, mass, a, radiusKm, color, incDeg, periodD, tex, phase] of PLANET_TABLE) {
+    const inc = incDeg * DEG;
+    const th = phase;
+    const px = a * Math.cos(th), pz = a * Math.sin(th);
+    const v = circularVelocity(G * 1.0000001, a);
+    const vx = -v * Math.sin(th), vz = v * Math.cos(th);
+    const b = makeBody({
+      name, type: 'planet', mass, radius: radiusKm / AU_KM,
+      pos: [px, 0, pz], vel: [vx, 0, vz],
+      spin: 2 * Math.PI / periodD, color, tex
+    });
+    const ci = Math.cos(inc), si = Math.sin(inc);
+    const y1 = b.pos[1] * ci - b.pos[2] * si;
+    b.pos[2] = b.pos[1] * si + b.pos[2] * ci; b.pos[1] = y1;
+    const y2 = b.vel[1] * ci - b.vel[2] * si;
+    b.vel[2] = b.vel[1] * si + b.vel[2] * ci; b.vel[1] = y2;
+    bodies.push(b);
+    if (name === '地球') {
+      const dm = 0.002570;
+      const earth = b;
+      const mv = circularVelocity(G * (earth.mass + 3.694e-8), dm);
+      const moon = makeBody({
+        name: '月', type: 'moon', mass: 3.694e-8, radius: 1737.4 / AU_KM,
+        pos: [earth.pos[0] + dm * 0.97, dm * 0.10, earth.pos[2] + dm * 0.24],
+        vel: [earth.vel[0] - mv * 0.24, earth.vel[1] + mv * 0.06, earth.vel[2] + mv * 0.97],
+        spin: 2 * Math.PI / 27.3, color: '#b9b4a8', tex: 'rock'
+      });
+      bodies.push(moon);
+    }
+  }
+  const rng = mulberry32(42);
+  for (let i = 0; i < 15; i++) {
+    const a = 2.1 + rng() * 1.2;
+    const th = rng() * 2 * Math.PI;
+    const v = circularVelocity(G, a) * (1 + (rng() - 0.5) * 0.1);
+    bodies.push(makeBody({
+      name: '小惑星 ' + (i + 1), type: 'asteroid', mass: 1e-14, radius: 4e-7,
+      pos: [a * Math.cos(th), 0, a * Math.sin(th)],
+      vel: [-v * Math.sin(th), 0, v * Math.cos(th)],
+      spin: rng() * 6, color: '#8a8378', tex: 'rock'
+    }));
+  }
+  const q = 0.586, eC = 0.967, aC = q / (1 - eC);
+  const vPeri = Math.sqrt(G * (2 / q - 1 / aC));
+  const thC = 5.2;
+  bodies.push(makeBody({
+    name: '周期彗星', type: 'comet', mass: 1e-16, radius: 5e-6,
+    pos: [q * Math.cos(thC), 0, q * Math.sin(thC)],
+    vel: [-vPeri * Math.sin(thC), 0, vPeri * Math.cos(thC)],
+    spin: 0.4, color: '#bfe8ff', tex: 'ice'
+  }));
+  zeroMomentum(bodies);
+  return { bodies, vis: { mode: 'linear', k: 30 }, speedIdx: 3, name: '太陽系' };
+}
+
+function presetEarthMoon() {
+  const mE = 3.003e-6, mM = 3.694e-8, d = 0.002570;
+  const M = mE + mM;
+  const rE = d * mM / M, rM = d * mE / M;
+  const vRel = circularVelocity(G * M, d);
+  const bodies = [
+    makeBody({
+      name: '地球', type: 'planet', mass: mE, radius: 6371 / AU_KM,
+      pos: [-rE, 0, 0], vel: [0, 0, -vRel * mM / M],
+      spin: 2 * Math.PI, color: '#4f7fd9', tex: 'ocean'
+    }),
+    makeBody({
+      name: '月', type: 'moon', mass: mM, radius: 1737.4 / AU_KM,
+      pos: [rM, 0, 0], vel: [0, 0, vRel * mE / M],
+      spin: 2 * Math.PI / 27.3, color: '#b9b4a8', tex: 'rock'
+    })
+  ];
+  return { bodies, vis: { mode: 'linear', k: 40 }, speedIdx: 2, name: '地球と月' };
+}
+
+function presetBinary() {
+  const m1 = 1.1, m2 = 0.9, d = 1.2, M = m1 + m2;
+  const omega = Math.sqrt(G * M / (d * d * d));
+  const r1 = d * m2 / M, r2 = d * m1 / M;
+  const bodies = [
+    makeBody({
+      name: '主星 A', type: 'star', mass: m1, radius: 1.05 * SUN_RADIUS_AU,
+      pos: [-r1, 0, 0], vel: [0, 0, omega * r1], spin: 2 * Math.PI / 12,
+      color: '#ffd27a', tex: 'star'
+    }),
+    makeBody({
+      name: '伴星 B', type: 'star', mass: m2, radius: 0.85 * SUN_RADIUS_AU,
+      pos: [r2, 0, 0], vel: [0, 0, -omega * r2], spin: 2 * Math.PI / 8,
+      color: '#ff9b6a', tex: 'star'
+    }),
+    makeBody({
+      name: '周回惑星', type: 'planet', mass: 2.5e-4, radius: 4.2e-4,
+      pos: [6, 0.4, 0], vel: [0, 0, circularVelocity(G * M, 6)],
+      spin: 0.8, color: '#6fb6e8', tex: 'gas'
+    })
+  ];
+  const rng = mulberry32(7);
+  for (let i = 0; i < 12; i++) {
+    const a = 8.5 + rng() * 1.6;
+    const th = rng() * 2 * Math.PI;
+    const v = circularVelocity(G * M, a) * (1 + (rng() - 0.5) * 0.08);
+    bodies.push(makeBody({
+      name: '小惑星 ' + (i + 1), type: 'asteroid', mass: 1e-14, radius: 4e-7,
+      pos: [a * Math.cos(th), (rng() - 0.5) * 0.3, a * Math.sin(th)],
+      vel: [-v * Math.sin(th), 0, v * Math.cos(th)],
+      spin: rng() * 6, color: '#8a8378', tex: 'rock'
+    }));
+  }
+  zeroMomentum(bodies);
+  return { bodies, vis: { mode: 'linear', k: 30 }, speedIdx: 3, name: '二重星系' };
+}
+
+function presetThreeBody() {
+  const T = Math.sqrt(1 / G);
+  const vs = 1 / T;
+  const bodies = [
+    makeBody({
+      name: '質点 A', type: 'planet', mass: 1, radius: 0.02,
+      pos: [-0.97000436, 0, 0.24308753],
+      vel: [-0.4662036850 * vs, 0, -0.4323657300 * vs],
+      color: '#5cc8ff', tex: 'ice'
+    }),
+    makeBody({
+      name: '質点 B', type: 'planet', mass: 1, radius: 0.02,
+      pos: [0.97000436, 0, -0.24308753],
+      vel: [-0.4662036850 * vs, 0, -0.4323657300 * vs],
+      color: '#ffb454', tex: 'ice'
+    }),
+    makeBody({
+      name: '質点 C', type: 'planet', mass: 1, radius: 0.02,
+      pos: [0, 0, 0],
+      vel: [0.9324073700 * vs, 0, 0.8647314600 * vs],
+      color: '#ff7a9e', tex: 'ice'
+    })
+  ];
+  return { bodies, vis: { mode: 'linear', k: 3 }, speedIdx: 3, name: '三体問題' };
+}
+
+function presetRandom(seed) {
+  seed = seed >>> 0 || 1;
+  const rng = mulberry32(seed);
+  const mStar = 0.7 + rng() * 0.6;
+  const bodies = [makeBody({
+    name: '恒星', type: 'star', mass: mStar,
+    radius: SUN_RADIUS_AU * (0.7 + rng() * 0.6),
+    pos: [0, 0, 0], vel: [0, 0, 0],
+    spin: 2 * Math.PI / (15 + rng() * 15),
+    color: rng() < 0.5 ? '#ffca7a' : '#cfe4ff', tex: 'star'
+  })];
+  const nP = 5 + Math.floor(rng() * 4);
+  let a = 0.45 + rng() * 0.25;
+  for (let i = 0; i < nP; i++) {
+    const isGas = a > 2.2 && rng() < 0.7;
+    const mass = isGas ? (2e-4 + rng() * 1.3e-3) : (5e-7 + rng() * 7e-6);
+    const radius = isGas ? (3e-4 + rng() * 3e-4) : (2e-5 + rng() * 3e-5);
+    const th = rng() * 2 * Math.PI;
+    const ecc = rng() * 0.1;
+    const v = circularVelocity(G * mStar, a) * (1 - ecc + rng() * 0.04);
+    const inc = (rng() - 0.5) * 0.12;
+    const b = makeBody({
+      name: (isGas ? '巨大惑星 ' : '岩石惑星 ') + (i + 1),
+      type: 'planet', mass, radius,
+      pos: [a * Math.cos(th), 0, a * Math.sin(th)],
+      vel: [-v * Math.sin(th), 0, v * Math.cos(th)],
+      spin: 2 * Math.PI / (0.4 + rng() * 2),
+      color: isGas ? '#c8a06e' : '#5f9dd8', tex: isGas ? 'gas' : 'rock'
+    });
+    const ci = Math.cos(inc), si = Math.sin(inc);
+    const y1 = -b.pos[2] * si;
+    b.pos[2] = b.pos[2] * ci; b.pos[1] = y1;
+    const y2 = -b.vel[2] * si;
+    b.vel[2] = b.vel[2] * ci; b.vel[1] = y2;
+    bodies.push(b);
+    a *= 1.6 + rng() * 0.5;
+  }
+  if (rng() < 0.8) {
+    const aBelt = a * 0.8;
+    for (let i = 0; i < 25; i++) {
+      const aa = aBelt * (0.9 + rng() * 0.2);
+      const th = rng() * 2 * Math.PI;
+      const v = circularVelocity(G * mStar, aa) * (1 + (rng() - 0.5) * 0.1);
+      bodies.push(makeBody({
+        name: '小惑星 ' + (i + 1), type: 'asteroid', mass: 1e-14, radius: 4e-7,
+        pos: [aa * Math.cos(th), (rng() - 0.5) * 0.2, aa * Math.sin(th)],
+        vel: [-v * Math.sin(th), 0, v * Math.cos(th)],
+        spin: rng() * 6, color: '#8a8378', tex: 'rock'
+      }));
+    }
+  }
+  if (rng() < 0.8) {
+    const q = 0.3 + rng() * 0.4;
+    const aC = 8 + rng() * 8;
+    const vPeri = Math.sqrt(G * mStar * (2 / q - 1 / aC));
+    const th = rng() * 2 * Math.PI;
+    bodies.push(makeBody({
+      name: '彗星', type: 'comet', mass: 1e-16, radius: 5e-6,
+      pos: [q * Math.cos(th), 0, q * Math.sin(th)],
+      vel: [-vPeri * Math.sin(th), 0, vPeri * Math.cos(th)],
+      spin: 0.4, color: '#bfe8ff', tex: 'ice'
+    }));
+  }
+  zeroMomentum(bodies);
+  return { bodies, vis: { mode: 'compressed', k: 2.2 }, speedIdx: 3, name: 'ランダム惑星系' };
+}
+
+function presetEmpty() {
+  const bodies = [makeBody({
+    name: '恒星', type: 'star', mass: 1, radius: SUN_RADIUS_AU,
+    pos: [0, 0, 0], vel: [0, 0, 0], spin: 2 * Math.PI / 25.4,
+    color: '#ffca7a', tex: 'star'
+  })];
+  return { bodies, vis: { mode: 'linear', k: 30 }, speedIdx: 2, name: '空の系' };
+}
+
+const PRESETS = {
+  solar: { label: '太陽系', build: presetSolar },
+  earthmoon: { label: '地球と月', build: presetEarthMoon },
+  binary: { label: '二重星系', build: presetBinary },
+  threebody: { label: '三体問題', build: presetThreeBody },
+  random: { label: 'ランダム惑星系', build: presetRandom },
+  empty: { label: '空の系', build: presetEmpty }
+};
+
+window.CosmosCore = {
+  G, AU_KM, AU_M, MSUN_KG, DAY_S, AU_PER_DAY_KMS, ENERGY_J, C_AU_DAY, DEG,
+  SUN_RADIUS_AU,
+  mulberry32, makeBody, cloneBodies,
+  accelerations, stepVerlet,
+  kineticEnergy, potentialEnergy, totalEnergy,
+  checkDivergence, findCollision, mergeBodies,
+  dominantCentral, orbitalElements, keplerPoints, circularVelocity,
+  encodeState, applyState,
+  zeroMomentum, PRESETS
+};
+})();
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+const core = window.CosmosCore;
+const $ = (s) => document.querySelector(s);
+
+/* ================= state ================= */
+const SPEEDS = [0.1, 0.5, 2, 10, 30, 100, 365];
+const DT_BASE = 0.02;
+const SOFT = 1e-5;
+const TRAIL_N = 512;
+const HISTORY_MAX = 900;
+const SNAP_EVERY = 0.5;
+
+const state = {
+  bodies: [],
+  initialDefs: null,
+  vis: { mode: 'linear', k: 30 },
+  simTime: 0,
+  running: false,
+  speedIdx: 3,
+  selectedId: null,
+  follow: false,
+  show: { trails: true, orbit: true, labels: true, field: false },
+  sizeK: 1,
+  history: [],
+  historyAccum: 0,
+  diverged: false,
+  e0: null,
+  scenarioName: '太陽系',
+  lastStepDt: DT_BASE
+};
+
+let THREE = null;
+let OrbitControls = null;
+const view = {
+  ready: false,
+  scene: null, camera: null, renderer: null, controls: null,
+  meshes: new Map(),
+  fieldMesh: null, fieldBase: null,
+  orbitLine: null,
+  starfield: null,
+  selectionRing: null,
+  raycaster: null
+};
+
+/* ================= helpers ================= */
+const TYPE_LABEL = { star: '恒星', planet: '惑星', moon: '衛星', asteroid: '小惑星', comet: '彗星' };
+
+function toast(msg, kind = 'info', ms = 4200) {
+  const box = $('#toasts');
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = msg;
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => { el.classList.add('fade'); setTimeout(() => el.remove(), 420); }, ms);
+}
+
+function fmtSig(x, digits = 4) {
+  if (!isFinite(x)) return '—';
+  if (x === 0) return '0';
+  const a = Math.abs(x);
+  if (a >= 1e5 || a < 1e-3) {
+    const exp = Math.floor(Math.log10(a));
+    const mant = x / Math.pow(10, exp);
+    return mant.toFixed(2) + 'e' + exp;
+  }
+  return x.toPrecision(digits).replace(/\.?0+$/, '');
+}
+
+function displayRadius(b) {
+  let r;
+  if (state.vis.mode === 'linear') r = b.radius * state.vis.k;
+  else r = Math.pow(Math.max(b.radius, 1e-9), 0.4) * state.vis.k;
+  const floor = (b.type === 'asteroid' || b.type === 'comet') ? 6e-4 : 2.5e-4;
+  return Math.max(r, floor) * state.sizeK;
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem('cosmos-forge-settings', JSON.stringify({
+      speedIdx: state.speedIdx,
+      show: state.show,
+      sizeK: state.sizeK
+    }));
+  } catch (e) { /* ストレージ不可の環境では設定保存を省略 */ }
+}
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem('cosmos-forge-settings');
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    if (Number.isInteger(s.speedIdx) && s.speedIdx >= 0 && s.speedIdx < SPEEDS.length) state.speedIdx = s.speedIdx;
+    if (s.show && typeof s.show === 'object') Object.assign(state.show, s.show);
+    if (typeof s.sizeK === 'number') state.sizeK = s.sizeK;
+  } catch (e) { /* 破損した設定は無視して既定値を使う */ }
+}
+
+/* ================= procedural textures ================= */
+function hash2(x, y) {
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, y, oct) {
+  let sum = 0, amp = 0.5, f = 1;
+  for (let i = 0; i < oct; i++) { sum += amp * vnoise(x * f, y * f); amp *= 0.5; f *= 2.07; }
+  return sum;
+}
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function mix(c1, c2, t) {
+  return [
+    Math.round(c1[0] + (c2[0] - c1[0]) * t),
+    Math.round(c1[1] + (c2[1] - c1[1]) * t),
+    Math.round(c1[2] + (c2[2] - c1[2]) * t)
+  ];
+}
+
+const texCache = new Map();
+function getPlanetTexture(kind, colorHex) {
+  const key = kind + ':' + colorHex;
+  if (texCache.has(key)) return texCache.get(key);
+  const W = 512, H = 256;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(W, H);
+  const base = hexToRgb(colorHex);
+  const dark = mix(base, [8, 10, 18], 0.55);
+  const light = mix(base, [255, 250, 235], 0.4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const u = x / W * 8, v = y / H * 4;
+      let t;
+      if (kind === 'gas') {
+        const band = Math.sin(v * Math.PI * 7 + fbm(u * 0.6, v * 2.2, 3) * 4) * 0.5 + 0.5;
+        t = band * 0.75 + fbm(u * 2, v * 2, 4) * 0.3;
+        t = Math.min(1, Math.max(0, t));
+      } else if (kind === 'cloud') {
+        t = 0.45 + (fbm(u * 1.4, v * 2.8, 4) - 0.5) * 1.4;
+        t = Math.min(1, Math.max(0, t));
+      } else if (kind === 'ocean') {
+        const land = fbm(u * 1.2, v * 1.2, 5);
+        t = land > 0.52 ? 0.55 + (land - 0.52) * 2.2 : 0.28 + land * 0.2;
+        const cloud = fbm(u * 3 + 40, v * 3, 3);
+        t = t * (1 - cloud * 0.35) + cloud * 0.15;
+      } else if (kind === 'ice') {
+        t = 0.6 + (fbm(u * 1.6, v * 1.6, 4) - 0.5) * 0.8;
+        t = Math.min(1, Math.max(0, t));
+      } else {
+        const cr = fbm(u * 3, v * 3, 4);
+        const crater = Math.abs(fbm(u * 6, v * 6, 2) - 0.5) < 0.04 ? 0.25 : 0;
+        t = 0.35 + cr * 0.5 - crater;
+      }
+      const c = t < 0.5 ? mix(dark, base, t * 2) : mix(base, light, (t - 0.5) * 2);
+      const i = (y * W + x) * 4;
+      img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  texCache.set(key, tex);
+  return tex;
+}
+function getStarTexture(colorHex) {
+  const key = 'star:' + colorHex;
+  if (texCache.has(key)) return texCache.get(key);
+  const W = 256, H = 128;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const img = ctx.createImageData(W, H);
+  const base = hexToRgb(colorHex);
+  const hot = mix(base, [255, 255, 245], 0.75);
+  const dark = mix(base, [120, 40, 10], 0.45);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const u = x / W * 6, v = y / H * 3;
+      const gran = fbm(u * 4, v * 4, 4);
+      const flare = fbm(u * 1.2 + 9, v * 1.2, 3);
+      let t = 0.45 + gran * 0.35 + (flare - 0.5) * 0.5;
+      t = Math.min(1, Math.max(0, t));
+      const c = t < 0.5 ? mix(dark, base, t * 2) : mix(base, hot, (t - 0.5) * 2);
+      const i = (y * W + x) * 4;
+      img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  texCache.set(key, tex);
+  return tex;
+}
+function getGlowTexture() {
+  if (texCache.has('glow')) return texCache.get('glow');
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const ctx = cv.getContext('2d');
+  const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25, 'rgba(255,230,180,0.55)');
+  g.addColorStop(0.6, 'rgba(255,180,90,0.12)');
+  g.addColorStop(1, 'rgba(255,160,60,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(cv);
+  texCache.set('glow', tex);
+  return tex;
+}
+
+/* ================= three.js scene ================= */
+async function initThree() {
+  THREE = await import('three');
+  ({ OrbitControls } = await import('three/addons/controls/OrbitControls.js'));
+
+  const stage = $('#stage');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(stage.clientWidth, stage.clientHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  stage.prepend(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(52, stage.clientWidth / stage.clientHeight, 1e-4, 20000);
+  camera.position.set(0, 14, 26);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.minDistance = 1e-3;
+  controls.maxDistance = 8000;
+
+  scene.add(new THREE.AmbientLight(0x223044, 0.55));
+
+  const starfield = buildStarfield();
+  scene.add(starfield);
+
+  const orbitGeo = new THREE.BufferGeometry();
+  orbitGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(160 * 3), 3));
+  const orbitLine = new THREE.Line(orbitGeo, new THREE.LineDashedMaterial({
+    color: 0x5cc8ff, transparent: true, opacity: 0.75, dashSize: 0.5, gapSize: 0.35, depthWrite: false
+  }));
+  orbitLine.visible = false;
+  orbitLine.frustumCulled = false;
+  scene.add(orbitLine);
+
+  const ringGeo = new THREE.RingGeometry(1.18, 1.32, 48);
+  const selectionRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+    color: 0x5cc8ff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false
+  }));
+  selectionRing.visible = false;
+  scene.add(selectionRing);
+
+  const fieldGeo = new THREE.PlaneGeometry(60, 60, 72, 72);
+  fieldGeo.rotateX(-Math.PI / 2);
+  const fieldMesh = new THREE.Mesh(fieldGeo, new THREE.MeshBasicMaterial({
+    wireframe: true, transparent: true, opacity: 0.16, vertexColors: true, depthWrite: false
+  }));
+  fieldMesh.visible = false;
+  scene.add(fieldMesh);
+  const fieldBase = fieldGeo.attributes.position.array.slice();
+
+  view.scene = scene; view.camera = camera; view.renderer = renderer;
+  view.controls = controls; view.orbitLine = orbitLine;
+  view.selectionRing = selectionRing;
+  view.fieldMesh = fieldMesh; view.fieldBase = fieldBase;
+  view.starfield = starfield;
+  view.raycaster = new THREE.Raycaster();
+  view.ready = true;
+
+  window.addEventListener('resize', onResize);
+  renderer.domElement.addEventListener('pointerdown', onPointerDown);
+}
+
+function onResize() {
+  if (!view.ready) return;
+  const stage = $('#stage');
+  view.camera.aspect = stage.clientWidth / stage.clientHeight;
+  view.camera.updateProjectionMatrix();
+  view.renderer.setSize(stage.clientWidth, stage.clientHeight);
+}
+
+function buildStarfield() {
+  const N1 = 2200, N2 = 350;
+  const pos = new Float32Array((N1 + N2) * 3);
+  const col = new Float32Array((N1 + N2) * 3);
+  const rng = core.mulberry32(20261212);
+  let i = 0;
+  const put = (bright) => {
+    const th = rng() * Math.PI * 2;
+    const ph = Math.acos(2 * rng() - 1);
+    const r = 2600 + rng() * 3200;
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    pos[i * 3 + 1] = r * Math.cos(ph);
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    const w = 0.5 + rng() * 0.5;
+    const tint = rng();
+    col[i * 3] = w * (tint < 0.15 ? 0.8 : 1);
+    col[i * 3 + 1] = w * (tint < 0.3 ? 0.9 : tint > 0.85 ? 0.92 : 0.97);
+    col[i * 3 + 2] = w * (tint > 0.7 ? 1.05 : 0.95);
+    i++;
+  };
+  for (let k = 0; k < N1; k++) put(false);
+  for (let k = 0; k < N2; k++) put(true);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 2.2, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false
+  }));
+}
+
+/* ================= body views ================= */
+function createBodyView(b) {
+  const r = displayRadius(b);
+  const group = new THREE.Group();
+  let mesh;
+  if (b.type === 'star') {
+    mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(r, 40, 24),
+      new THREE.MeshBasicMaterial({ map: getStarTexture(b.color) })
+    );
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: getGlowTexture(), color: new THREE.Color(b.color),
+      transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    glow.scale.setScalar(r * 9);
+    group.add(glow);
+    view.meshes.set('_light_' + b.id, null);
+    const light = new THREE.PointLight(new THREE.Color(b.color), 2.6, 0, 0);
+    light.position.set(0, 0, 0);
+    group.add(light);
+    view.meshes.set(b.id, { group, mesh, glow, light, trail: null, trailArr: null, trailCount: 0, tail: null, label: null });
+  } else {
+    const geo = new THREE.SphereGeometry(r, b.type === 'asteroid' ? 10 : 28, b.type === 'asteroid' ? 8 : 18);
+    if (b.type === 'asteroid') {
+      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(b.color), roughness: 1, metalness: 0.1 }));
+    } else {
+      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+        map: getPlanetTexture(b.tex, b.color), roughness: 0.92, metalness: 0.02
+      }));
+    }
+    const entry = { group, mesh, glow: null, light: null, trail: null, trailArr: null, trailCount: 0, tail: null, label: null };
+    if (b.type === 'comet') {
+      const tail = new THREE.Mesh(
+        new THREE.ConeGeometry(1, 1, 12, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xbfe8ff, transparent: true, opacity: 0.35,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+        })
+      );
+      entry.tail = tail;
+      group.add(tail);
+    }
+    view.meshes.set(b.id, entry);
+  }
+  mesh.rotation.z = 0.1;
+  const pick = new THREE.Mesh(
+    new THREE.SphereGeometry(Math.max(r * 1.6, 0.02), 8, 6),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  pick.userData.bodyId = b.id;
+  group.add(pick);
+  entry_set_pick(view.meshes.get(b.id), pick);
+  group.position.set(b.pos[0], b.pos[1], b.pos[2]);
+  view.scene.add(group);
+
+  const trailArr = new Float32Array(TRAIL_N * 3);
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute('position', new THREE.BufferAttribute(trailArr, 3));
+  trailGeo.setDrawRange(0, 0);
+  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
+    color: new THREE.Color(b.color), transparent: true, opacity: 0.55, depthWrite: false
+  }));
+  trail.frustumCulled = false;
+  view.scene.add(trail);
+  const v2 = view.meshes.get(b.id);
+  v2.trail = trail; v2.trailArr = trailArr; v2.trailCount = 0; v2.trailHead = 0;
+
+  const label = document.createElement('div');
+  label.className = 'blabel' + (b.type === 'star' ? ' star-type' : '');
+  label.textContent = b.name;
+  label.style.color = b.color;
+  $('#labels').appendChild(label);
+  v2.label = label;
+}
+function entry_set_pick(entry, pick) { entry.pick = pick; }
+
+function disposeBodyView(id) {
+  const e = view.meshes.get(id);
+  if (!e) return;
+  view.scene.remove(e.group);
+  view.scene.remove(e.trail);
+  e.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  if (e.trail) e.trail.geometry.dispose();
+  if (e.label) e.label.remove();
+  view.meshes.delete(id);
+}
+function clearTrails() {
+  for (const [id, e] of view.meshes) {
+    if (typeof id !== 'number') continue;
+    e.trailCount = 0; e.trailHead = 0;
+    if (e.trail) e.trail.geometry.setDrawRange(0, 0);
+  }
+}
+function rebuildAllViews() {
+  for (const id of [...view.meshes.keys()]) {
+    if (typeof id === 'number') disposeBodyView(id);
+    else view.meshes.delete(id);
+  }
+  $('#labels').innerHTML = '';
+  for (const b of state.bodies) createBodyView(b);
+}
+function pushTrailPoint(b) {
+  const e = view.meshes.get(b.id);
+  if (!e || !e.trailArr) return;
+  const head = e.trailHead;
+  e.trailArr[head * 3] = b.pos[0];
+  e.trailArr[head * 3 + 1] = b.pos[1];
+  e.trailArr[head * 3 + 2] = b.pos[2];
+  e.trailHead = (head + 1) % TRAIL_N;
+  e.trailCount = Math.min(e.trailCount + 1, TRAIL_N);
+}
+function refreshTrailGeometry(b) {
+  const e = view.meshes.get(b.id);
+  if (!e || !e.trail) return;
+  const n = e.trailCount;
+  const attr = e.trail.geometry.attributes.position;
+  for (let i = 0; i < n; i++) {
+    const src = ((e.trailHead - n + i) % TRAIL_N + TRAIL_N) % TRAIL_N;
+    attr.array[i * 3] = e.trailArr[src * 3];
+    attr.array[i * 3 + 1] = e.trailArr[src * 3 + 1];
+    attr.array[i * 3 + 2] = e.trailArr[src * 3 + 2];
+  }
+  e.trail.geometry.setDrawRange(0, n);
+  attr.needsUpdate = true;
+  e.trail.geometry.computeBoundingSphere();
+}
+
+/* ================= picking ================= */
+let downInfo = null;
+function onPointerDown(ev) {
+  downInfo = { x: ev.clientX, y: ev.clientY, t: performance.now() };
+}
+function onPointerUp(ev) {
+  if (!downInfo || !view.ready) return;
+  const dx = ev.clientX - downInfo.x, dy = ev.clientY - downInfo.y;
+  downInfo = null;
+  if (dx * dx + dy * dy > 36) return;
+  const stage = $('#stage');
+  const rect = stage.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+    -((ev.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  view.raycaster.setFromCamera(ndc, view.camera);
+  const picks = [];
+  for (const [id, e] of view.meshes) {
+    if (typeof id === 'number' && e.pick) picks.push(e.pick);
+  }
+  const hits = view.raycaster.intersectObjects(picks, false);
+  if (hits.length > 0) {
+    selectBody(hits[0].object.userData.bodyId);
+  }
+}
+
+/* ================= selection ================= */
+function getSelected() {
+  return state.bodies.find((b) => b.id === state.selectedId) || null;
+}
+function selectBody(id) {
+  state.selectedId = id;
+  renderBodyList();
+  const b = getSelected();
+  if (b) fillEditor(b);
+  updateOrbitLine();
+}
+
+/* ================= visuals per frame ================= */
+function updateVisuals(simDays) {
+  for (const b of state.bodies) {
+    const e = view.meshes.get(b.id);
+    if (!e) continue;
+    e.group.position.set(b.pos[0], b.pos[1], b.pos[2]);
+    e.mesh.rotation.y += b.spin * simDays;
+    if (e.tail) updateTail(b, e);
+  }
+  updateSelectionRing();
+  if (state.show.trails) {
+    for (const b of state.bodies) refreshTrailGeometry(b);
+  }
+  view.orbitLine.visible = state.show.orbit && !!getSelected() && state.show.orbit;
+  updateLabels();
+  if (state.show.field && frameCount % 12 === 0) updateField();
+  view.fieldMesh.visible = state.show.field;
+  if (state.show.orbit && frameCount % 10 === 0) updateOrbitLine();
+}
+
+function updateTail(b, e) {
+  let star = null, best = Infinity;
+  for (const o of state.bodies) {
+    if (o.type !== 'star') continue;
+    const d = Math.hypot(o.pos[0] - b.pos[0], o.pos[1] - b.pos[1], o.pos[2] - b.pos[2]);
+    if (d < best) { best = d; star = o; }
+  }
+  if (!star) { e.tail.visible = false; return; }
+  e.tail.visible = true;
+  const L = Math.min(2, Math.max(0.05, 0.35 / Math.pow(Math.max(best, 0.02), 1.2)));
+  const dir = new THREE.Vector3(
+    (b.pos[0] - star.pos[0]) / best, (b.pos[1] - star.pos[1]) / best, (b.pos[2] - star.pos[2]) / best
+  );
+  e.tail.scale.set(L * 0.16, L, L * 0.16);
+  e.tail.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir);
+  e.tail.position.copy(dir.multiplyScalar(L / 2));
+}
+
+function updateSelectionRing() {
+  const b = getSelected();
+  const ring = view.selectionRing;
+  if (!b) { ring.visible = false; return; }
+  const e = view.meshes.get(b.id);
+  if (!e) { ring.visible = false; return; }
+  ring.visible = true;
+  ring.position.set(b.pos[0], b.pos[1], b.pos[2]);
+  const dist = view.camera.position.distanceTo(e.group.position);
+  const s = Math.max(displayRadius(b) * 1.3, dist * 0.012);
+  ring.scale.setScalar(s);
+  ring.lookAt(view.camera.position);
+}
+
+const projVec = () => new THREE.Vector3();
+function updateLabels() {
+  if (!state.show.labels) {
+    for (const [id, e] of view.meshes) {
+      if (typeof id === 'number' && e.label) e.label.classList.add('hidden');
+    }
+    return;
+  }
+  const v = projVec();
+  const w = view.renderer.domElement.clientWidth, h = view.renderer.domElement.clientHeight;
+  for (const [id, e] of view.meshes) {
+    if (typeof id !== 'number' || !e.label) continue;
+    v.copy(e.group.position).project(view.camera);
+    if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) {
+      e.label.classList.add('hidden');
+      continue;
+    }
+    e.label.classList.remove('hidden');
+    e.label.style.left = ((v.x * 0.5 + 0.5) * w) + 'px';
+    e.label.style.top = ((-v.y * 0.5 + 0.5) * h) + 'px';
+    e.label.classList.toggle('selected', id === state.selectedId);
+  }
+}
+
+function updateField() {
+  const heavy = state.bodies.filter((b) => b.mass >= 1e-4);
+  if (heavy.length === 0) return;
+  let cx = 0, cy = 0, cz = 0, mMax = 0;
+  for (const b of heavy) if (b.mass > mMax) { mMax = b.mass; cx = b.pos[0]; cy = b.pos[1]; cz = b.pos[2]; }
+  view.fieldMesh.position.set(cx, cy, cz);
+  const attr = view.fieldMesh.geometry.attributes.position;
+  const colAttr = view.fieldMesh.geometry.attributes.color;
+  if (!colAttr) {
+    view.fieldMesh.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(attr.count * 3), 3));
+  }
+  const base = view.fieldBase;
+  const n = attr.count;
+  for (let i = 0; i < n; i++) {
+    const wx = base[i * 3] + cx, wy = base[i * 3 + 1] + cy, wz = base[i * 3 + 2] + cz;
+    let phi = 0;
+    for (const b of heavy) {
+      const dx = b.pos[0] - wx, dy = b.pos[1] - wy, dz = b.pos[2] - wz;
+      const r2 = dx * dx + dy * dy + dz * dz;
+      if (r2 > 1e-6) phi += core.G * b.mass / r2;
+    }
+    const depth = 0.9 * Math.log10(1 + phi / 2e-5);
+    attr.array[i * 3 + 1] = base[i * 3 + 1] - depth;
+    const t = Math.min(1, depth / 2.2);
+    const c = view.fieldMesh.geometry.attributes.color.array;
+    c[i * 3] = 0.16 + (0.36 - 0.16) * t;
+    c[i * 3 + 1] = 0.26 + (0.78 - 0.26) * t;
+    c[i * 3 + 2] = 0.46 + (1.0 - 0.46) * t;
+  }
+  attr.needsUpdate = true;
+  view.fieldMesh.geometry.attributes.color.needsUpdate = true;
+}
+
+function updateOrbitLine() {
+  const line = view.orbitLine;
+  const b = getSelected();
+  if (!b || !state.show.orbit) { line.visible = false; return; }
+  const central = core.dominantCentral(state.bodies, b);
+  if (!central || central.mass <= 0) { line.visible = false; return; }
+  const rel = [b.pos[0] - central.pos[0], b.pos[1] - central.pos[1], b.pos[2] - central.pos[2]];
+  const relV = [b.vel[0] - central.vel[0], b.vel[1] - central.vel[1], b.vel[2] - central.vel[2]];
+  const pts = core.keplerPoints(rel, relV, core.G * (central.mass + b.mass), 160);
+  if (!pts) { line.visible = false; return; }
+  const attr = line.geometry.attributes.position;
+  let k = 0;
+  for (const p of pts) {
+    if (!p || k >= 160) continue;
+    attr.array[k * 3] = p[0] + central.pos[0];
+    attr.array[k * 3 + 1] = p[1] + central.pos[1];
+    attr.array[k * 3 + 2] = p[2] + central.pos[2];
+    k++;
+  }
+  if (k < 2) { line.visible = false; return; }
+  line.geometry.setDrawRange(0, k);
+  attr.needsUpdate = true;
+  line.geometry.computeBoundingSphere();
+  line.computeLineDistances();
+  line.visible = true;
+}
+
+/* ================= physics advance ================= */
+let warnedHighDt = false;
+function advance(days) {
+  try {
+    const steps = Math.max(1, Math.min(320, Math.round(days / DT_BASE)));
+    const dt = days / steps;
+    state.lastStepDt = dt;
+    if (dt > 0.25 && !warnedHighDt) {
+      warnedHighDt = true;
+      toast('時間倍率が高く、積分stepが拡大されています（精度低下）', 'warn');
+    }
+    for (let s = 0; s < steps; s++) {
+      core.stepVerlet(state.bodies, dt, SOFT);
+    }
+    state.simTime += days;
+    state.historyAccum += days;
+    if (state.historyAccum >= SNAP_EVERY) {
+      state.historyAccum = 0;
+      state.history.push(core.encodeState(state.bodies, state.simTime));
+      if (state.history.length > HISTORY_MAX) state.history.shift();
+    }
+    let merges = 0;
+    while (merges < 4) {
+      const col = core.findCollision(state.bodies);
+      if (!col) break;
+      handleMerge(col[0], col[1]);
+      merges++;
+    }
+    for (const b of state.bodies) pushTrailPoint(b);
+    const div = core.checkDivergence(state.bodies);
+    if (div) {
+      state.diverged = true;
+      setRunning(false);
+      toast(div, 'error', 8000);
+    }
+  } catch (err) {
+    setRunning(false);
+    toast('計算エラー: ' + err.message, 'error', 8000);
+  }
+}
+
+function handleMerge(i, j) {
+  const a = state.bodies[i], b = state.bodies[j];
+  const res = core.mergeBodies(a, b);
+  const absorbed = res.absorbed;
+  state.bodies = state.bodies.filter((x) => x !== absorbed);
+  disposeBodyView(absorbed.id);
+  if (state.selectedId === absorbed.id) state.selectedId = res.survivor.id;
+  state.history.length = 0;
+  state.e0 = core.totalEnergy(state.bodies, SOFT);
+  renderBodyList();
+  toast('衝突合体: ' + absorbed.name + ' → ' + res.survivor.name, 'warn');
+  const sb = getSelected();
+  if (sb) fillEditor(sb);
+}
+
+function rewind() {
+  if (state.history.length === 0) {
+    toast('履歴は最初まで戻りました', 'info', 2500);
+    return;
+  }
+  const arr = state.history.pop();
+  state.simTime = core.applyState(state.bodies, arr);
+  state.diverged = false;
+  clearTrails();
+  updateOrbitLine();
+}
+
+function resetScenario() {
+  state.bodies = core.cloneBodies(state.initialDefs);
+  state.simTime = 0;
+  state.history.length = 0;
+  state.historyAccum = 0;
+  state.diverged = false;
+  warnedHighDt = false;
+  state.selectedId = null;
+  state.e0 = core.totalEnergy(state.bodies, SOFT);
+  rebuildAllViews();
+  renderBodyList();
+  fillEditorBlank();
+  updateOrbitLine();
+  toast('初期状態にリセットしました', 'info', 2500);
+}
+
+function loadPreset(key, opt = {}) {
+  const def = core.PRESETS[key];
+  if (!def) return;
+  const built = def.build(key === 'random' ? (Date.now() % 1000000) + 1 : undefined);
+  state.bodies = built.bodies;
+  state.vis = built.vis;
+  state.scenarioName = built.name;
+  state.speedIdx = built.speedIdx;
+  state.initialDefs = core.cloneBodies(built.bodies);
+  state.simTime = 0;
+  state.history.length = 0;
+  state.historyAccum = 0;
+  state.diverged = false;
+  warnedHighDt = false;
+  state.selectedId = null;
+  state.follow = false;
+  state.e0 = core.totalEnergy(state.bodies, SOFT);
+  rebuildAllViews();
+  renderBodyList();
+  fillEditorBlank();
+  updateOrbitLine();
+  fitCamera();
+  syncControlsUI();
+  if (!opt.silent) toast('シナリオ「' + built.name + '」を読み込みました', 'ok');
+}
+
+function fitCamera() {
+  let maxR = 1;
+  for (const b of state.bodies) {
+    const r = Math.hypot(b.pos[0], b.pos[1], b.pos[2]);
+    if (r > maxR) maxR = r;
+  }
+  view.controls.target.set(0, 0, 0);
+  const d = Math.max(maxR * 2.6, 0.05);
+  view.camera.position.set(d * 0.55, d * 0.5, d * 0.8);
+  view.controls.update();
+}
+
+/* ================= UI: body list ================= */
+function renderBodyList() {
+  const ul = $('#body-list');
+  ul.innerHTML = '';
+  $('#body-count').textContent = String(state.bodies.length);
+  for (const b of state.bodies) {
+    const li = document.createElement('li');
+    li.className = b.id === state.selectedId ? 'selected' : '';
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = b.color;
+    dot.style.color = b.color;
+    const name = document.createElement('span');
+    name.className = 'bname';
+    name.textContent = b.name;
+    const type = document.createElement('span');
+    type.className = 'btype';
+    type.textContent = TYPE_LABEL[b.type] || b.type;
+    const mass = document.createElement('span');
+    mass.className = 'bmass';
+    mass.textContent = fmtSig(b.mass) + ' M☉';
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = '×';
+    del.title = b.name + ' を削除';
+    del.setAttribute('aria-label', b.name + ' を削除');
+    del.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      deleteBodyById(b.id);
+    });
+    li.append(dot, name, type, mass, del);
+    li.addEventListener('click', () => selectBody(b.id));
+    ul.appendChild(li);
+  }
+}
+
+function deleteBodyById(id) {
+  const b = state.bodies.find((x) => x.id === id);
+  if (!b) return;
+  if (state.bodies.length <= 1) {
+    toast('最後の1天体は削除できません', 'warn');
+    return;
+  }
+  state.bodies = state.bodies.filter((x) => x.id !== id);
+  disposeBodyView(id);
+  if (state.selectedId === id) {
+    state.selectedId = null;
+    fillEditorBlank();
+  }
+  state.history.length = 0;
+  state.e0 = core.totalEnergy(state.bodies, SOFT);
+  renderBodyList();
+  updateOrbitLine();
+  toast(b.name + ' を削除しました', 'info', 2500);
+}
+
+/* ================= UI: editor ================= */
+function readEditor() {
+  const num = (id) => parseFloat($(id).value);
+  return {
+    name: $('#ed-name').value.trim() || '天体',
+    type: $('#ed-type').value,
+    mass: num('#ed-mass'),
+    radius: num('#ed-radius'),
+    pos: [num('#ed-px'), num('#ed-py'), num('#ed-pz')],
+    vel: [num('#ed-vx'), num('#ed-vy'), num('#ed-vz')],
+    spin: num('#ed-spin'),
+    color: $('#ed-color').value
+  };
+}
+function writeEditor(b) {
+  $('#ed-name').value = b.name;
+  $('#ed-type').value = b.type;
+  $('#ed-mass').value = b.mass;
+  $('#ed-radius').value = b.radius;
+  $('#ed-px').value = b.pos[0]; $('#ed-py').value = b.pos[1]; $('#ed-pz').value = b.pos[2];
+  $('#ed-vx').value = b.vel[0]; $('#ed-vy').value = b.vel[1]; $('#ed-vz').value = b.vel[2];
+  $('#ed-spin').value = b.spin;
+  $('#ed-color').value = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#5cc8ff';
+}
+function fillEditor(b) { writeEditor(b); }
+function fillEditorBlank() {
+  writeEditor({
+    name: '新天体', type: 'planet', mass: 3.0e-6, radius: 4.26e-5,
+    pos: [1, 0, 0], vel: [0, 0, core.circularVelocity(core.G, 1)],
+    spin: 1, color: '#5cc8ff'
+  });
+}
+function editorValid(f) {
+  if (!isFinite(f.mass) || f.mass <= 0) { toast('質量は正の数値で入力してください', 'warn'); return false; }
+  if (!isFinite(f.radius) || f.radius <= 0) { toast('半径は正の数値で入力してください', 'warn'); return false; }
+  for (const v of [...f.pos, ...f.vel, f.spin]) {
+    if (!isFinite(v)) { toast('位置・速度・自転には数値を入力してください', 'warn'); return false; }
+  }
+  return true;
+}
+function applyEditor() {
+  const b = getSelected();
+  if (!b) { toast('先に天体を選択してください', 'warn'); return; }
+  const f = readEditor();
+  if (!editorValid(f)) return;
+  Object.assign(b, {
+    name: f.name, type: f.type, mass: f.mass, radius: f.radius,
+    pos: f.pos, vel: f.vel, spin: f.spin, color: f.color
+  });
+  disposeBodyView(b.id);
+  createBodyView(b);
+  state.history.length = 0;
+  state.e0 = core.totalEnergy(state.bodies, SOFT);
+  renderBodyList();
+  updateOrbitLine();
+  toast(b.name + ' を更新しました', 'ok', 2500);
+}
+function addFromBody() {
+  const f = readEditor();
+  if (!editorValid(f)) return;
+  const b = core.makeBody({
+    name: f.name, type: f.type, mass: f.mass, radius: f.radius,
+    pos: f.pos, vel: f.vel, spin: f.spin, color: f.color,
+    tex: f.type === 'star' ? 'star' : (f.type === 'comet' ? 'ice' : 'rock')
+  });
+  state.bodies.push(b);
+  createBodyView(b);
+  state.history.length = 0;
+  state.e0 = core.totalEnergy(state.bodies, SOFT);
+  state.selectedId = b.id;
+  renderBodyList();
+  updateOrbitLine();
+  toast(b.name + ' を追加しました', 'ok', 2500);
+}
+function setCircularVelocity() {
+  const f = readEditor();
+  if (!editorValid(f)) return;
+  let central = null;
+  for (const b of state.bodies) {
+    if (!central || b.mass > central.mass) central = b;
+  }
+  if (!central) { toast('中心天体がありません', 'warn'); return; }
+  const rel = [f.pos[0] - central.pos[0], f.pos[1] - central.pos[1], f.pos[2] - central.pos[2]];
+  const r = Math.hypot(rel[0], rel[1], rel[2]);
+  if (r < 1e-9) { toast('中心天体と重ならない位置を入力してください', 'warn'); return; }
+  const mu = core.G * (central.mass + f.mass);
+  const v = core.circularVelocity(mu, r);
+  let axis = [0, 1, 0];
+  const dot = Math.abs(rel[0] * 0 + rel[1] * 1 + rel[2] * 0) / r;
+  if (dot > 0.99) axis = [1, 0, 0];
+  const t = [rel[1] * axis[2] - rel[2] * axis[1], rel[2] * axis[0] - rel[0] * axis[2], rel[0] * axis[1] - rel[1] * axis[0]];
+  const tl = Math.hypot(t[0], t[1], t[2]);
+  const dir = [t[0] / tl, t[1] / tl, t[2] / tl];
+  $('#ed-vx').value = (central.vel[0] + dir[0] * v).toPrecision(6);
+  $('#ed-vy').value = (central.vel[1] + dir[1] * v).toPrecision(6);
+  $('#ed-vz').value = (central.vel[2] + dir[2] * v).toPrecision(6);
+  toast('円軌道速度 ' + fmtSig(v * core.AU_PER_DAY_KMS, 3) + ' km/s を設定しました', 'info', 3000);
+}
+
+/* ================= UI: analysis ================= */
+function setKV(dl, rows) {
+  dl.innerHTML = '';
+  for (const [k, v, cls] of rows) {
+    const dt = document.createElement('dt');
+    dt.textContent = k;
+    const dd = document.createElement('dd');
+    dd.textContent = v;
+    if (cls) dd.className = cls;
+    dl.append(dt, dd);
+  }
+}
+function updateAnalysis() {
+  const b = getSelected();
+  const dlSel = $('#analysis-selected');
+  if (!b) {
+    setKV(dlSel, [['状態', '天体を選択してください']]);
+  } else {
+    const speed = Math.hypot(b.vel[0], b.vel[1], b.vel[2]);
+    const central = core.dominantCentral(state.bodies, b);
+    const rows = [
+      ['名前', b.name + '（' + (TYPE_LABEL[b.type] || b.type) + '）', 'hl'],
+      ['速度', fmtSig(speed * core.AU_PER_DAY_KMS, 4) + ' km/s']
+    ];
+    if (central && central.mass > 0) {
+      const rel = [b.pos[0] - central.pos[0], b.pos[1] - central.pos[1], b.pos[2] - central.pos[2]];
+      const relV = [b.vel[0] - central.vel[0], b.vel[1] - central.vel[1], b.vel[2] - central.vel[2]];
+      const dist = Math.hypot(rel[0], rel[1], rel[2]);
+      const el = core.orbitalElements(rel, relV, core.G * (central.mass + b.mass));
+      rows.push(['中心天体', central.name]);
+      rows.push(['距離', fmtSig(dist, 5) + ' AU（' + fmtSig(dist * core.AU_KM / 1e4, 4) + ' 万km）']);
+      if (el.period && isFinite(el.a)) {
+        rows.push(['半長軸 a', fmtSig(el.a, 5) + ' AU']);
+        rows.push(['離心率 e', el.e.toFixed(4)]);
+        rows.push(['軌道傾斜角', (el.inc / core.DEG).toFixed(2) + '°']);
+        rows.push(['推定周期', el.period >= 365.25
+          ? fmtSig(el.period / 365.25, 4) + ' 年'
+          : fmtSig(el.period, 4) + ' 日', 'hl']);
+      } else {
+        rows.push(['軌道', '双曲線・脱出軌道 (e=' + el.e.toFixed(3) + ')', 'warn']);
+      }
+    }
+    const ke = 0.5 * b.mass * speed * speed;
+    rows.push(['運動エネルギー', fmtSig(ke * core.ENERGY_J, 3) + ' J']);
+    setKV(dlSel, rows);
+  }
+
+  const ke = core.kineticEnergy(state.bodies);
+  const pe = core.potentialEnergy(state.bodies, SOFT);
+  const te = ke + pe;
+  const denom = Math.abs(ke) + Math.abs(pe);
+  $('#bar-ke').style.width = (denom > 0 ? (Math.abs(ke) / denom) * 100 : 0).toFixed(1) + '%';
+  $('#bar-pe').style.width = (denom > 0 ? (Math.abs(pe) / denom) * 100 : 0).toFixed(1) + '%';
+  $('#bar-te').style.width = (denom > 0 ? Math.min(100, Math.abs(te) / denom * 100) : 0).toFixed(1) + '%';
+  $('#val-ke').textContent = fmtSig(ke * core.ENERGY_J, 3) + ' J';
+  $('#val-pe').textContent = fmtSig(pe * core.ENERGY_J, 3) + ' J';
+  $('#val-te').textContent = fmtSig(te * core.ENERGY_J, 3) + ' J';
+  $('#an-count').textContent = String(state.bodies.length) + ' 天体';
+  $('#an-step').textContent = 'Δt = ' + fmtSig(state.lastStepDt, 3) + ' 日';
+  if (state.e0 !== null && Math.abs(state.e0) > 1e-18) {
+    const drift = (te - state.e0) / Math.abs(state.e0) * 100;
+    const dd = $('#an-drift');
+    dd.textContent = drift.toFixed(4) + ' %';
+    dd.className = Math.abs(drift) > 0.5 ? 'warn' : 'hl';
+  } else {
+    const dd = $('#an-drift');
+    dd.textContent = '—';
+    dd.className = '';
+  }
+  $('#clock-days').textContent = fmtSig(state.simTime, 6) + ' 日';
+  $('#clock-years').textContent = fmtSig(state.simTime / 365.25, 5) + ' 年';
+}
+
+/* ================= run state / controls ================= */
+function setRunning(run) {
+  state.running = run;
+  $('#ic-play').style.display = run ? 'none' : 'block';
+  $('#ic-pause').style.display = run ? 'block' : 'none';
+  const dot = $('#status-dot');
+  const txt = $('#status-text');
+  if (state.diverged) {
+    dot.className = 'diverged';
+    txt.textContent = '発散検出';
+  } else if (run) {
+    dot.className = 'run';
+    txt.textContent = '実行中';
+  } else {
+    dot.className = '';
+    txt.textContent = '停止中';
+  }
+}
+
+const SIZE_STEPS = [0.35, 0.6, 1, 1.8, 3.2];
+function syncControlsUI() {
+  $('#speed-slider').value = String(state.speedIdx);
+  $('#speed-label').textContent = SPEEDS[state.speedIdx] + ' 日/秒';
+  $('#size-slider').value = String(SIZE_STEPS.indexOf(state.sizeK) >= 0 ? SIZE_STEPS.indexOf(state.sizeK) : 2);
+  const chips = [
+    ['#tg-trails', state.show.trails], ['#tg-orbit', state.show.orbit],
+    ['#tg-labels', state.show.labels], ['#tg-field', state.show.field]
+  ];
+  for (const [sel, on] of chips) {
+    $(sel).classList.toggle('on', on);
+    $(sel).setAttribute('aria-pressed', String(on));
+  }
+  const follow = $('#tg-follow');
+  follow.classList.toggle('on', state.follow);
+  follow.textContent = state.follow ? '追従: ON' : '追従: OFF';
+  follow.setAttribute('aria-pressed', String(state.follow));
+}
+
+function wireUI() {
+  const presetBtn = $('#btn-presets');
+  const presetMenu = $('#preset-menu');
+  presetBtn.addEventListener('click', () => {
+    const open = presetMenu.classList.toggle('hidden');
+    presetBtn.setAttribute('aria-expanded', String(!open));
+  });
+  document.addEventListener('click', (ev) => {
+    if (!presetMenu.classList.contains('hidden') &&
+        !presetMenu.contains(ev.target) && ev.target !== presetBtn) {
+      presetMenu.classList.add('hidden');
+      presetBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+  presetMenu.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('button[data-preset]');
+    if (!btn) return;
+    presetMenu.classList.add('hidden');
+    loadPreset(btn.dataset.preset);
+  });
+
+  $('#tb-play').addEventListener('click', () => setRunning(!state.running));
+  $('#tb-step').addEventListener('click', () => { if (!state.running) advance(0.5); });
+  $('#tb-rewind').addEventListener('click', rewind);
+  $('#tb-reset').addEventListener('click', resetScenario);
+
+  $('#speed-slider').addEventListener('input', (ev) => {
+    state.speedIdx = parseInt(ev.target.value, 10);
+    $('#speed-label').textContent = SPEEDS[state.speedIdx] + ' 日/秒';
+    warnedHighDt = false;
+    saveSettings();
+  });
+  $('#size-slider').addEventListener('input', (ev) => {
+    state.sizeK = SIZE_STEPS[parseInt(ev.target.value, 10)];
+    rebuildAllViews();
+    saveSettings();
+  });
+  const toggle = (sel, key) => {
+    $(sel).addEventListener('click', () => {
+      state.show[key] = !state.show[key];
+      syncControlsUI();
+      saveSettings();
+    });
+  };
+  toggle('#tg-trails', 'trails');
+  toggle('#tg-orbit', 'orbit');
+  toggle('#tg-labels', 'labels');
+  toggle('#tg-field', 'field');
+  $('#tg-follow').addEventListener('click', () => {
+    state.follow = !state.follow;
+    if (state.follow && !getSelected()) {
+      toast('追従する天体を選択してください', 'warn');
+      state.follow = false;
+    }
+    syncControlsUI();
+  });
+
+  $('#ed-apply').addEventListener('click', applyEditor);
+  $('#ed-add').addEventListener('click', addFromBody);
+  $('#ed-delete').addEventListener('click', () => {
+    const b = getSelected();
+    if (b) deleteBodyById(b.id);
+    else toast('削除する天体を選択してください', 'warn');
+  });
+  $('#ed-circ').addEventListener('click', setCircularVelocity);
+
+  $('#btn-toggle-left').addEventListener('click', () => {
+    $('#left-panel').classList.toggle('open');
+    $('#right-panel').classList.remove('open');
+  });
+  $('#btn-toggle-right').addEventListener('click', () => {
+    $('#right-panel').classList.toggle('open');
+    $('#left-panel').classList.remove('open');
+  });
+
+  const help = $('#help-backdrop');
+  $('#btn-help').addEventListener('click', () => help.classList.remove('hidden'));
+  $('#btn-help-close').addEventListener('click', () => help.classList.add('hidden'));
+  help.addEventListener('click', (ev) => { if (ev.target === help) help.classList.add('hidden'); });
+
+  document.addEventListener('keydown', (ev) => {
+    const tag = ev.target && ev.target.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+    if (ev.code === 'Space') { ev.preventDefault(); setRunning(!state.running); }
+    else if (ev.key === 'r' || ev.key === 'R') resetScenario();
+    else if (ev.key === 't' || ev.key === 'T') { state.show.trails = !state.show.trails; syncControlsUI(); saveSettings(); }
+    else if (ev.key === 'f' || ev.key === 'F') $('#tg-follow').click();
+    else if (ev.key === 'ArrowLeft') { ev.preventDefault(); rewind(); }
+    else if (ev.key === 'Escape') {
+      help.classList.add('hidden');
+      presetMenu.classList.add('hidden');
+    }
+  });
+
+  view.renderer.domElement.addEventListener('pointerup', onPointerUp);
+  view.renderer.domElement.addEventListener('dblclick', () => {
+    if (getSelected()) { state.follow = true; syncControlsUI(); }
+  });
+}
+
+/* ================= main loop ================= */
+let frameCount = 0;
+let lastFrame = performance.now();
+let fpsFrames = 0, fpsTime = 0;
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dtReal = Math.min((now - lastFrame) / 1000, 0.05);
+  lastFrame = now;
+  let simDays = 0;
+  if (state.running && !state.diverged) {
+    simDays = SPEEDS[state.speedIdx] * dtReal;
+    advance(simDays);
+  }
+  if (state.follow) {
+    const b = getSelected();
+    if (b) {
+      const e = view.meshes.get(b.id);
+      if (e) {
+        const delta = new THREE.Vector3().subVectors(e.group.position, view.controls.target);
+        view.camera.position.add(delta);
+        view.controls.target.copy(e.group.position);
+      }
+    } else { state.follow = false; syncControlsUI(); }
+  }
+  updateVisuals(simDays);
+  view.controls.update();
+  view.renderer.render(view.scene, view.camera);
+  frameCount++;
+  if (frameCount % 12 === 0) updateAnalysis();
+  fpsFrames++; fpsTime += dtReal;
+  if (fpsTime >= 0.5) {
+    $('#fps').textContent = Math.round(fpsFrames / fpsTime) + ' fps';
+    fpsFrames = 0; fpsTime = 0;
+  }
+}
+
+function showFatal(err) {
+  const card = document.createElement('div');
+  card.className = 'fatal-card';
+  const inner = document.createElement('div');
+  inner.className = 'inner';
+  const h = document.createElement('h3');
+  h.textContent = '3Dエンジンの初期化に失敗しました';
+  const p = document.createElement('p');
+  p.textContent = 'Three.js (CDN) を読み込めませんでした。ネットワーク接続を確認するか、別のブラウザでお試しください。';
+  const p2 = document.createElement('p');
+  p2.textContent = String(err && err.message ? err.message : err);
+  p2.style.fontSize = '11px';
+  p2.style.color = '#5a6a85';
+  inner.append(h, p, p2);
+  card.appendChild(inner);
+  $('#stage').appendChild(card);
+}
+
+/* ================= boot ================= */
+(async function boot() {
+  try {
+    loadSettings();
+    await initThree();
+    wireUI();
+    syncControlsUI();
+    loadPreset('solar', { silent: true });
+    setRunning(false);
+    requestAnimationFrame(loop);
+    toast('COSMOS FORGE 起動 — 「シナリオ」から系を選択し、Space で再生できます', 'ok', 6000);
+  } catch (err) {
+    console.error(err);
+    showFatal(err);
+  }
+})();
+</script>
+</body>
+</html>
