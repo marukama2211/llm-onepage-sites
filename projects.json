@@ -32,6 +32,27 @@
     "relativePath": "projects/2026-12-12_suri-os/index.html"
   },
   {
+    "id": "2026-12-12_prismatlas",
+    "slug": "prismatlas",
+    "date": "2026-12-12",
+    "title": "PRISMATLAS — Interactive Data Visualization Platform",
+    "description": "D3.js・Canvas適応描画・Web Worker統計処理（相関分析・K-Meansクラスタリング・集計・データセット比較）を備えた単一HTML完結型の高度データ可視化ダッシュボード。",
+    "tags": [
+      "Data Visualization",
+      "D3.js",
+      "Canvas",
+      "Web Worker",
+      "Dashboard",
+      "Clustering",
+      "Correlation",
+      "Single HTML"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_prismatlas/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_prismatlas",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_prismatlas/README.md",
+    "relativePath": "projects/2026-12-12_prismatlas/index.html"
+  },
+  {
     "id": "2026-12-12_prism-visualizer",
     "slug": "prism-visualizer",
     "date": "2026-12-12",
