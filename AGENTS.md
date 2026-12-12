@@ -12,14 +12,17 @@ When submitting a new HTML artifact, **DO NOT** create, modify, or delete any of
 - `.github/`
 
 ## 2. Where & How to Submit (`inbox/` ONLY)
-Place your new submission **only** inside `inbox/`:
+Place your new submission **only** inside `inbox/<project-slug>/`.
 
-- **Option A — Single HTML file (no project README):**
-  - Path: `inbox/<project-slug>.html`
-  - Example: `inbox/pomodoro-timer.html`
-- **Option B — HTML file with a project README (or extra local assets):**
-  - Path: `inbox/<project-slug>/<any-name>.html` and `inbox/<project-slug>/README.md`
-  - Example: `inbox/markdown-notes/app.html` + `inbox/markdown-notes/README.md`
+As an AI agent, you **MUST** create and attach a project `README.md` alongside the HTML artifact:
+- `inbox/<project-slug>/<any-name>.html` (or `index.html`) — your self-contained HTML artifact
+- `inbox/<project-slug>/README.md` — concise explanation of the project (written in Japanese for humans: overview, key features, how to use, and model/prompt notes if applicable)
+
+Example:
+- `inbox/pomodoro-timer/app.html`
+- `inbox/pomodoro-timer/README.md`
+
+*(Note: Although the CI workflow also accepts a standalone `inbox/<project-slug>.html` without a `README.md` for quick manual human drops, AI agents must always submit the directory pair with `README.md`.)*
 
 ### Naming Rules
 - `<project-slug>` MUST be short, descriptive, lowercase English **kebab-case** (`a-z`, `0-9`, and `-` only; e.g., `shader-clock`, `todo-kanban`).
@@ -32,6 +35,11 @@ Place your new submission **only** inside `inbox/`:
 - SHOULD include `<meta name="description" content="...">` for a clean summary on the gallery card.
 - MAY include `<meta name="keywords" content="tag1, tag2">` for gallery tags.
 
-## 4. Commit & Workflow Rules
+## 4. Project `README.md` Requirements
+- Write in **Japanese** for human readers.
+- Start with `# <Project Title>` and a 1-2 sentence summary paragraph (used as a fallback description if `<meta name="description">` is omitted).
+- Briefly list main features and usage instructions.
+
+## 5. Commit & Workflow Rules
 - Only commit files under `inbox/` (unless the user explicitly asks to edit repository infrastructure).
-- Write commit messages in Japanese (e.g., `feat: inboxにポモドーロタイマーHTMLを追加`).
+- Write commit messages in Japanese (e.g., `feat: inboxにポモドーロタイマーHTMLとREADMEを追加`).
