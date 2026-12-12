@@ -52,6 +52,28 @@
     "relativePath": "projects/2026-12-12_suri-os/index.html"
   },
   {
+    "id": "2026-12-12_statforge",
+    "slug": "statforge",
+    "date": "2026-12-12",
+    "title": "STATFORGE — Local Data Analysis Platform",
+    "description": "データを外部に送信せずブラウザ内だけで完結するローカルデータ分析・可視化プラットフォーム。CSV/TSV/JSON/XMLの読み込み、統計分析、D3.jsによる可視化、IndexedDBによるプロジェクト保存を単一HTMLで提供します。",
+    "tags": [
+      "データ分析",
+      "統計",
+      "可視化",
+      "D3.js",
+      "CSV",
+      "ヒストグラム",
+      "相関",
+      "IndexedDB",
+      "Web Workers"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_statforge/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_statforge",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_statforge/README.md",
+    "relativePath": "projects/2026-12-12_statforge/index.html"
+  },
+  {
     "id": "2026-12-12_prismatlas",
     "slug": "prismatlas",
     "date": "2026-12-12",
