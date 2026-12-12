@@ -227,6 +227,18 @@
     "relativePath": "projects/2026-12-12_kinetic-archive/index.html"
   },
   {
+    "id": "2026-12-12_cosmos-forge",
+    "slug": "cosmos-forge",
+    "date": "2026-12-12",
+    "title": "COSMOS FORGE — 天体物理シミュレーター",
+    "description": "ブラウザ単体で動作する惑星系構築・N体重力シミュレーター。Velocity Verlet積分、実単位系（AU / 太陽質量 / 日）、軌道分析を備える。",
+    "tags": [],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_cosmos-forge/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_cosmos-forge",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_cosmos-forge/README.md",
+    "relativePath": "projects/2026-12-12_cosmos-forge/index.html"
+  },
+  {
     "id": "2026-12-12_chronos",
     "slug": "chronos",
     "date": "2026-12-12",
