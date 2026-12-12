@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>刷 SURI OS</title>
+<meta name="description" content="藍と朱の版画風デザインで、ブラウザ内で動くデスクトップ環境（Web OS）。ウィンドウを操作しながら、ファイル管理、テキストエディタ、電卓、ターミナル、設定を使えます。">
+<meta name="keywords" content="Web OS, リソグラフ, 版画風, デスクトップ環境, ターミナル, テキストエディタ, IndexedDB">
+<meta name="claude:search" content="藍と朱の版画風デザインで、ブラウザ内で動くデスクトップ環境（Web OS）。ウィンドウを操作しながら、ファイル管理、テキストエディタ、電卓、ターミナル、設定を使えます。A desktop-style web OS in the browser.">
+<style>
+/* 版画（リソグラフ）風：藍と朱の2色刷り、紙の地、ずれた版の影 */
+:root{--ink:#1d2a5c;--paper:#e9e7da;--card:#fbfaf3;--accent:#e8452c;--font:system-ui;--fs:14px}
+[data-theme=dark]{--ink:#dfe3f5;--paper:#111738;--card:#1c2450;--accent:#ff6a4d}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:var(--fs)/1.5 var(--font),sans-serif;color:var(--ink);background:var(--paper);height:100dvh;overflow:hidden}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1.5px solid var(--ink);border-radius:2px;padding:3px 8px;min-width:0}
+button{cursor:pointer}button:hover,button.cur{background:var(--accent);color:#fff}
+:focus-visible{outline:3px solid var(--accent)}
+#desk{position:absolute;inset:0 0 50px;overflow:hidden}
+#icons{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start;gap:14px;padding:18px;height:100%}
+.icon{width:96px;height:78px;padding:3px 0;white-space:nowrap}.icon span{display:block;font-size:26px}
+.win{position:absolute;display:flex;flex-direction:column;background:var(--card);border:2px solid var(--ink);box-shadow:6px 6px 0 #5560}
+.win.on{box-shadow:8px 8px 0 var(--accent)}
+.bar{display:flex;gap:4px;align-items:center;padding:4px 6px;border-bottom:2px solid var(--ink);cursor:move;touch-action:none;user-select:none}
+.bar b{flex:1;white-space:nowrap;overflow:hidden}
+.body{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px;overflow:auto}
+.grip{position:absolute;right:0;bottom:0;width:16px;height:16px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,#0000 50%,var(--ink) 50%)}
+.max{left:0!important;top:0!important;width:100%!important;height:100%!important}.hide{display:none}
+.row{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0;text-align:left}
+.code{position:relative;flex:1;min-height:120px;border:1.5px solid var(--ink)}
+.code>*{position:absolute;inset:0;width:100%;height:100%;padding:8px;border:0;font:var(--fs)/1.5 monospace;white-space:pre;overflow:auto;tab-size:2}
+.code textarea{background:none;color:#0000;caret-color:var(--accent);resize:none}
+.code pre{pointer-events:none;overflow:hidden}
+i{font-style:normal}i.k{color:var(--accent);font-weight:700}i.s{color:#27906c}i.c{opacity:.55}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.out{overflow:auto;white-space:pre-wrap;word-break:break-all;font-family:monospace;min-height:80px}
+#task{position:fixed;inset:auto 0 0;height:50px;display:flex;gap:6px;align-items:center;padding:0 8px;background:#1d2a5c;color:#fff;z-index:99999}
+#task button{background:#fbfaf3;color:#1d2a5c;white-space:nowrap}#task button.cur{background:var(--accent);color:#fff}
+#tabs{flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto}#tabs button{flex:none}
+#menu,#nc{position:fixed;bottom:58px;z-index:99999;width:250px;max-height:70dvh;overflow:auto;background:var(--card);border:2px solid var(--ink);box-shadow:7px 7px 0 var(--accent);padding:10px}
+#menu{left:8px}#nc{right:8px;white-space:pre-wrap}
+#menu .icon{width:100%;height:auto;display:flex;gap:10px;align-items:center;margin-bottom:5px}
+#toasts{pointer-events:none;position:fixed;right:10px;top:10px;z-index:99999;display:grid;gap:8px;max-width:80vw}
+.toast{background:var(--card);border:2px solid var(--ink);border-left:10px solid var(--accent);padding:8px 12px}
+dialog{margin:auto;width:min(340px,90vw);background:var(--card);color:var(--ink);border:2px solid var(--ink);box-shadow:8px 8px 0 var(--accent);padding:14px}
+dialog input{width:100%;margin:8px 0}
+@media(max-width:640px){.win{left:0!important;top:0!important;width:100%!important;height:100%!important}.grip{display:none}#start b,#tabs span{display:none}}
+</style>
+</head>
+<body>
+<main id="desk"><div id="icons"></div></main>
+<nav id="task"><button id="start">刷<b> SURI</b></button><div id="tabs"></div><button id="bell" title="通知履歴">🔔</button><span id="clock"></span></nav>
+<div id="menu" hidden></div><div id="nc" hidden></div><div id="toasts" aria-live="polite"></div>
+<script>
+'use strict';
+/* ===== 共通ヘルパー ===== */
+const $=s=>document.querySelector(s);
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+const btn=(text,onclick,props={})=>el('button',{textContent:text,onclick,...props});
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const fail=m=>{throw new Error(m)};
+const logs=[];
+function notify(msg){
+  logs.unshift(new Date().toLocaleTimeString()+'  '+msg);
+  const t=el('div',{className:'toast',textContent:msg});$('#toasts').append(t);setTimeout(()=>t.remove(),4000);
+}
+const safe=f=>{try{f()}catch(e){notify(e.message)}};
+function ask(title,value=''){
+  return new Promise(done=>{
+    const input=el('input',{value}),d=el('dialog');
+    const end=v=>{d.close();d.remove();done(v)};
+    d.append(el('p',{textContent:title}),input,el('div',{className:'row'},btn('OK',()=>end(input.value.trim())),btn('取消',()=>end(null))));
+    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();end(input.value.trim())}};
+    d.oncancel=()=>end(null);
+    document.body.append(d);d.showModal();input.select();
+  });
+}
+
+/* ===== 状態とIndexedDB。fsは {パス: 中身}、nullはフォルダ ===== */
+let S={
+  fs:{'/':null,'/docs':null,'/docs/welcome.md':'# SURI OSへようこそ\nターミナルで help と打ってみてください。\n','/docs/hello.js':'// サンプル\nconst name = "SURI";\nfunction hello() { return "hi " + name; }\n'},
+  wins:[],cfg:{theme:'light',wall:'sun',font:'system-ui',size:'14',h24:true,sec:false,off:[]},calc:[],hist:[],z:1,n:1
+};
+let db=null,timer;
+const req=r=>new Promise((ok,ng)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
+function openDB(){const r=indexedDB.open('suri-os',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');return req(r)}
+function flush(){
+  if(!db)return;
+  try{
+    const t=db.transaction('kv','readwrite');
+    t.onabort=()=>notify('保存に失敗しました: '+(t.error?.message||'不明'));
+    t.objectStore('kv').put(S,'os');
+  }catch(e){notify('保存に失敗しました: '+e.message)}
+}
+function save(){clearTimeout(timer);timer=setTimeout(flush,250)}
+addEventListener('pagehide',flush);
+
+/* ===== 仮想ファイルシステム（全アプリで共有） ===== */
+function join(dir,p){
+  const out=p.startsWith('/')?[]:dir.split('/').filter(Boolean);
+  for(const s of p.split('/')){if(s==='..')out.pop();else if(s&&s!=='.')out.push(s)}
+  return '/'+out.join('/');
+}
+const up=p=>join(p,'..');
+const has=p=>Object.hasOwn(S.fs,p);
+const isDir=p=>has(p)&&S.fs[p]===null;
+const ls=d=>Object.keys(S.fs).filter(p=>p!=='/'&&up(p)===d).sort();
+const under=p=>Object.keys(S.fs).filter(k=>k===p||k.startsWith(p+'/'));
+const live={}; // 開いているウィンドウのDOMと再描画関数
+function changed(){save();Object.values(live).forEach(l=>l.draw?.())}
+function put(p,v){
+  if(!isDir(up(p)))fail('親フォルダがありません');
+  if(has(p)&&(v===null||isDir(p)))fail('すでに存在します');
+  S.fs[p]=v;changed();
+}
+function rm(p){if(p==='/'||!has(p))fail('削除できません');under(p).forEach(k=>delete S.fs[k]);changed()}
+function mv(a,b,copy){
+  if(a==='/'||!has(a))fail('元のファイルがありません');
+  if(isDir(b))b=join(b,a.split('/').pop());
+  if(has(b)||!isDir(up(b))||b.startsWith(a+'/'))fail('移動先が不正、または同名があります');
+  under(a).forEach(k=>{S.fs[b+k.slice(a.length)]=S.fs[k];if(!copy)delete S.fs[k]});
+  if(!copy)S.wins.forEach(w=>['path','dir','cwd'].forEach(key=>{ // 開いている参照先も追従
+    const v=w.data[key];if(v===a||v?.startsWith(a+'/'))w.data[key]=b+v.slice(a.length);
+  }));
+  changed();
+}
+
+/* ===== ウィンドウ管理 ===== */
+const active=()=>S.wins.filter(w=>!w.min).sort((a,b)=>b.z-a.z)[0];
+function place(w){
+  const n=live[w.id].node;
+  Object.assign(n.style,{left:w.x+'px',top:w.y+'px',width:w.w+'px',height:w.h+'px',zIndex:w.z});
+  n.classList.toggle('max',!!w.max);n.classList.toggle('hide',!!w.min);
+}
+// タイトルバーのボタンが画面外に出ないように位置と大きさを補正する
+function fit(w){
+  if(innerWidth<=640)return;
+  w.w=Math.min(w.w,innerWidth);w.h=Math.min(w.h,innerHeight-50);
+  w.x=Math.max(60-w.w,Math.min(w.x,innerWidth-w.w));w.y=Math.max(0,Math.min(w.y,innerHeight-90));
+}
+addEventListener('resize',()=>S.wins.forEach(w=>{if(live[w.id]){fit(w);place(w)}}));
+function tabs(){
+  const top=active();
+  $('#tabs').replaceChildren(...S.wins.map(w=>el('button',{title:APPS[w.app].name,className:w===top?'cur':'',onclick:()=>w===active()?minimize(w):raise(w)},APPS[w.app].icon,el('span',{textContent:' '+APPS[w.app].name}))));
+  S.wins.forEach(w=>live[w.id]?.node.classList.toggle('on',w===top));
+}
+function raise(w){w.min=false;w.z=++S.z;place(w);tabs();save()}
+function minimize(w){w.min=true;place(w);tabs();save()}
+function quit(w){live[w.id].node.remove();delete live[w.id];S.wins=S.wins.filter(o=>o!==w);tabs();changed()}
+function drag(handle,w,kx,ky){
+  handle.onpointerdown=e=>{
+    if(e.target.closest('button')||w.max||innerWidth<=640)return;
+    handle.setPointerCapture(e.pointerId);
+    const sx=e.clientX-w[kx],sy=e.clientY-w[ky],move=kx==='x';
+    const clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
+    handle.onpointermove=m=>{
+      w[kx]=clamp(m.clientX-sx,move?60-w.w:280,move?innerWidth-60:innerWidth);
+      w[ky]=clamp(m.clientY-sy,move?0:200,innerHeight-(move?90:50));
+      place(w);
+    };
+    handle.onpointerup=handle.onpointercancel=()=>{handle.onpointermove=null;save()};
+  };
+}
+function mount(w){
+  const app=APPS[w.app],body=el('div',{className:'body'}),grip=el('div',{className:'grip'});
+  const bar=el('div',{className:'bar'},el('b',{textContent:app.icon+' '+app.name}),
+    btn('―',()=>minimize(w),{title:'最小化'}),
+    btn('□',()=>{w.max=!w.max;place(w);save()},{title:'最大化'}),
+    btn('×',()=>quit(w),{title:'閉じる'}));
+  bar.ondblclick=e=>{if(!e.target.closest('button')){w.max=!w.max;place(w);save()}};
+  const node=el('section',{className:'win'},bar,body,grip);
+  node.onpointerdown=()=>raise(w);
+  drag(bar,w,'x','y');drag(grip,w,'w','h');
+  $('#desk').append(node);
+  live[w.id]={node};
+  live[w.id].draw=app.init(body,w);
+  fit(w);place(w);
+}
+function launch(id,data={}){
+  if(S.cfg.off.includes(id))return notify('このアプリは無効です');
+  const n=S.n++,k=n%6,{w,h}=APPS[id];
+  const win={id:n,app:id,x:110+k*34,y:20+k*28,w,h:Math.max(200,Math.min(h,innerHeight-70-k*28)),data};
+  S.wins.push(win);mount(win);raise(win);changed();
+}
+
+/* ===== 簡易シンタックスハイライトと安全な数式評価（evalは不使用） ===== */
+const TOKEN=/(\/\/.*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^[ \t]*#.*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`[^`]*`|\b\w+\b)/m;
+const KEY=/^(const|let|var|function|return|if|else|for|while|class|new|import|from|export|await|async|def|true|false|null|\d+)$/;
+const highlight=src=>src.split(TOKEN).map((t,i)=>{
+  const c=!(i%2)?'':/^(\/[\/*]|<!--|\s*#)/.test(t)?'c':/^["'`]/.test(t)?'s':KEY.test(t)?'k':'';
+  return c?`<i class="${c}">${esc(t)}</i>`:esc(t);
+}).join('');
+function calc(src){
+  const t=src.match(/\d+\.?\d*(?:e[+-]?\d+)?|[a-z]+|\S/gi)||[];let i=0;
+  const F={sin:Math.sin,cos:Math.cos,tan:Math.tan,sqrt:Math.sqrt,ln:Math.log,log:Math.log10,abs:Math.abs,exp:Math.exp};
+  const expr=()=>{let v=term();while(t[i]==='+'||t[i]==='-')v=t[i++]==='+'?v+term():v-term();return v};
+  const term=()=>{let v=unary();while(t[i]==='*'||t[i]==='/')v=t[i++]==='*'?v*unary():v/unary();return v};
+  const unary=()=>t[i]==='-'?(i++,-unary()):power();
+  const power=()=>{const v=atom();return t[i]==='^'?(i++,v**unary()):v};
+  const atom=()=>{
+    const x=t[i++];
+    if(x==='('){const v=expr();if(t[i++]!==')')fail('括弧が閉じていません');return v}
+    if(Object.hasOwn(F,x))return F[x](atom());
+    if(x==='pi')return Math.PI;
+    if(x==='e')return Math.E;
+    if(!/^\d/.test(x))fail('式が不正です');
+    return Number(x);
+  };
+  const v=expr();
+  if(i<t.length||!Number.isFinite(v))fail('計算できません');
+  return Number(v.toPrecision(12));
+}
+
+/* ===== アプリ：init(body, win) は再描画関数を返す。状態は win.data に分離 ===== */
+const APPS={
+files:{name:'ファイル',icon:'▤',w:540,h:360,init(b,w){
+  const d=w.data;d.dir??='/';
+  const path=el('b',{className:'grow'}),find=el('input',{placeholder:'名前で検索'}),list=el('div');
+  const make=async folder=>{const n=await ask(folder?'新しいフォルダ名':'新しいファイル名');if(n)safe(()=>{const p=join(d.dir,n);if(has(p))fail('同名があります');put(p,folder?null:'')})};
+  const draw=()=>{
+    if(!isDir(d.dir))d.dir='/';
+    path.textContent=d.dir;
+    const q=find.value.toLowerCase();
+    const items=q?Object.keys(S.fs).filter(p=>p!=='/'&&p.split('/').pop().toLowerCase().includes(q)):ls(d.dir);
+    list.replaceChildren(...items.map(p=>el('div',{className:'row'},
+      btn((isDir(p)?'📁 ':'📄 ')+(q?p:p.split('/').pop()),()=>{
+        if(isDir(p)){d.dir=p;find.value='';draw();save()}else launch('editor',{path:p});
+      },{className:'grow'}),
+      btn('改名',async()=>{const n=await ask('新しい名前',p.split('/').pop());if(n)safe(()=>{const to=join(up(p),n);if(has(to))fail('同名があります');mv(p,to)})}),
+      btn('移動',async()=>{const to=await ask('移動先フォルダのパス',d.dir);if(to)safe(()=>{if(!isDir(join(d.dir,to)))fail('フォルダがありません');mv(p,join(d.dir,to))})}),
+      btn('削除',async()=>{if(await ask('OKで削除します',p)!==null)safe(()=>rm(p))})
+    )));
+    if(!items.length)list.textContent=q?'一致する項目はありません':'空のフォルダです。上のボタンで作成できます';
+    list.style.marginTop='4px';
+  };
+  find.oninput=draw;
+  b.append(el('div',{className:'row'},btn('↑',()=>{d.dir=up(d.dir);draw();save()}),path,btn('＋ファイル',()=>make(false)),btn('＋フォルダ',()=>make(true)),find),list);
+  draw();return draw;
+}},
+editor:{name:'エディタ',icon:'✎',w:560,h:400,init(b,w){
+  const d=w.data;
+  const ta=el('textarea',{wrap:'off',spellcheck:false}),pre=el('pre'),name=el('span',{className:'grow'});
+  const sync=()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft};
+  const color=()=>{pre.innerHTML=highlight(ta.value)+'\n ';sync()};
+  const draw=()=>{
+    if(d.path&&!has(d.path)){d.path=null;d.text=ta.value}
+    const v=d.path?S.fs[d.path]:d.text||'';
+    if(ta.value!==v)ta.value=v;
+    name.textContent=d.path?d.path+'（自動保存）':'下書き';color();
+  };
+  ta.oninput=()=>{if(d.path)put(d.path,ta.value);else{d.text=ta.value;save()}color()};
+  ta.onscroll=sync;
+  const file=el('input',{type:'file',hidden:true,onchange:async()=>{
+    const f=file.files[0];if(!f)return;
+    const text=await f.text(),dir=isDir('/docs')?'/docs':'/';
+    safe(()=>{let p=join(dir,f.name);for(let i=1;has(p);i++)p=join(dir,i+'-'+f.name);put(p,text);d.path=p;draw();save()});
+    file.value='';
+  }});
+  b.append(el('div',{className:'row'},name,
+    btn('開く',async()=>{const p=await ask('開くファイルのパス',d.path||'/docs/');if(!p)return;const q=join('/',p);if(typeof S.fs[q]!=='string')return notify('ファイルがありません');d.path=q;draw();save()}),
+    btn('別名保存',async()=>{const p=await ask('保存先パス（同名は上書き）',d.path||'/docs/untitled.txt');if(p)safe(()=>{const q=join('/',p);put(q,ta.value);d.path=q;draw();save()})}),
+    btn('読込',()=>file.click()),
+    btn('書出',async()=>{
+      const name=(d.path||'untitled.txt').split('/').pop();
+      if(window.claude?.use){ // 公開ページでは直接ダウンロードできないため downloads 機能で保存する
+        if(!ta.value)return notify('書き出す内容がありません');
+        const downloads=await window.claude.use('downloads');
+        if(!downloads)return notify('この画面では書き出しできません');
+        const filename=/\.(txt|json|md|csv|html|svg)$/i.test(name)?name:name+'.txt';
+        try{await downloads.save({filename,data:ta.value})}
+        catch(e){if(e.code!=='declined')notify('書き出しに失敗しました: '+e.message)}
+        return;
+      }
+      const url=URL.createObjectURL(new Blob([ta.value]));el('a',{href:url,download:name}).click();setTimeout(()=>URL.revokeObjectURL(url),1000)}),file),
+    el('div',{className:'code'},pre,ta));
+  draw();return draw;
+}},
+calc:{name:'電卓',icon:'∑',w:310,h:460,init(b){
+  const input=el('input',{placeholder:'式（三角関数はラジアン）'}),hist=el('div');
+  const run=()=>safe(()=>{const v=calc(input.value);S.calc.unshift([input.value,v]);S.calc.splice(30);input.value=v;changed()});
+  const keys='sin( cos( tan( sqrt( ln( log( pi ^ ( ) C ⌫ 7 8 9 / 4 5 6 * 1 2 3 - 0 . = +'.split(' ').map(k=>btn(k,()=>{
+    if(k==='=')return run();
+    input.value=k==='C'?'':k==='⌫'?input.value.slice(0,-1):input.value+k;
+  }));
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)run()};
+  const draw=()=>hist.replaceChildren(...S.calc.map(([q,v])=>el('div',{},btn(q+' = '+v,()=>{input.value=v}))));
+  b.append(input,el('div',{className:'keys'},...keys),hist);
+  draw();return draw;
+}},
+term:{name:'ターミナル',icon:'›_',w:520,h:340,init(b,w){
+  const d=w.data;d.cwd??='/';
+  const out=el('pre',{className:'out grow'}),input=el('input',{placeholder:'コマンドを入力（help）',autocapitalize:'off'});
+  let pos=S.hist.length;
+  const print=s=>{out.textContent+=s+'\n';out.scrollTop=out.scrollHeight};
+  const at=p=>join(d.cwd,p??'.');
+  const need=p=>p?at(p):fail('対象を指定してください');
+  const read=p=>typeof S.fs[need(p)]==='string'?S.fs[at(p)]:fail('ファイルではありません');
+  const C={
+    help:()=>'ls [dir]  cd [dir]  pwd  cat <f>\nmkdir <d>  touch <f>  write <f> <文>\nmv <a> <b>  cp <a> <b>  rm <p>  find <語>\nedit <f>  calc <式>  open <app>\nps  kill <id>  history  clear',
+    ls:p=>ls(at(p)).map(k=>k.split('/').pop()+(isDir(k)?'/':'')).join('  '),
+    cd:p=>{const t=at(p||'/');if(!isDir(t))fail('フォルダがありません');d.cwd=t;save()},
+    pwd:()=>d.cwd,
+    cat:p=>read(p),
+    mkdir:p=>put(need(p),null),
+    touch:p=>{if(!has(need(p)))put(at(p),'')},
+    write:(p,...text)=>put(need(p),text.join(' ')),
+    mv:(a,c)=>mv(need(a),need(c)),
+    cp:(a,c)=>mv(need(a),need(c),true),
+    rm:p=>rm(need(p)),
+    find:q=>Object.keys(S.fs).filter(k=>k.includes(q||'')).join('\n'),
+    edit:p=>{read(p);launch('editor',{path:at(p)})},
+    calc:(...x)=>String(calc(x.join(''))),
+    open:a=>Object.hasOwn(APPS,a)?launch(a):fail('指定できるapp: '+Object.keys(APPS).join(' ')),
+    ps:()=>S.wins.map(o=>o.id+'  '+o.app).join('\n'),
+    kill:n=>{const t=S.wins.find(o=>o.id==n);t?quit(t):fail('そのidはありません')},
+    history:()=>S.hist.join('\n'),
+    clear:()=>{out.textContent=''}
+  };
+  input.onkeydown=e=>{
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+      e.preventDefault();
+      pos=Math.max(0,Math.min(S.hist.length,pos+(e.key==='ArrowUp'?-1:1)));
+      input.value=S.hist[pos]||'';return;
+    }
+    const line=input.value.trim();
+    if(e.key!=='Enter'||e.isComposing||!line)return;
+    const [cmd,...args]=line.split(/\s+/);
+    S.hist.push(line);S.hist=S.hist.slice(-100);pos=S.hist.length;input.value='';save();
+    print(d.cwd+' $ '+line);
+    try{if(!Object.hasOwn(C,cmd))fail('不明なコマンドです（helpで一覧）');const r=C[cmd](...args);if(r)print(r)}
+    catch(err){print('エラー: '+err.message)}
+  };
+  b.append(out,input);print('SURI shell（仮想環境）。help で一覧');
+}},
+set:{name:'設定',icon:'⚙',w:420,h:420,init(b){
+  const c=S.cfg;
+  const select=(label,key,options)=>{
+    const s=el('select',{onchange:()=>{c[key]=s.value;apply();changed()}},...Object.entries(options).map(([value,textContent])=>el('option',{value,textContent})));
+    s.value=c[key];return el('label',{className:'row'},el('span',{className:'grow',textContent:label}),s);
+  };
+  const check=(label,checked,f)=>el('label',{className:'row grow'},el('input',{type:'checkbox',checked,onchange:e=>{f(e.target.checked);tick();changed()}}),label);
+  const stop=id=>S.wins.filter(w=>w.app===id).forEach(quit);
+  const draw=()=>b.replaceChildren(
+    select('壁紙','wall',{sun:'朱の日輪',grid:'方眼',wave:'波紋',plain:'無地'}),
+    select('テーマ','theme',{light:'生成り',dark:'藍夜'}),
+    select('フォント','font',{'system-ui':'標準',serif:'セリフ・明朝',monospace:'等幅'}),
+    select('文字サイズ','size',{13:'小',14:'中',16:'大'}),
+    check('24時間表示',c.h24,v=>c.h24=v),
+    check('秒を表示',c.sec,v=>c.sec=v),
+    el('b',{textContent:'アプリ管理（チェックで有効）'}),
+    ...Object.entries(APPS).filter(([id])=>id!=='set').map(([id,a])=>el('div',{className:'row'},
+      check(`${a.name}　起動中 ${S.wins.filter(w=>w.app===id).length}`,!c.off.includes(id),on=>{
+        c.off=on?c.off.filter(x=>x!==id):[...c.off,id];if(!on)stop(id);icons();
+      }),btn('終了',()=>stop(id))))
+  );
+  draw();return draw;
+}}
+};
+
+/* ===== デスクトップ ===== */
+const WALL={
+  sun:'radial-gradient(circle at 76% 34%,var(--accent) 0 17vmin,#0000 17.2vmin),repeating-linear-gradient(0deg,#0000 0 9px,#46508a22 9px 11px)',
+  grid:'linear-gradient(#8883 1px,#0000 1px),linear-gradient(90deg,#8883 1px,#0000 1px)',
+  wave:'repeating-radial-gradient(circle at 0 100%,#0000 0 38px,#6670a044 38px 41px)',
+  plain:'none'
+};
+function apply(){
+  const c=S.cfg,root=document.documentElement;
+  root.dataset.theme=c.theme;root.style.setProperty('--fs',c.size+'px');root.style.setProperty('--font',c.font);
+  $('#desk').style.backgroundImage=WALL[c.wall];
+  $('#desk').style.backgroundSize=c.wall==='grid'?'32px 32px':'auto';
+}
+function icons(){
+  const list=()=>Object.entries(APPS).filter(([id])=>!S.cfg.off.includes(id)).map(([id,a])=>
+    el('button',{className:'icon',onclick:()=>{$('#menu').hidden=true;launch(id)}},el('span',{textContent:a.icon}),a.name));
+  $('#icons').replaceChildren(...list());$('#menu').replaceChildren(...list());
+}
+function tick(){
+  $('#clock').textContent=new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit',hour12:!S.cfg.h24,...(S.cfg.sec&&{second:'2-digit'})});
+}
+$('#start').onclick=()=>{$('#menu').hidden=!$('#menu').hidden;$('#nc').hidden=true};
+$('#bell').onclick=()=>{$('#nc').textContent=logs.join('\n')||'通知はありません';$('#nc').hidden=!$('#nc').hidden;$('#menu').hidden=true};
+$('#desk').addEventListener('pointerdown',()=>{$('#menu').hidden=$('#nc').hidden=true});
+addEventListener('keydown',e=>{ // Alt + ` でウィンドウ切り替え
+  if(e.altKey&&e.code==='Backquote'){const w=[...S.wins].sort((a,b)=>a.z-b.z)[0];if(w)raise(w)}
+});
+
+(async()=>{
+  try{
+    const conn=await openDB();
+    const old=await req(conn.transaction('kv').objectStore('kv').get('os'));
+    if(old)S=old;
+    db=conn; // 読込に成功した場合だけ書き込む（既存データの上書き防止）
+  }catch(e){notify('保存領域を使えないため、変更は保存されません')}
+  apply();icons();S.wins.forEach(w=>safe(()=>mount(w)));tabs();tick();setInterval(tick,1000);
+  if(!S.wins.length){launch('files');launch('term')}
+})();
+</script>
+</body>
+</html>
