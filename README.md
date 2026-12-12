@@ -42,7 +42,9 @@ flowchart LR
 <!-- AGENT_PAGES_START -->
 ## 公開プロジェクト一覧
 
-_まだ公開されているプロジェクトはありません。`inbox/` に HTML を追加すると自動で一覧化されます。_
+| 公開日 | タイトル | 概要 | リンク |
+| :--- | :--- | :--- | :--- |
+| 2026-12-12 | **余白と構造 — 技術と暮らしの雑記** | 技術と暮らしのあわいを考える個人ブログ。フロントエンド設計、道具の記録、読書と山歩きのノートを静かなトーンで綴ります。 | [Pages](https://marukama2211.github.io/htmls/projects/2026-12-12_yohaku-to-kozo-blog/) / [Code](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_yohaku-to-kozo-blog) / [README](https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_yohaku-to-kozo-blog/README.md) |
 <!-- AGENT_PAGES_END -->
 
 ---
