@@ -115,6 +115,27 @@
     "relativePath": "projects/2026-12-12_prism-visualizer/index.html"
   },
   {
+    "id": "2026-12-12_pixelforge",
+    "slug": "pixelforge",
+    "date": "2026-12-12",
+    "title": "PIXELFORGE — Browser Image Editor",
+    "description": "レイヤー・描画ツール・色調整フィルタ・履歴管理を備え、IndexedDBにプロジェクトを保存するブラウザ完結型の画像編集ソフト。単一HTMLで動作します。",
+    "tags": [
+      "画像編集",
+      "レイヤー",
+      "ブラシ",
+      "フィルタ",
+      "Canvas",
+      "IndexedDB",
+      "Undo",
+      "Redo"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_pixelforge/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_pixelforge",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_pixelforge/README.md",
+    "relativePath": "projects/2026-12-12_pixelforge/index.html"
+  },
+  {
     "id": "2026-12-12_orbitweave",
     "slug": "orbitweave",
     "date": "2026-12-12",
