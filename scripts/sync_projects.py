@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 projects/ 配下の HTML アーティファクトを正規化し、
-projects.json とルート README.md のプロジェクト一覧を更新するスクリプト。
+projects.json を更新するスクリプト。
 """
 
 from __future__ import annotations
@@ -17,11 +17,7 @@ BASE_REPO_URL = "https://github.com/marukama2211/htmls/tree/main/"
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 PROJECTS_DIR = ROOT_DIR / "projects"
-README_PATH = ROOT_DIR / "README.md"
 PROJECTS_JSON_PATH = ROOT_DIR / "projects.json"
-
-README_START = "<!-- AGENT_PAGES_START -->"
-README_END = "<!-- AGENT_PAGES_END -->"
 
 
 class MetadataParser(HTMLParser):
@@ -163,60 +159,6 @@ def collect_projects() -> list[dict[str, object]]:
     return projects
 
 
-def replace_marker_block(content: str, start_marker: str, end_marker: str, replacement: str) -> str:
-    """開始・終了マーカー間の内容を置換する。"""
-    start_count = content.count(start_marker)
-    end_count = content.count(end_marker)
-
-    if start_count == 0 and end_count == 0:
-        return content.rstrip() + "\n\n" + replacement + "\n"
-    if start_count == 1 and end_count == 1:
-        before, remainder = content.split(start_marker, 1)
-        _, after = remainder.split(end_marker, 1)
-        return before + replacement + after
-    raise ValueError(f"マーカーが不正です: {start_marker} / {end_marker}")
-
-
-def update_readme(projects: list[dict[str, object]]) -> None:
-    """ルート README.md の公開プロジェクト一覧テーブルを更新する。"""
-    if not README_PATH.exists():
-        return
-
-    lines = [
-        README_START,
-        "## 公開プロジェクト一覧",
-        "",
-    ]
-
-    if not projects:
-        lines.append("_まだ公開されているプロジェクトはありません。`projects/` に HTML を追加すると自動で一覧化されます。_")
-    else:
-        lines.extend(
-            [
-                "| 公開日 | タイトル | 概要 | リンク |",
-                "| :--- | :--- | :--- | :--- |",
-            ]
-        )
-        for p in projects:
-            date_str = str(p["date"] or "-")
-            title = str(p["title"]).replace("|", "\\|")
-            desc = str(p["description"]).replace("|", "\\|")
-            pages_url = str(p["pagesUrl"])
-            repo_url = str(p["repoUrl"])
-            link_parts = [f"[Pages]({pages_url})", f"[Code]({repo_url})"]
-            if p["readmeUrl"]:
-                link_parts.append(f"[README]({p['readmeUrl']})")
-            links_cell = " / ".join(link_parts)
-            lines.append(f"| {date_str} | **{title}** | {desc} | {links_cell} |")
-
-    lines.append(README_END)
-    section = "\n".join(lines)
-
-    content = README_PATH.read_text(encoding="utf-8")
-    updated = replace_marker_block(content, README_START, README_END, section)
-    README_PATH.write_text(updated, encoding="utf-8")
-
-
 def update_projects_json(projects: list[dict[str, object]]) -> None:
     """ルート projects.json のプロジェクト一覧を更新する。"""
     payload = json.dumps(projects, ensure_ascii=False, indent=2) + "\n"
@@ -230,8 +172,7 @@ def main() -> None:
             print(f"ファイル名を正規化しました: {path.relative_to(ROOT_DIR)}")
     projects = collect_projects()
     update_projects_json(projects)
-    update_readme(projects)
-    print(f"同期完了: 合計 {len(projects)} 件のプロジェクトを反映しました。")
+    print(f"同期完了: 合計 {len(projects)} 件のプロジェクトを projects.json に反映しました。")
 
 
 if __name__ == "__main__":
