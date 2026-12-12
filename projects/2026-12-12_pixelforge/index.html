@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PIXELFORGE — Browser Image Editor</title>
+<meta name="description" content="レイヤー・描画ツール・色調整フィルタ・履歴管理を備え、IndexedDBにプロジェクトを保存するブラウザ完結型の画像編集ソフト。単一HTMLで動作します。">
+<meta name="keywords" content="画像編集,レイヤー,ブラシ,フィルタ,Canvas,IndexedDB,Undo,Redo">
+<style>
+:root{
+  --bg:#16181d; --bg2:#1b1e24; --panel:#20242c; --panel2:#262b34; --line:#333a46; --line-soft:#2a303b;
+  --txt:#dde3ea; --txt-dim:#98a2b0; --txt-faint:#5f6a78;
+  --accent:#e8a33d; --accent-dim:#b57f2b; --accent-ink:#1a1206;
+  --bad:#d96459; --ok:#5fbf77; --blue:#5b9bd5;
+  --radius:4px;
+  --font-ui:"Segoe UI","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+  --font-mono:"Cascadia Code",Consolas,Menlo,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html,body{height:100%;}
+body{background:var(--bg);color:var(--txt);font-family:var(--font-ui);font-size:13px;
+  display:flex;flex-direction:column;overflow:hidden;}
+button{font-family:inherit;font-size:12px;color:var(--txt);background:var(--panel2);
+  border:1px solid var(--line);border-radius:var(--radius);padding:5px 10px;cursor:pointer;}
+button:hover:not(:disabled){background:var(--line);border-color:var(--txt-faint);}
+button:disabled{opacity:.4;cursor:default;}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+button.primary:hover:not(:disabled){background:var(--accent-dim);}
+input,select{font-family:inherit;font-size:12px;color:var(--txt);background:var(--bg2);
+  border:1px solid var(--line);border-radius:var(--radius);padding:4px 7px;}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+input[type="range"]{padding:0;height:18px;accent-color:var(--accent);background:transparent;border:0;}
+input[type="color"]{padding:1px;width:34px;height:24px;cursor:pointer;}
+input[type="checkbox"]{accent-color:var(--accent);width:14px;height:14px;}
+::-webkit-scrollbar{width:10px;height:10px;}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+
+/* ---------- topbar ---------- */
+#topbar{display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--panel);
+  border-bottom:1px solid var(--line);flex:none;flex-wrap:wrap;}
+.logo{font-weight:700;letter-spacing:.12em;color:var(--accent);font-size:13px;margin-right:4px;user-select:none;}
+.logo small{color:var(--txt-faint);letter-spacing:.08em;font-weight:400;margin-left:6px;font-size:9px;}
+#topbar .sep{width:1px;height:20px;background:var(--line);margin:0 4px;}
+#topbar .spacer{flex:1;}
+#doc-info{font-size:10px;color:var(--txt-faint);font-family:var(--font-mono);white-space:nowrap;}
+
+/* ---------- layout ---------- */
+#main{flex:1;display:grid;grid-template-columns:44px 1fr 288px;min-height:0;}
+#toolbar{grid-column:1;background:var(--panel);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:4px;overflow-y:auto;}
+.tool-btn{width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;
+  background:transparent;border:1px solid transparent;border-radius:var(--radius);position:relative;}
+.tool-btn:hover{background:var(--panel2);}
+.tool-btn.active{background:var(--panel2);border-color:var(--accent);}
+.tool-btn span{font-size:15px;line-height:1;color:var(--txt-dim);}
+.tool-btn.active span{color:var(--accent);}
+.tool-btn .key{position:absolute;right:2px;bottom:1px;font-size:8px;color:var(--txt-faint);}
+.tool-btn[aria-pressed="true"]::after{content:"";position:absolute;left:-4px;top:8px;bottom:8px;width:2px;background:var(--accent);border-radius:1px;}
+#color-well{margin-top:8px;width:30px;height:30px;padding:0;border:1px solid var(--line);}
+#bg-well{width:22px;height:22px;padding:0;border:1px solid var(--line);margin-top:-14px;margin-left:14px;}
+
+#center{grid-column:2;display:flex;flex-direction:column;min-width:0;min-height:0;}
+#options{display:flex;align-items:center;gap:10px;padding:5px 12px;background:var(--panel);
+  border-bottom:1px solid var(--line);flex:none;min-height:36px;flex-wrap:wrap;}
+#options label{font-size:11px;color:var(--txt-dim);display:flex;align-items:center;gap:5px;white-space:nowrap;}
+#options input[type="range"]{width:90px;}
+#options .opt-num{width:52px;font-family:var(--font-mono);font-size:11px;}
+#stage{flex:1;position:relative;overflow:hidden;background:
+  repeating-conic-gradient(#20242c 0% 25%, #1b1e24 0% 50%) 50% / 24px 24px;min-height:0;}
+#stage canvas{position:absolute;transform-origin:0 0;image-rendering:pixelated;}
+#crop-rect{position:absolute;border:1px dashed var(--accent);background:rgba(232,163,61,.12);
+  pointer-events:none;display:none;}
+#statusbar{display:flex;align-items:center;gap:14px;padding:3px 12px;background:var(--panel);
+  border-top:1px solid var(--line);font-size:10px;color:var(--txt-faint);flex:none;font-family:var(--font-mono);white-space:nowrap;overflow:hidden;}
+
+/* ---------- right panel ---------- */
+#side{grid-column:3;background:var(--panel);border-left:1px solid var(--line);
+  display:flex;flex-direction:column;min-height:0;overflow-y:auto;}
+#side h3{font-size:10px;letter-spacing:.14em;color:var(--txt-faint);padding:9px 12px 5px;font-weight:600;
+  border-top:1px solid var(--line-soft);display:flex;align-items:center;justify-content:space-between;}
+#side h3:first-child{border-top:0;}
+#side h3 .hbtns{display:flex;gap:3px;}
+#side h3 button{padding:1px 6px;font-size:10px;}
+#layer-list{flex:none;}
+.layer-row{display:flex;align-items:center;gap:6px;padding:5px 10px;cursor:pointer;border-left:3px solid transparent;min-width:0;}
+.layer-row:hover{background:var(--bg2);}
+.layer-row.sel{background:var(--bg2);border-left-color:var(--accent);}
+.layer-row .thumb{width:34px;height:26px;background:
+  repeating-conic-gradient(#2b313c 0% 25%, #22272f 0% 50%) 50% / 8px 8px;
+  border:1px solid var(--line);border-radius:2px;flex:none;overflow:hidden;}
+.layer-row .thumb canvas{width:100%;height:100%;}
+.layer-row .lmeta{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+.layer-row .lname{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.layer-row .lsub{font-size:9px;color:var(--txt-faint);white-space:nowrap;}
+.layer-row .eye{background:none;border:0;padding:2px 4px;font-size:12px;color:var(--txt-dim);}
+.layer-row.group-row .lname{font-weight:600;color:var(--accent);}
+.prop-grid{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;align-items:center;
+  padding:4px 12px 10px;font-size:11px;}
+.prop-grid label{color:var(--txt-dim);white-space:nowrap;}
+.prop-grid input[type="range"]{width:100%;}
+.prop-grid .pval{font-family:var(--font-mono);font-size:10px;color:var(--txt-faint);text-align:right;}
+.flt-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:2px 12px 12px;}
+.flt-grid button{font-size:11px;padding:5px 4px;}
+.adj-note{font-size:9px;color:var(--txt-faint);padding:0 12px 8px;line-height:1.6;}
+
+/* ---------- modal / toast ---------- */
+.modal-back{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:90;}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:6px;width:min(420px,92vw);
+  max-height:84vh;overflow-y:auto;padding:18px 20px;}
+.modal h2{font-size:14px;margin-bottom:12px;color:var(--accent);}
+.modal .frow{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+.modal .frow label{width:110px;flex:none;font-size:11px;color:var(--txt-dim);}
+.modal .frow input,.modal .frow select{flex:1;min-width:0;}
+.modal .btn-row{margin-top:14px;display:flex;justify-content:flex-end;gap:8px;}
+#toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:100;}
+.toast{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--accent);
+  border-radius:var(--radius);padding:9px 14px;font-size:12px;max-width:360px;
+  box-shadow:0 6px 20px rgba(0,0,0,.35);animation:toast-in .2s ease;}
+.toast.err{border-left-color:var(--bad);}
+.toast.ok{border-left-color:var(--ok);}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px);} to{opacity:1;transform:none;}}
+#drop-overlay{position:fixed;inset:0;background:rgba(16,18,23,.82);display:none;align-items:center;
+  justify-content:center;z-index:95;border:3px dashed var(--accent);pointer-events:none;}
+#drop-overlay.show{display:flex;}
+#drop-overlay .msg{font-size:18px;letter-spacing:.1em;color:var(--accent);}
+
+@media (max-width:960px){
+  #main{grid-template-columns:44px 1fr 230px;}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+<header id="topbar">
+  <div class="logo">PIXELFORGE<small>BROWSER IMAGE EDITOR</small></div>
+  <div class="sep"></div>
+  <button id="btn-new">新規</button>
+  <button id="btn-open">画像を開く</button>
+  <div class="sep"></div>
+  <button id="btn-undo" title="元に戻す (Ctrl+Z)">↶ Undo</button>
+  <button id="btn-redo" title="やり直す (Ctrl+Shift+Z)">↷ Redo</button>
+  <div class="sep"></div>
+  <button id="btn-export-png">PNG</button>
+  <button id="btn-export-jpeg">JPEG</button>
+  <button id="btn-export-webp">WebP</button>
+  <div class="sep"></div>
+  <button id="btn-save-proj">プロジェクト保存</button>
+  <button id="btn-load-proj">プロジェクト読込</button>
+  <button id="btn-export-json">JSON書出</button>
+  <button id="btn-import-json">JSON読込</button>
+  <div class="spacer"></div>
+  <span id="doc-info"></span>
+  <button id="btn-help">?</button>
+  <input id="file-image" type="file" accept="image/*" class="hidden" hidden>
+  <input id="file-project" type="file" accept=".json,application/json" class="hidden" hidden>
+</header>
+
+<div id="main">
+  <nav id="toolbar" aria-label="ツール">
+    <button class="tool-btn active" data-tool="brush" title="ブラシ (B)"><span>🖌</span><i class="key">B</i></button>
+    <button class="tool-btn" data-tool="eraser" title="消しゴム (E)"><span>🧽</span><i class="key">E</i></button>
+    <button class="tool-btn" data-tool="line" title="直線 (L)"><span>＼</span><i class="key">L</i></button>
+    <button class="tool-btn" data-tool="rect" title="四角形 (R)"><span>▭</span><i class="key">R</i></button>
+    <button class="tool-btn" data-tool="ellipse" title="円 (O)"><span>◯</span><i class="key">O</i></button>
+    <button class="tool-btn" data-tool="fill" title="塗りつぶし (F)"><span>🪣</span><i class="key">F</i></button>
+    <button class="tool-btn" data-tool="text" title="テキスト (T)"><span>T</span><i class="key">T</i></button>
+    <button class="tool-btn" data-tool="eyedropper" title="スポイト (I)"><span>💧</span><i class="key">I</i></button>
+    <button class="tool-btn" data-tool="move" title="レイヤー移動 (V)"><span>✥</span><i class="key">V</i></button>
+    <button class="tool-btn" data-tool="crop" title="トリミング (C)"><span>⌗</span><i class="key">C</i></button>
+    <input id="color-well" type="color" value="#e8a33d" title="描画色">
+    <input id="bg-well" type="color" value="#ffffff" title="背景色">
+  </nav>
+
+  <div id="center">
+    <div id="options"></div>
+    <div id="stage">
+      <canvas id="view"></canvas>
+      <div id="crop-rect"></div>
+    </div>
+    <div id="statusbar">
+      <span id="st-pos">—</span>
+      <span id="st-zoom">100%</span>
+      <span id="st-doc">—</span>
+      <span id="st-tool"></span>
+      <span style="margin-left:auto;">ドラッグで描画 / Space+ドラッグ・中ボタンで移動 / Ctrl+ホイールでズーム</span>
+    </div>
+  </div>
+
+  <aside id="side">
+    <h3>LAYERS<span class="hbtns">
+      <button id="ly-add" title="ラスタレイヤー追加">＋</button>
+      <button id="ly-text" title="テキストレイヤー追加">T＋</button>
+      <button id="ly-group" title="グループ追加">▣＋</button>
+      <button id="ly-dup" title="複製">⧉</button>
+      <button id="ly-up" title="前面へ">▲</button>
+      <button id="ly-down" title="背面へ">▼</button>
+      <button id="ly-del" title="削除">✕</button>
+    </span></h3>
+    <div id="layer-list"></div>
+    <h3>LAYER PROPERTIES</h3>
+    <div class="prop-grid">
+      <label for="lp-name">名前</label><input id="lp-name" type="text">
+      <label for="lp-opacity">不透明度</label><input id="lp-opacity" type="range" min="0" max="100" value="100"><span class="pval" id="lp-opacity-v">100%</span>
+      <label for="lp-blend">描画モード</label><select id="lp-blend"></select>
+    </div>
+    <h3>ADJUSTMENT（非破壊）<span class="hbtns"><button id="adj-reset">リセット</button></span></h3>
+    <div class="prop-grid">
+      <label for="adj-brightness">明るさ</label><input id="adj-brightness" type="range" min="-100" max="100" value="0"><span class="pval" id="adj-brightness-v">0</span>
+      <label for="adj-contrast">コントラスト</label><input id="adj-contrast" type="range" min="-100" max="100" value="0"><span class="pval" id="adj-contrast-v">0</span>
+      <label for="adj-saturation">彩度</label><input id="adj-saturation" type="range" min="-100" max="100" value="0"><span class="pval" id="adj-saturation-v">0</span>
+      <label for="adj-hue">色相</label><input id="adj-hue" type="range" min="-180" max="180" value="0"><span class="pval" id="adj-hue-v">0°</span>
+      <label for="adj-gamma">ガンマ</label><input id="adj-gamma" type="range" min="10" max="300" value="100"><span class="pval" id="adj-gamma-v">1.00</span>
+    </div>
+    <p class="adj-note">調整値はレイヤーの表示時に適用される非破壊パラメータです。元画像は保持されます。</p>
+    <h3>FILTERS（破壊・Undo可）</h3>
+    <div class="flt-grid">
+      <button data-filter="grayscale">グレースケール</button>
+      <button data-filter="sepia">セピア</button>
+      <button data-filter="blur">ぼかし</button>
+      <button data-filter="sharpen">シャープ</button>
+      <button data-filter="edge">エッジ検出</button>
+      <button data-filter="denoise">ノイズ除去</button>
+      <button data-filter="flipH">左右反転</button>
+      <button data-filter="flipV">上下反転</button>
+      <button data-filter="rot90cw">回転 90°→</button>
+      <button data-filter="rot90ccw">回転 90°←</button>
+    </div>
+    <h3>DOCUMENT</h3>
+    <div class="prop-grid">
+      <label for="doc-w">幅</label><input id="doc-w" type="number" min="1" max="8192">
+      <label for="doc-h">高さ</label><input id="doc-h" type="number" min="1" max="8192">
+    </div>
+    <div class="flt-grid" style="grid-template-columns:1fr 1fr;">
+      <button id="btn-resize">サイズ変更</button>
+      <button id="btn-crop-apply">トリミング適用</button>
+      <button id="btn-flatten">画像を統合</button>
+      <button id="btn-rasterize">レイヤーをラスタ化</button>
+    </div>
+  </aside>
+</div>
+
+<div id="drop-overlay"><div class="msg">画像をドロップ</div></div>
+<div id="toasts"></div>
+
+<script id="pf-core">
+/* =====================================================================
+   PIXELFORGE core — DOM非依存の画像処理ロジック層
+   （画素調整・畳み込み・塗りつぶし・ブレンド定義・プロジェクト整合）
+   ===================================================================== */
+(function (global) {
+  'use strict';
+
+  const BLEND_MODES = [
+    ['source-over', '通常'], ['multiply', '乗算'], ['screen', 'スクリーン'],
+    ['overlay', 'オーバーレイ'], ['darken', '比較（暗）'], ['lighten', '比較（明）'],
+    ['color-dodge', '覆い焼き'], ['color-burn', '焼き込み'], ['hard-light', 'ハードライト'],
+    ['soft-light', 'ソフトライト'], ['difference', '差の絶対値'], ['exclusion', '除外'],
+    ['hue', '色相'], ['saturation', '彩度'], ['color', 'カラー'], ['luminosity', '輝度']
+  ];
+
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function round(v, d) { const p = Math.pow(10, d === undefined ? 4 : d); return Math.round(v * p) / p; }
+
+  function needsAdj(adj) {
+    return (adj.brightness || 0) !== 0 || (adj.contrast || 0) !== 0
+      || (adj.saturation || 0) !== 0 || (adj.hue || 0) !== 0 || (adj.gamma || 100) !== 100;
+  }
+
+  /* ---------- LUT生成 ---------- */
+  function buildLUTs(adj) {
+    const bright = clamp(adj.brightness || 0, -100, 100);
+    const contrast = clamp(adj.contrast || 0, -100, 100);
+    const gamma = clamp((adj.gamma || 100) / 100, 0.1, 3);
+    const sat = 1 + clamp(adj.saturation || 0, -100, 100) / 100;
+    const hue = (adj.hue || 0) * Math.PI / 180;
+    const add = bright * 255 / 100;
+    const c = contrast / 100;
+    const factor = c > 0 ? 1 / (1 - Math.min(c, 0.99)) : 1 + c;
+    const lut = new Uint8ClampedArray(256);
+    for (let i = 0; i < 256; i++) {
+      let v = i + add;
+      v = (v - 128) * factor + 128;
+      v = 255 * Math.pow(clamp(v, 0, 255) / 255, 1 / gamma);
+      lut[i] = clamp(Math.round(v), 0, 255);
+    }
+    return { lut, sat, hue };
+  }
+
+  /* rgb→hls / hls→rgb（色相回転用） */
+  function rgbToHls(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0;
+    const l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, l, s];
+  }
+  function hueToRgb(p, q, t) {
+    if (t < 0) t += 1;
+    if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  }
+  function hlsToRgb(h, l, s) {
+    if (s === 0) return [l * 255, l * 255, l * 255];
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    return [hueToRgb(p, q, h + 1 / 3) * 255, hueToRgb(p, q, h) * 255, hueToRgb(p, q, h - 1 / 3) * 255];
+  }
+  const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+  /* ---------- 非破壊調整の適用 ---------- */
+  function applyAdjustments(src, adj) {
+    const { lut, sat, hue } = buildLUTs(adj);
+    const d = src.data;
+    const neutral = (adj.brightness || 0) === 0 && (adj.contrast || 0) === 0
+      && (adj.saturation || 0) === 0 && (adj.hue || 0) === 0 && (adj.gamma || 100) === 100;
+    if (neutral) return src;
+    const out = new ImageData(new Uint8ClampedArray(d), src.width, src.height);
+    const o = out.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      let r = lut[d[i]], g = lut[d[i + 1]], b = lut[d[i + 2]];
+      if (sat !== 1) {
+        const y = luma(r, g, b);
+        r = y + (r - y) * sat;
+        g = y + (g - y) * sat;
+        b = y + (b - y) * sat;
+      }
+      if (hue !== 0) {
+        const [h, l, s] = rgbToHls(clamp(r, 0, 255), clamp(g, 0, 255), clamp(b, 0, 255));
+        const [nr, ng, nb] = hlsToRgb((h + hue / (2 * Math.PI)) % 1, l, s);
+        r = nr; g = ng; b = nb;
+      }
+      o[i] = r; o[i + 1] = g; o[i + 2] = b; o[i + 3] = d[i + 3];
+    }
+    return out;
+  }
+
+  /* ---------- 破壊フィルタ ---------- */
+  function grayscale(src) {
+    const d = src.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const y = luma(d[i], d[i + 1], d[i + 2]);
+      d[i] = d[i + 1] = d[i + 2] = y;
+    }
+    return src;
+  }
+  function sepia(src) {
+    const d = src.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      d[i] = clamp(0.393 * r + 0.769 * g + 0.189 * b, 0, 255);
+      d[i + 1] = clamp(0.349 * r + 0.686 * g + 0.168 * b, 0, 255);
+      d[i + 2] = clamp(0.272 * r + 0.534 * g + 0.131 * b, 0, 255);
+    }
+    return src;
+  }
+
+  /* 汎用畳み込み（edgeMode: clamp） */
+  function convolve(src, kernel, divisor, offset) {
+    const side = Math.round(Math.sqrt(kernel.length));
+    const half = (side - 1) / 2;
+    const { width: w, height: h } = src;
+    const input = src.data;
+    const out = new ImageData(w, h);
+    const o = out.data;
+    const div = divisor === undefined ? kernel.reduce((a, b) => a + b, 0) || 1 : divisor;
+    const off = offset || 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let r = 0, g = 0, b = 0;
+        for (let ky = 0; ky < side; ky++) {
+          const sy = clamp(y + ky - half, 0, h - 1);
+          for (let kx = 0; kx < side; kx++) {
+            const sx = clamp(x + kx - half, 0, w - 1);
+            const k = kernel[ky * side + kx];
+            if (k === 0) continue;
+            const si = (sy * w + sx) * 4;
+            r += input[si] * k;
+            g += input[si + 1] * k;
+            b += input[si + 2] * k;
+          }
+        }
+        const di = (y * w + x) * 4;
+        o[di] = clamp(r / div + off, 0, 255);
+        o[di + 1] = clamp(g / div + off, 0, 255);
+        o[di + 2] = clamp(b / div + off, 0, 255);
+        o[di + 3] = input[di + 3];
+      }
+    }
+    return out;
+  }
+  function gaussianKernel(size) {
+    if (size % 2 === 0) size += 1;
+    const sigma = Math.max(0.5, size / 5);
+    const half = (size - 1) / 2;
+    const k = new Float64Array(size * size);
+    let sum = 0;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const dx = x - half, dy = y - half;
+        const v = Math.exp(-(dx * dx + dy * dy) / (2 * sigma * sigma));
+        k[y * size + x] = v;
+        sum += v;
+      }
+    }
+    for (let i = 0; i < k.length; i++) k[i] /= sum;
+    return Array.from(k);
+  }
+  function blur(src, radius) {
+    const size = clamp(Math.round(radius), 1, 25);
+    return convolve(src, gaussianKernel(size), 1, 0);
+  }
+  const SHARPEN_KERNEL = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+  const EDGE_KERNEL = [0, 1, 0, 1, -4, 1, 0, 1, 0];
+  function sharpen(src) { return convolve(src, SHARPEN_KERNEL, 1, 0); }
+  function edgeDetect(src) {
+    const out = convolve(src, EDGE_KERNEL, 1, 128);
+    const d = out.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const y = luma(d[i], d[i + 1], d[i + 2]);
+      d[i] = d[i + 1] = d[i + 2] = y;
+    }
+    return out;
+  }
+  /* 3×3メディアンフィルタ（RGB各チャンネル） */
+  function denoise(src) {
+    const { width: w, height: h } = src;
+    const input = src.data;
+    const out = new ImageData(w, h);
+    const o = out.data;
+    const buf = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        for (let c = 0; c < 3; c++) {
+          let n = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            const sy = clamp(y + dy, 0, h - 1);
+            for (let dx = -1; dx <= 1; dx++) {
+              const sx = clamp(x + dx, 0, w - 1);
+              buf[n++] = input[(sy * w + sx) * 4 + c];
+            }
+          }
+          buf.sort((a, b) => a - b);
+          o[(y * w + x) * 4 + c] = buf[4];
+        }
+        o[(y * w + x) * 4 + 3] = input[(y * w + x) * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  /* ---------- フラッドフィル（許容差付き） ---------- */
+  function floodFill(src, sx, sy, fillRgba, tolerance) {
+    const { width: w, height: h } = src;
+    const d = src.data;
+    sx = Math.floor(sx); sy = Math.floor(sy);
+    if (sx < 0 || sy < 0 || sx >= w || sy >= h) return 0;
+    const si = (sy * w + sx) * 4;
+    const tr = d[si], tg = d[si + 1], tb = d[si + 2], ta = d[si + 3];
+    const tol = (tolerance === undefined ? 32 : tolerance);
+    const tolSq = tol * tol * 4;
+    const match = (i) => {
+      const dr = d[i] - tr, dg = d[i + 1] - tg, db = d[i + 2] - tb, da = d[i + 3] - ta;
+      return dr * dr + dg * dg + db * db + da * da <= tolSq;
+    };
+    const visited = new Uint8Array(w * h);
+    const stack = [sy * w + sx];
+    const out = new ImageData(new Uint8ClampedArray(d), w, h);
+    const o = out.data;
+    let count = 0;
+    const [fr, fg, fb, fa] = fillRgba;
+    while (stack.length) {
+      const p = stack.pop();
+      if (visited[p]) continue;
+      visited[p] = 1;
+      const i = p * 4;
+      if (!match(i)) continue;
+      o[i] = fr; o[i + 1] = fg; o[i + 2] = fb; o[i + 3] = fa;
+      count++;
+      const x = p % w, y = (p / w) | 0;
+      if (x > 0) stack.push(p - 1);
+      if (x < w - 1) stack.push(p + 1);
+      if (y > 0) stack.push(p - w);
+      if (y < h - 1) stack.push(p + w);
+    }
+    if (count > 0) src.data.set(o.data ?? o);
+    return count;
+  }
+
+  /* ---------- 幾何変換（ImageData→ImageData） ---------- */
+  function flipH(src) {
+    const { width: w, height: h } = src;
+    const out = new ImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const si = (y * w + x) * 4;
+        const di = (y * w + (w - 1 - x)) * 4;
+        out.data[di] = src.data[si];
+        out.data[di + 1] = src.data[si + 1];
+        out.data[di + 2] = src.data[si + 2];
+        out.data[di + 3] = src.data[si + 3];
+      }
+    }
+    return out;
+  }
+  function flipV(src) {
+    const { width: w, height: h } = src;
+    const out = new ImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      const srcRow = (h - 1 - y) * w * 4;
+      out.data.set(src.data.subarray(srcRow, srcRow + w * 4), y * w * 4);
+    }
+    return out;
+  }
+  function rotate90(src, clockwise) {
+    const w = src.width, h = src.height;
+    const out = new ImageData(h, w);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const si = (y * w + x) * 4;
+        const nx = clockwise ? h - 1 - y : y;
+        const ny = clockwise ? x : w - 1 - x;
+        const di = (ny * h + nx) * 4;
+        out.data[di] = src.data[si];
+        out.data[di + 1] = src.data[si + 1];
+        out.data[di + 2] = src.data[si + 2];
+        out.data[di + 3] = src.data[si + 3];
+      }
+    }
+    return out;
+  }
+
+  /* ---------- プロジェクト整合 ---------- */
+  const MAX_DIM = 8192;
+  function sanitizeProject(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('プロジェクトデータが不正です');
+    if (!Array.isArray(raw.layers)) throw new Error('レイヤー配列がありません');
+    const width = clamp(Math.round(Number(raw.width) || 800), 1, MAX_DIM);
+    const height = clamp(Math.round(Number(raw.height) || 600), 1, MAX_DIM);
+    const layers = raw.layers.map((l, i) => {
+      if (!l || typeof l !== 'object') throw new Error('レイヤー' + i + 'が不正です');
+      const type = ['raster', 'text', 'group'].includes(l.type) ? l.type : 'raster';
+      const blend = BLEND_MODES.some(([m]) => m === l.blend) ? l.blend : 'source-over';
+      const adj = {};
+      for (const k of ['brightness', 'contrast', 'saturation', 'hue']) {
+        adj[k] = clamp(Number(l.adj && l.adj[k]) || 0, -180, 180);
+      }
+      adj.gamma = clamp(Number(l.adj && l.adj.gamma) || 100, 10, 300);
+      return {
+        id: String(l.id || 'ly' + i + '-' + Math.floor(Math.random() * 1e6)),
+        type,
+        name: String(l.name || 'レイヤー ' + (i + 1)).slice(0, 60),
+        visible: l.visible !== false,
+        opacity: clamp(Number(l.opacity) === 0 ? 0 : Number(l.opacity) || 100, 0, 100) / 100,
+        blend,
+        parentId: l.parentId ? String(l.parentId) : null,
+        adj,
+        data: l.data || null,
+        text: l.text ? {
+          content: String(l.text.content || '').slice(0, 500),
+          font: String(l.text.font || 'sans-serif').slice(0, 40),
+          size: clamp(Math.round(Number(l.text.size) || 32), 4, 512),
+          color: /^#[0-9a-fA-F]{6}$/.test(l.text.color || '') ? l.text.color : '#dde3ea',
+          x: clamp(Math.round(Number(l.text.x) || 40), -10000, 10000),
+          y: clamp(Math.round(Number(l.text.y) || 40), -10000, 10000),
+          bold: !!l.text.bold,
+          italic: !!l.text.italic
+        } : null,
+        expanded: l.expanded !== false
+      };
+    });
+    return {
+      name: String(raw.name || 'untitled').slice(0, 80),
+      width, height,
+      layers,
+      activeLayerId: raw.activeLayerId ? String(raw.activeLayerId) : (layers[0] && layers[0].id) || null,
+      savedAt: String(raw.savedAt || new Date().toISOString())
+    };
+  }
+
+  const api = {
+    BLEND_MODES, MAX_DIM,
+    clamp, round, needsAdj, buildLUTs, rgbToHls, hlsToRgb, luma,
+    applyAdjustments, grayscale, sepia,
+    convolve, gaussianKernel, blur, sharpen, edgeDetect, denoise,
+    floodFill, flipH, flipV, rotate90,
+    sanitizeProject
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.PfCore = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<script type="module">
+/* =====================================================================
+   PIXELFORGE UI層 — 状態管理 / レイヤーモデル / 合成描画 / 履歴 / 入出力
+   ===================================================================== */
+const Core = window.PfCore;
+const $ = (id) => document.getElementById(id);
+const view = $('view');
+const viewCtx = view.getContext('2d');
+const stage = $('stage');
+const cropRect = $('crop-rect');
+
+/* ---------- 状態 ---------- */
+const state = {
+  doc: null,                 /* {name,width,height,layers:[],activeLayerId} */
+  zoom: 1,
+  panX: 0, panY: 0,
+  tool: 'brush',
+  toolOpts: { size: 12, hardness: 70, opacity: 100, tolerance: 32, fontSize: 32, fontBold: false, fontItalic: false },
+  color: '#e8a33d',
+  bgColor: '#ffffff',
+  history: [],
+  historyIndex: -1,
+  historyLimit: 20,
+  dirty: true,
+  pointer: { down: false, mode: null, x0: 0, y0: 0, x1: 0, y1: 0, space: false, panStart: null },
+  compositeCanvas: document.createElement('canvas'),
+  renderQueued: false,
+  thumbTimer: 0
+};
+function toast(msg, kind) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (kind ? ' ' + kind : '');
+  el.textContent = msg;
+  $('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3600);
+}
+function fmtBytes(n) {
+  if (n < 1024) return n + 'B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + 'KB';
+  return (n / 1048576).toFixed(1) + 'MB';
+}
+
+/* ---------- レイヤーモデル ---------- */
+let layerSeq = 0;
+function newId(prefix) { return prefix + (++layerSeq) + '-' + Math.floor(Math.random() * 1e4).toString(36); }
+function makeRasterLayer(name, width, height) {
+  const cv = document.createElement('canvas');
+  cv.width = width; cv.height = height;
+  return {
+    id: newId('ly'), type: 'raster', name: name || 'レイヤー', visible: true,
+    opacity: 1, blend: 'source-over', parentId: null, adj: neutralAdj(),
+    canvas: cv, ctx: cv.getContext('2d', { willReadFrequently: true })
+  };
+}
+function makeTextLayer(name, text, x, y) {
+  return {
+    id: newId('ly'), type: 'text', name: name || 'テキスト', visible: true,
+    opacity: 1, blend: 'source-over', parentId: null, adj: neutralAdj(),
+    canvas: null, ctx: null,
+    text: { content: text || 'テキスト', font: 'sans-serif', size: state.toolOpts.fontSize,
+      color: state.color, x: x, y: y, bold: state.toolOpts.fontBold, italic: state.toolOpts.fontItalic }
+  };
+}
+function makeGroupLayer(name) {
+  return { id: newId('gr'), type: 'group', name: name || 'グループ', visible: true,
+    opacity: 1, blend: 'source-over', parentId: null, adj: neutralAdj(),
+    canvas: null, ctx: null, expanded: true };
+}
+function neutralAdj() { return { brightness: 0, contrast: 0, saturation: 0, hue: 0, gamma: 100 }; }
+function activeLayer() {
+  if (!state.doc) return null;
+  return state.doc.layers.find((l) => l.id === state.doc.activeLayerId) || null;
+}
+function isDescendant(layer, ancestorId) {
+  if (!layer || !layer.parentId) return false;
+  if (layer.parentId === ancestorId) return true;
+  const parent = state.doc.layers.find((l) => l.id === layer.parentId);
+  return parent ? isDescendant(parent, ancestorId) : false;
+}
+function visibleChildren(parentId) {
+  return state.doc.layers.filter((l) => l.parentId === parentId);
+}
+/* ---------- 合成描画 ---------- */
+function textFontString(t) {
+  return (t.italic ? 'italic ' : '') + (t.bold ? '700 ' : '400 ') + t.size + 'px ' + t.font;
+}
+function drawLayerInto(ctx, layer) {
+  if (!layer.visible) return;
+  if (layer.type === 'raster' && layer.canvas) {
+    let src = layer.ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+    src = Core.applyAdjustments(src, layer.adj);
+    const tmp = document.createElement('canvas');
+    tmp.width = src.width; tmp.height = src.height;
+    tmp.getContext('2d').putImageData(src, 0, 0);
+    ctx.save();
+    ctx.globalAlpha = layer.opacity;
+    ctx.globalCompositeOperation = layer.blend;
+    ctx.drawImage(tmp, 0, 0);
+    ctx.restore();
+  } else if (layer.type === 'text' && layer.text) {
+    const t = layer.text;
+    let pixelData = null;
+    const tmp = document.createElement('canvas');
+    tmp.width = state.doc.width; tmp.height = state.doc.height;
+    const tctx = tmp.getContext('2d');
+    tctx.font = textFontString(t);
+    tctx.fillStyle = t.color;
+    tctx.textBaseline = 'alphabetic';
+    tctx.fillText(t.content, t.x, t.y);
+    if (Core.needsAdj(layer.adj)) {
+      const im = tctx.getImageData(0, 0, tmp.width, tmp.height);
+      tctx.putImageData(Core.applyAdjustments(im, layer.adj), 0, 0);
+    }
+    ctx.save();
+    ctx.globalAlpha = layer.opacity;
+    ctx.globalCompositeOperation = layer.blend;
+    ctx.drawImage(tmp, 0, 0);
+    ctx.restore();
+  }
+}
+function composite() {
+  const { width, height } = state.doc;
+  const cv = state.compositeCanvas;
+  cv.width = width; cv.height = height;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, width, height);
+  const groups = new Map(state.doc.layers.filter((l) => l.type === 'group').map((l) => [l.id, l]));
+  for (const layer of state.doc.layers) {
+    if (layer.type === 'group') {
+      if (!layer.visible) continue;
+      /* グループ: 子を一旦独立バッファに合成してからブレンド適用 */
+      const buf = document.createElement('canvas');
+      buf.width = width; buf.height = height;
+      const bctx = buf.getContext('2d');
+      for (const child of state.doc.layers) {
+        if (child.parentId === layer.id) drawLayerInto(bctx, child);
+      }
+      ctx.save();
+      ctx.globalAlpha = layer.opacity;
+      ctx.globalCompositeOperation = layer.blend;
+      ctx.drawImage(buf, 0, 0);
+      ctx.restore();
+    } else if (!layer.parentId) {
+      drawLayerInto(ctx, layer);
+    }
+  }
+  return cv;
+}
+function scheduleRender() {
+  if (state.renderQueued) return;
+  state.renderQueued = true;
+  requestAnimationFrame(() => {
+    state.renderQueued = false;
+    renderView();
+  });
+}
+function renderView() {
+  if (!state.doc) return;
+  const cv = composite();
+  const { width, height } = state.doc;
+  view.width = width;
+  view.height = height;
+  const vctx = view.getContext('2d');
+  vctx.clearRect(0, 0, width, height);
+  vctx.drawImage(cv, 0, 0);
+  view.style.transform = 'translate(' + state.panX + 'px,' + state.panY + 'px) scale(' + state.zoom + ')';
+  updateStatus();
+}
+function updateStatus() {
+  $('st-zoom').textContent = Math.round(state.zoom * 100) + '%';
+  $('st-doc').textContent = state.doc ? state.doc.width + '×' + state.doc.height + ' / ' +
+    state.doc.layers.filter((l) => l.type !== 'group').length + 'レイヤー / 履歴 ' +
+    (state.historyIndex + 1) + '/' + state.history.length : '—';
+  $('doc-info').textContent = state.doc ? state.doc.name : '';
+  $('btn-undo').disabled = state.historyIndex < 0;
+  $('btn-redo').disabled = state.historyIndex >= state.history.length - 1;
+}
+
+/* ---------- 履歴（Undo / Redo） ----------
+   スナップショット方式: レイヤービットマップは変更があったレイヤーのみ
+   canvasコピーで保持し、構造変更はレイヤー配列のメタデータ＋全canvasコピー。
+   メモリ上限: 過去 state.historyLimit ステップ分のみ保持。            */
+function copyCanvas(src) {
+  const cv = document.createElement('canvas');
+  cv.width = src.width; cv.height = src.height;
+  cv.getContext('2d').drawImage(src, 0, 0);
+  return cv;
+}
+function snapshotBitmaps() {
+  const map = new Map();
+  for (const l of state.doc.layers) {
+    if (l.type === 'raster' && l.canvas) map.set(l.id, copyCanvas(l.canvas));
+  }
+  return map;
+}
+function pushHistory(label, opts) {
+  const o = opts || {};
+  const entry = {
+    label,
+    width: state.doc.width,
+    height: state.doc.height,
+    activeLayerId: state.doc.activeLayerId,
+    meta: state.doc.layers.map((l) => ({
+      id: l.id, type: l.type, name: l.name, visible: l.visible,
+      opacity: l.opacity, blend: l.blend, parentId: l.parentId,
+      adj: { ...l.adj }, text: l.text ? { ...l.text } : null, expanded: l.expanded !== false
+    })),
+    bitmaps: o.bitmaps || snapshotBitmaps(),
+    order: o.order || state.doc.layers.map((l) => l.id)
+  };
+  state.history = state.history.slice(0, state.historyIndex + 1);
+  state.history.push(entry);
+  if (state.history.length > state.historyLimit) state.history.shift();
+  state.historyIndex = state.history.length - 1;
+  updateStatus();
+  scheduleThumbRefresh();
+}
+function restoreHistory(index) {
+  const e = state.history[index];
+  if (!e) return;
+  state.doc.width = e.width;
+  state.doc.height = e.height;
+  state.doc.activeLayerId = e.activeLayerId;
+  const layers = [];
+  for (let i = 0; i < e.meta.length; i++) {
+    const m = e.meta[i];
+    const cur = state.doc.layers.find((l) => l.id === m.id);
+    const layer = cur || (m.type === 'raster' ? makeRasterLayer(m.name, e.width, e.height)
+      : m.type === 'text' ? makeTextLayer(m.name, m.text && m.text.content, m.text && m.text.x, m.text && m.text.y)
+      : makeGroupLayer(m.name));
+    layer.id = m.id;
+    layer.type = m.type;
+    layer.name = m.name;
+    layer.visible = m.visible;
+    layer.opacity = m.opacity;
+    layer.blend = m.blend;
+    layer.parentId = m.parentId;
+    layer.adj = { ...m.adj };
+    layer.text = m.text ? { ...m.text } : null;
+    layer.expanded = m.expanded !== false;
+    if (layer.type === 'raster') {
+      const src = e.bitmaps.get(m.id);
+      if (src) {
+        if (layer.canvas.width !== src.width || layer.canvas.height !== src.height) {
+          layer.canvas.width = src.width;
+          layer.canvas.height = src.height;
+        }
+        layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        layer.ctx.drawImage(src, 0, 0);
+      } else {
+        layer.canvas.width = e.width;
+        layer.canvas.height = e.height;
+        layer.ctx.clearRect(0, 0, e.width, e.height);
+      }
+    }
+    layers.push(layer);
+  }
+  state.doc.layers = layers;
+  state.historyIndex = index;
+  renderView();
+  renderLayerList();
+  syncPanel();
+  updateStatus();
+}
+function undo() {
+  if (state.historyIndex < 0) return;
+  restoreHistory(state.historyIndex - 1 < 0 ? -1 : state.historyIndex - 1);
+  if (state.historyIndex < 0) restoreBaseline();
+  toast('元に戻しました');
+}
+function redo() {
+  if (state.historyIndex >= state.history.length - 1) return;
+  restoreHistory(state.historyIndex + 1);
+  toast('やり直しました');
+}
+/* 履歴0番の直前（初期状態）に戻すため、開始時の状態を保持 */
+let baseline = null;
+function captureBaseline() {
+  baseline = {
+    width: state.doc.width, height: state.doc.height,
+    meta: JSON.parse(JSON.stringify(state.doc.layers.map(stripBitmap))),
+    bitmaps: snapshotBitmaps(),
+    order: state.doc.layers.map((l) => l.id),
+    activeLayerId: state.doc.activeLayerId
+  };
+}
+function restoreBaseline() {
+  if (!baseline) return;
+  const e = baseline;
+  state.historyIndex = -1;
+  restoreFromEntry(e);
+}
+function restoreFromEntry(e) {
+  state.doc.width = e.width;
+  state.doc.height = e.height;
+  state.doc.activeLayerId = e.activeLayerId;
+  const layers = [];
+  for (const m of e.meta) {
+    const cur = state.doc.layers.find((l) => l.id === m.id);
+    const layer = cur || (m.type === 'raster' ? makeRasterLayer(m.name, e.width, e.height)
+      : m.type === 'text' ? makeTextLayer(m.name, m.text && m.text.content, m.text && m.text.x, m.text && m.text.y)
+      : makeGroupLayer(m.name));
+    Object.assign(layer, { ...m, adj: { ...m.adj }, text: m.text ? { ...m.text } : null });
+    if (layer.type === 'raster') {
+      const src = e.bitmaps.get(m.id);
+      if (src) {
+        layer.canvas.width = src.width;
+        layer.canvas.height = src.height;
+        layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+        layer.ctx.drawImage(src, 0, 0);
+      }
+    }
+    layers.push(layer);
+  }
+  state.doc.layers = layers;
+  renderView();
+  renderLayerList();
+  syncPanel();
+  updateStatus();
+}
+function stripBitmap(l) {
+  return { id: l.id, type: l.type, name: l.name, visible: l.visible, opacity: l.opacity,
+    blend: l.blend, parentId: l.parentId, adj: { ...l.adj },
+    text: l.text ? { ...l.text } : null, expanded: l.expanded !== false };
+}
+
+/* ---------- レイヤーパネル ---------- */
+function renderLayerList() {
+  const list = $('layer-list');
+  list.innerHTML = '';
+  if (!state.doc) return;
+  /* 配列を逆順（最上面が上）で表示。子は親の直後にインデント表示 */
+  const rows = [];
+  const shown = new Set();
+  const ordered = [...state.doc.layers].reverse();
+  for (const l of ordered) {
+    if (l.parentId && !shown.has(l.parentId)) continue; /* 親が下に来る場合も親の直下にまとめる */
+    if (l.type === 'group' && !rows.includes(l.id)) {
+      rows.push(l.id, '__children__' + l.id);
+    } else if (!l.parentId) {
+      rows.push(l.id);
+    }
+  }
+  for (const layer of state.doc.layers) {
+    if (layer.parentId) continue;
+  }
+  /* 実際の描画: グループは展開時に子を続けて表示 */
+  const renderLayerRow = (layer, indent) => {
+    const row = document.createElement('div');
+    row.className = 'layer-row' + (layer.id === state.doc.activeLayerId ? ' sel' : '')
+      + (layer.type === 'group' ? ' group-row' : '');
+    row.style.paddingLeft = (10 + indent * 16) + 'px';
+    const eye = document.createElement('button');
+    eye.className = 'eye';
+    eye.textContent = layer.visible ? '●' : '○';
+    eye.title = layer.visible ? '非表示にする' : '表示する';
+    eye.setAttribute('aria-label', layer.name + (layer.visible ? ' を非表示' : ' を表示'));
+    eye.addEventListener('click', (e) => {
+      e.stopPropagation();
+      layer.visible = !layer.visible;
+      pushHistory(layer.visible ? '表示: ' + layer.name : '非表示: ' + layer.name);
+      renderLayerList();
+      scheduleRender();
+    });
+    row.appendChild(eye);
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    if (layer.type === 'raster' && layer.canvas) {
+      const tc = document.createElement('canvas');
+      tc.width = layer.canvas.width; tc.height = layer.canvas.height;
+      tc.getContext('2d').drawImage(layer.canvas, 0, 0);
+      thumb.appendChild(tc);
+    } else if (layer.type === 'text') {
+      thumb.style.display = 'flex';
+      thumb.style.alignItems = 'center';
+      thumb.style.justifyContent = 'center';
+      thumb.textContent = 'T';
+      thumb.style.color = 'var(--accent)';
+    } else {
+      thumb.textContent = '▣';
+      thumb.style.display = 'flex';
+      thumb.style.alignItems = 'center';
+      thumb.style.justifyContent = 'center';
+      thumb.style.color = 'var(--txt-faint)';
+    }
+    row.appendChild(thumb);
+    const meta = document.createElement('div');
+    meta.className = 'lmeta';
+    const nm = document.createElement('span');
+    nm.className = 'lname';
+    nm.textContent = layer.name;
+    const sub = document.createElement('span');
+    sub.className = 'lsub';
+    sub.textContent = (layer.type === 'text' ? 'テキスト' : layer.type === 'group' ? 'グループ' : 'ラスタ')
+      + ' ・ ' + Math.round(layer.opacity * 100) + '%'
+      + (layer.blend !== 'source-over' ? ' ・ ' + (Core.BLEND_MODES.find(([m]) => m === layer.blend) || ['', layer.blend])[1] : '');
+    meta.append(nm, sub);
+    row.appendChild(meta);
+    row.addEventListener('click', () => {
+      state.doc.activeLayerId = layer.id;
+      renderLayerList();
+      syncPanel();
+    });
+    return row;
+  };
+  const walk = (parentId, indent) => {
+    const children = state.doc.layers.filter((l) => l.parentId === parentId);
+    for (const layer of [...children].reverse()) {
+      list.appendChild(renderLayerRow(layer, indent));
+      if (layer.type === 'group' && layer.expanded) walk(layer.id, indent + 1);
+    }
+  };
+  walk(null, 0);
+  syncPanel();
+}
+function scheduleThumbRefresh() {
+  clearTimeout(state.thumbTimer);
+  state.thumbTimer = setTimeout(renderLayerList, 400);
+}
+
+/* ---------- プロパティパネル同期 ---------- */
+function syncPanel() {
+  const layer = activeLayer();
+  const has = !!layer;
+  for (const id of ['lp-name', 'lp-opacity', 'lp-blend', 'adj-brightness', 'adj-contrast',
+    'adj-saturation', 'adj-hue', 'adj-gamma']) {
+    $(id).disabled = !has;
+  }
+  if (!has) return;
+  $('lp-name').value = layer.name;
+  $('lp-opacity').value = Math.round(layer.opacity * 100);
+  $('lp-opacity-v').textContent = Math.round(layer.opacity * 100) + '%';
+  $('lp-blend').value = layer.blend;
+  $('adj-brightness').value = layer.adj.brightness;
+  $('adj-brightness-v').textContent = layer.adj.brightness;
+  $('adj-contrast').value = layer.adj.contrast;
+  $('adj-contrast-v').textContent = layer.adj.contrast;
+  $('adj-saturation').value = layer.adj.saturation;
+  $('adj-saturation-v').textContent = layer.adj.saturation;
+  $('adj-hue').value = layer.adj.hue;
+  $('adj-hue-v').textContent = layer.adj.hue + '°';
+  $('adj-gamma').value = layer.adj.gamma;
+  $('adj-gamma-v').textContent = (layer.adj.gamma / 100).toFixed(2);
+  $('doc-w').value = state.doc.width;
+  $('doc-h').value = state.doc.height;
+}
+
+/* ---------- ツールオプションバー ---------- */
+function renderToolOptions() {
+  const bar = $('options');
+  bar.innerHTML = '';
+  const o = state.toolOpts;
+  const addRange = (label, key, min, max, fmt) => {
+    const lab = document.createElement('label');
+    lab.textContent = label;
+    const inp = document.createElement('input');
+    inp.type = 'range';
+    inp.min = min; inp.max = max;
+    inp.value = o[key];
+    const val = document.createElement('span');
+    val.className = 'opt-num';
+    val.textContent = fmt(o[key]);
+    inp.addEventListener('input', () => {
+      o[key] = Number(inp.value);
+      val.textContent = fmt(o[key]);
+      if (state.tool === 'text') scheduleRender();
+    });
+    lab.append(inp, val);
+    bar.appendChild(lab);
+  };
+  const t = state.tool;
+  if (t === 'brush' || t === 'eraser') {
+    addRange('サイズ', 'size', 1, 200, (v) => v + 'px');
+    addRange('硬さ', 'hardness', 0, 100, (v) => v + '%');
+    addRange('不透明度', 'opacity', 1, 100, (v) => v + '%');
+  } else if (t === 'line' || t === 'rect' || t === 'ellipse') {
+    addRange('線幅', 'size', 1, 100, (v) => v + 'px');
+    addRange('不透明度', 'opacity', 1, 100, (v) => v + '%');
+    const fillBtn = document.createElement('label');
+    fillBtn.innerHTML = '<input type="checkbox" id="opt-fill-shape"' + (o.shapeFill ? ' checked' : '') + '> 塗り';
+    fillBtn.querySelector('input').addEventListener('change', (e) => { o.shapeFill = e.target.checked; });
+    bar.appendChild(fillBtn);
+  } else if (t === 'fill') {
+    addRange('許容差', 'tolerance', 0, 128, (v) => String(v));
+  } else if (t === 'text') {
+    addRange('サイズ', 'fontSize', 8, 200, (v) => v + 'px');
+    const bold = document.createElement('label');
+    bold.innerHTML = '<input type="checkbox"' + (o.fontBold ? ' checked' : '') + '> 太字';
+    bold.querySelector('input').addEventListener('change', (e) => { o.fontBold = e.target.checked; scheduleRender(); });
+    const italic = document.createElement('label');
+    italic.innerHTML = '<input type="checkbox"' + (o.fontItalic ? ' checked' : '') + '> 斜体';
+    italic.querySelector('input').addEventListener('change', (e) => { o.fontItalic = e.target.checked; scheduleRender(); });
+    bar.append(bold, italic);
+  } else if (t === 'crop') {
+    const hint = document.createElement('span');
+    hint.style.cssText = 'font-size:11px;color:var(--txt-dim);';
+    hint.textContent = 'ドラッグで範囲選択 →「トリミング適用」';
+    bar.appendChild(hint);
+  }
+  $('st-tool').textContent = ({
+    brush: 'ブラシ', eraser: '消しゴム', line: '直線', rect: '四角形', ellipse: '円',
+    fill: '塗りつぶし', text: 'テキスト', eyedropper: 'スポイト', move: 'レイヤー移動', crop: 'トリミング'
+  })[t] || t;
+}
+
+/* ---------- 座標変換 ---------- */
+function stageToDoc(e) {
+  const r = stage.getBoundingClientRect();
+  const sx = e.clientX - r.left - state.panX;
+  const sy = e.clientY - r.top - state.panY;
+  return { x: sx / state.zoom, y: sy / state.zoom };
+}
+function clampPan() {
+  const r = stage.getBoundingClientRect();
+  const w = state.doc.width * state.zoom, h = state.doc.height * state.zoom;
+  state.panX = Math.min(r.width - 20, Math.max(20 - w, state.panX));
+  state.panY = Math.min(r.height - 20, Math.max(20 - h, state.panY));
+}
+function setZoom(z, cx, cy) {
+  const old = state.zoom;
+  state.zoom = Core.clamp(z, 0.05, 16);
+  if (cx !== undefined) {
+    state.panX = cx - (cx - state.panX) * (state.zoom / old);
+    state.panY = cy - (cy - state.panY) * (state.zoom / old);
+  }
+  clampPan();
+  scheduleRender();
+}
+function fitToStage() {
+  const r = stage.getBoundingClientRect();
+  state.zoom = Core.clamp(Math.min((r.width - 40) / state.doc.width, (r.height - 40) / state.doc.height), 0.05, 8);
+  state.panX = (r.width - state.doc.width * state.zoom) / 2;
+  state.panY = (r.height - state.doc.height * state.zoom) / 2;
+  scheduleRender();
+}
+
+/* ---------- 描画ストローク ---------- */
+function brushStroke(ctx, from, to) {
+  const o = state.toolOpts;
+  const radius = o.size / 2;
+  const dist = Math.hypot(to.x - from.x, to.y - from.y);
+  const step = Math.max(1, radius / 3);
+  const n = Math.max(1, Math.ceil(dist / step));
+  const rgb = state.tool === 'eraser' ? [0, 0, 0] : hexToRgb(state.color);
+  ctx.save();
+  if (state.tool === 'eraser') ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i <= n; i++) {
+    const t = n === 1 ? (from.x === to.x && from.y === to.y ? 0 : 1) : i / n;
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y + (to.y - from.y) * t;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    const hardness = o.hardness / 100;
+    const a = (o.opacity / 100) * 0.34;
+    grad.addColorStop(0, 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + (o.opacity / 100) + ')');
+    grad.addColorStop(hardness, 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + (o.opacity / 100) + ')');
+    grad.addColorStop(1, 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+function hexToRgb(hex) {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0];
+}
+function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+}
+function shapeStroke(ctx, from, to) {
+  const o = state.toolOpts;
+  ctx.save();
+  ctx.lineWidth = o.size;
+  ctx.strokeStyle = state.color;
+  ctx.globalAlpha = o.opacity / 100;
+  ctx.beginPath();
+  if (state.tool === 'line') {
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+  } else if (state.tool === 'rect') {
+    ctx.rect(Math.min(from.x, to.x), Math.min(from.y, to.y), Math.abs(to.x - from.x), Math.abs(to.y - from.y));
+  } else if (state.tool === 'ellipse') {
+    ctx.ellipse((from.x + to.x) / 2, (from.y + to.y) / 2, Math.abs(to.x - from.x) / 2, Math.abs(to.y - from.y) / 2, 0, 0, Math.PI * 2);
+  }
+  if (o.shapeFill && state.tool !== 'line') {
+    ctx.fillStyle = state.color;
+    ctx.fill();
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------- ポインタ操作 ---------- */
+let previewCanvas = null;
+function onPointerDown(e) {
+  if (!state.doc) return;
+  const pt = stageToDoc(e);
+  state.pointer.down = true;
+  state.pointer.x0 = pt.x; state.pointer.y0 = pt.y;
+  state.pointer.x1 = pt.x; state.pointer.y1 = pt.y;
+  if (e.button === 1 || state.pointer.space) {
+    state.pointer.mode = 'pan';
+    state.pointer.panStart = { x: e.clientX, y: e.clientY, px: state.panX, py: state.panY };
+    return;
+  }
+  if (e.button === 2) return;
+  const tool = state.tool;
+  if (tool === 'eyedropper') {
+    const cv = composite();
+    const ctx = cv.getContext('2d');
+    const px = ctx.getImageData(Math.floor(pt.x), Math.floor(pt.y), 1, 1).data;
+    if (px[3] > 0) {
+      state.color = rgbToHex(px[0], px[1], px[2]);
+      $('color-well').value = state.color;
+      toast('色を取得: ' + state.color, 'ok');
+    }
+    state.pointer.down = false;
+    return;
+  }
+  const layer = activeLayer();
+  if (!layer) { state.pointer.down = false; return; }
+  if (tool === 'fill') {
+    if (layer.type !== 'raster') { toast('ラスタレイヤーを選択してください', 'err'); state.pointer.down = false; return; }
+    const im = layer.ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+    const rgb = hexToRgb(state.color);
+    const n = Core.floodFill(im, pt.x, pt.y, [rgb[0], rgb[1], rgb[2], 255], state.toolOpts.tolerance);
+    if (n > 0) {
+      layer.ctx.putImageData(im, 0, 0);
+      pushHistory('塗りつぶし');
+      scheduleRender();
+    }
+    state.pointer.down = false;
+    return;
+  }
+  if (tool === 'text') {
+    createTextLayerAt(pt);
+    state.pointer.down = false;
+    return;
+  }
+  if (tool === 'brush' || tool === 'eraser') {
+    if (layer.type !== 'raster') { toast('ラスタレイヤーを選択してください', 'err'); state.pointer.down = false; return; }
+    state.pointer.mode = 'stroke';
+    brushStroke(layer.ctx, pt, pt);
+    scheduleRender();
+    return;
+  }
+  if (tool === 'line' || tool === 'rect' || tool === 'ellipse') {
+    if (layer.type !== 'raster') { toast('ラスタレイヤーを選択してください', 'err'); state.pointer.down = false; return; }
+    state.pointer.mode = 'shape';
+    previewCanvas = copyCanvas(layer.canvas);
+    return;
+  }
+  if (tool === 'move') {
+    state.pointer.mode = 'move';
+    if (layer.type === 'raster') {
+      state.pointer.moved = { dx: 0, dy: 0 };
+      state.pointer.baseCanvas = copyCanvas(layer.canvas);
+    } else if (layer.type === 'text') {
+      state.pointer.textBase = { x: layer.text.x, y: layer.text.y };
+    }
+    return;
+  }
+  if (tool === 'crop') {
+    state.pointer.mode = 'crop';
+    cropRect.style.display = 'block';
+    updateCropRect(pt, pt);
+    return;
+  }
+}
+function onPointerMove(e) {
+  const pt = stageToDoc(e);
+  $('st-pos').textContent = state.doc ? Math.floor(pt.x) + ', ' + Math.floor(pt.y) + ' px' : '—';
+  if (!state.pointer.down) return;
+  const p = state.pointer;
+  if (p.mode === 'pan' && p.panStart) {
+    state.panX = p.panStart.px + (e.clientX - p.panStart.x);
+    state.panY = p.panStart.py + (e.clientY - p.panStart.y);
+    clampPan();
+    scheduleRender();
+    return;
+  }
+  p.x1 = pt.x; p.y1 = pt.y;
+  const layer = activeLayer();
+  if (!layer) return;
+  if (p.mode === 'stroke') {
+    brushStroke(layer.ctx, { x: p.x0, y: p.y0 }, pt);
+    p.x0 = pt.x; p.y0 = pt.y;
+    scheduleRender();
+  } else if (p.mode === 'shape') {
+    layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+    layer.ctx.drawImage(previewCanvas, 0, 0);
+    shapeStroke(layer.ctx, { x: p.x0, y: p.y0 }, pt);
+    scheduleRender();
+  } else if (p.mode === 'move') {
+    const dx = pt.x - p.x0, dy = pt.y - p.y0;
+    if (layer.type === 'raster') {
+      layer.ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+      layer.ctx.drawImage(p.baseCanvas, dx, dy);
+    } else if (layer.type === 'text') {
+      layer.text.x = Math.round(p.textBase.x + dx);
+      layer.text.y = Math.round(p.textBase.y + dy);
+    }
+    scheduleRender();
+  } else if (p.mode === 'crop') {
+    updateCropRect({ x: p.x0, y: p.y0 }, pt);
+  }
+}
+function onPointerUp() {
+  const p = state.pointer;
+  if (!p.down) return;
+  p.down = false;
+  const layer = activeLayer();
+  if (p.mode === 'stroke' && layer) {
+    pushHistory('描画: ' + layer.name);
+  } else if (p.mode === 'shape' && layer) {
+    previewCanvas = null;
+    pushHistory('図形: ' + layer.name);
+  } else if (p.mode === 'move' && layer) {
+    p.baseCanvas = null;
+    pushHistory('移動: ' + layer.name);
+  } else if (p.mode === 'crop') {
+    /* 矩形は表示されたまま。「トリミング適用」で確定 */
+  }
+  p.mode = null;
+}
+function updateCropRect(a, b) {
+  const r = stage.getBoundingClientRect();
+  const x1 = Math.min(a.x, b.x) * state.zoom + state.panX;
+  const y1 = Math.min(a.y, b.y) * state.zoom + state.panY;
+  const x2 = Math.max(a.x, b.x) * state.zoom + state.panX;
+  const y2 = Math.max(a.y, b.y) * state.zoom + state.panY;
+  cropRect.style.left = x1 + 'px';
+  cropRect.style.top = y1 + 'px';
+  cropRect.style.width = (x2 - x1) + 'px';
+  cropRect.style.height = (y2 - y1) + 'px';
+}
+function getCropRect() {
+  if (cropRect.style.display !== 'block') return null;
+  const x = parseFloat(cropRect.style.left) - state.panX;
+  const y = parseFloat(cropRect.style.top) - state.panY;
+  const w = parseFloat(cropRect.style.width);
+  const h = parseFloat(cropRect.style.height);
+  const rx = Math.round(x / state.zoom), ry = Math.round(y / state.zoom);
+  const rw = Math.round(w / state.zoom), rh = Math.round(h / state.zoom);
+  if (rw < 2 || rh < 2) return null;
+  return {
+    x: Core.clamp(rx, 0, state.doc.width - 1),
+    y: Core.clamp(ry, 0, state.doc.height - 1),
+    w: Math.min(rw, state.doc.width - rx),
+    h: Math.min(rh, state.doc.height - ry)
+  };
+}
+
+/* ---------- レイヤー操作 ---------- */
+function addRasterLayer() {
+  if (!state.doc) return;
+  const l = makeRasterLayer('レイヤー ' + (state.doc.layers.length + 1), state.doc.width, state.doc.height);
+  const act = activeLayer();
+  if (act && act.parentId) l.parentId = act.parentId;
+  const idx = state.doc.layers.indexOf(act);
+  state.doc.layers.splice(idx >= 0 ? idx + 1 : state.doc.layers.length, 0, l);
+  state.doc.activeLayerId = l.id;
+  pushHistory('レイヤー追加');
+  renderLayerList();
+  scheduleRender();
+}
+function addTextLayerAt(pt) {
+  if (!state.doc) return;
+  const l = makeTextLayer('テキスト', 'テキスト', pt ? Math.round(pt.x) : 40, pt ? Math.round(pt.y) + state.toolOpts.fontSize : 60);
+  const idx = state.doc.layers.indexOf(activeLayer());
+  state.doc.layers.splice(idx >= 0 ? idx + 1 : state.doc.layers.length, 0, l);
+  state.doc.activeLayerId = l.id;
+  pushHistory('テキスト追加');
+  renderLayerList();
+  scheduleRender();
+  toast('テキストレイヤーを作成しました。右パネルで内容を編集できます', 'ok');
+}
+function addGroupLayer() {
+  if (!state.doc) return;
+  const g = makeGroupLayer('グループ ' + (state.doc.layers.filter((l) => l.type === 'group').length + 1));
+  const act = activeLayer();
+  if (act) {
+    const idx = state.doc.layers.indexOf(act);
+    state.doc.layers.splice(idx + 1, 0, g);
+    if (act.parentId === null) act.parentId = g.id;
+  } else {
+    state.doc.layers.unshift(g);
+  }
+  state.doc.activeLayerId = g.id;
+  pushHistory('グループ作成');
+  renderLayerList();
+  scheduleRender();
+}
+function duplicateLayer() {
+  const src = activeLayer();
+  if (!state.doc || !src || src.type === 'group') return toast('複製できるのはラスタ／テキストレイヤーです', 'err');
+  let copy;
+  if (src.type === 'raster') {
+    copy = makeRasterLayer(src.name + ' のコピー', src.canvas.width, src.canvas.height);
+    copy.ctx.drawImage(src.canvas, 0, 0);
+    copy.adj = { ...src.adj };
+  } else {
+    copy = makeTextLayer(src.name + ' のコピー', src.text.content, src.text.x + 12, src.text.y + 12);
+    copy.text = { ...src.text };
+  }
+  copy.opacity = src.opacity;
+  copy.blend = src.blend;
+  copy.parentId = src.parentId;
+  const idx = state.doc.layers.indexOf(src);
+  state.doc.layers.splice(idx + 1, 0, copy);
+  state.doc.activeLayerId = copy.id;
+  pushHistory('レイヤー複製');
+  renderLayerList();
+  scheduleRender();
+}
+function deleteLayer() {
+  const l = activeLayer();
+  if (!state.doc || !l) return;
+  const children = state.doc.layers.filter((x) => x.parentId === l.id);
+  if (l.type === 'group' && children.length) {
+    for (const c of children) c.parentId = l.parentId;
+  }
+  state.doc.layers = state.doc.layers.filter((x) => x.id !== l.id);
+  state.doc.activeLayerId = state.doc.layers[0]?.id || null;
+  pushHistory('レイヤー削除');
+  renderLayerList();
+  scheduleRender();
+}
+function moveLayer(dir) {
+  const l = activeLayer();
+  if (!l) return;
+  const idx = state.doc.layers.indexOf(l);
+  const target = idx + dir;
+  if (target < 0 || target >= state.doc.layers.length) return;
+  const other = state.doc.layers[target];
+  /* 配列順 = 描画順（末尾が最上面）。dir=+1 で上面へ */
+  if ((dir > 0 && other.type === 'group' && isDescendant(l, other.id)) ||
+      (dir < 0 && l.type === 'group' && isDescendant(other, l.id))) return;
+  state.doc.layers[idx] = other;
+  state.doc.layers[target] = l;
+  pushHistory('レイヤー順序変更');
+  renderLayerList();
+  scheduleRender();
+}
+function rasterizeLayer() {
+  const l = activeLayer();
+  if (!state.doc || !l || l.type !== 'text') return toast('テキストレイヤーを選択してください', 'err');
+  const r = makeRasterLayer(l.name + '（ラスタ）', state.doc.width, state.doc.height);
+  const t = l.text;
+  r.ctx.font = textFontString(t);
+  r.ctx.fillStyle = t.color;
+  r.ctx.textBaseline = 'alphabetic';
+  r.ctx.fillText(t.content, t.x, t.y);
+  const idx = state.doc.layers.indexOf(l);
+  state.doc.layers.splice(idx, 1, r);
+  state.doc.activeLayerId = r.id;
+  pushHistory('ラスタ化');
+  renderLayerList();
+  scheduleRender();
+}
+function flattenImage() {
+  if (!state.doc) return;
+  const cv = composite();
+  const flat = makeRasterLayer('統合画像', state.doc.width, state.doc.height);
+  flat.ctx.drawImage(cv, 0, 0);
+  state.doc.layers = [flat];
+  state.doc.activeLayerId = flat.id;
+  pushHistory('画像を統合');
+  renderLayerList();
+  scheduleRender();
+  toast('すべてのレイヤーを統合しました');
+}
+function resizeDocument(w, h) {
+  if (!state.doc) return;
+  w = Core.clamp(Math.round(w), 1, Core.MAX_DIM);
+  h = Core.clamp(Math.round(h), 1, Core.MAX_DIM);
+  const ratio = Math.min(w / state.doc.width, h / state.doc.height);
+  for (const l of state.doc.layers) {
+    if (l.type === 'raster' && l.canvas) {
+      const src = copyCanvas(l.canvas);
+      l.canvas.width = w; l.canvas.height = h;
+      l.ctx.clearRect(0, 0, w, h);
+      if (ratio !== 1) {
+        l.ctx.drawImage(src, 0, 0, src.width * ratio, src.height * ratio);
+      } else {
+        l.ctx.drawImage(src, 0, 0);
+      }
+    } else if (l.type === 'text') {
+      l.text.x = Math.round(l.text.x * ratio);
+      l.text.y = Math.round(l.text.y * ratio);
+      l.text.size = Core.clamp(Math.round(l.text.size * ratio), 4, 512);
+    }
+  }
+  state.doc.width = w;
+  state.doc.height = h;
+  pushHistory('サイズ変更');
+  fitToStage();
+  renderLayerList();
+  scheduleRender();
+}
+function applyCrop() {
+  const rect = getCropRect();
+  if (!state.doc || !rect) return toast('トリミング範囲をドラッグで選択してください', 'err');
+  const { x, y, w, h } = rect;
+  for (const l of state.doc.layers) {
+    if (l.type === 'raster' && l.canvas) {
+      const part = copyCanvas(l.canvas);
+      l.canvas.width = w; l.canvas.height = h;
+      l.ctx.clearRect(0, 0, w, h);
+      l.ctx.drawImage(part, -x, -y);
+    } else if (l.type === 'text') {
+      l.text.x -= x;
+      l.text.y -= y;
+    }
+  }
+  state.doc.width = w;
+  state.doc.height = h;
+  cropRect.style.display = 'none';
+  pushHistory('トリミング');
+  fitToStage();
+  renderLayerList();
+  scheduleRender();
+  toast('トリミングしました（' + w + '×' + h + '）', 'ok');
+}
+/* ---------- フィルタ適用（破壊・Undo可） ---------- */
+function applyFilter(kind) {
+  const l = activeLayer();
+  if (!state.doc || !l) return;
+  if (kind === 'flipH' || kind === 'flipV' || kind === 'rot90cw' || kind === 'rot90ccw') {
+    if (l.type === 'raster') {
+      const im = l.ctx.getImageData(0, 0, l.canvas.width, l.canvas.height);
+      let out;
+      if (kind === 'flipH') out = Core.flipH(im);
+      else if (kind === 'flipV') out = Core.flipV(im);
+      else out = Core.rotate90(im, kind === 'rot90cw');
+      l.canvas.width = out.width;
+      l.canvas.height = out.height;
+      l.ctx.putImageData(out, 0, 0);
+    } else if (l.type === 'text' && (kind === 'flipH' || kind === 'flipV')) {
+      const t = l.text;
+      if (kind === 'flipH') t.x = state.doc.width - t.x;
+      else t.y = state.doc.height - t.y;
+    } else {
+      return toast('このレイヤーには適用できません', 'err');
+    }
+    pushHistory(kind === 'flipH' ? '左右反転' : kind === 'flipV' ? '上下反転' : '回転');
+    scheduleRender();
+    renderLayerList();
+    return;
+  }
+  if (l.type !== 'raster') return toast('ラスタレイヤーを選択してください', 'err');
+  const im = l.ctx.getImageData(0, 0, l.canvas.width, l.canvas.height);
+  let out;
+  const t0 = performance.now();
+  try {
+    switch (kind) {
+      case 'grayscale': out = Core.grayscale(im); break;
+      case 'sepia': out = Core.sepia(im); break;
+      case 'blur': out = Core.blur(im, Math.max(3, Math.round(state.toolOpts.size / 4))); break;
+      case 'sharpen': out = Core.sharpen(im); break;
+      case 'edge': out = Core.edgeDetect(im); break;
+      case 'denoise': out = Core.denoise(im); break;
+      default: return;
+    }
+  } catch (err) {
+    return toast('フィルタ適用に失敗しました: ' + err.message, 'err');
+  }
+  l.ctx.putImageData(out, 0, 0);
+  pushHistory('フィルタ: ' + kind);
+  scheduleRender();
+  renderLayerList();
+}
+
+/* ---------- 入出力 ---------- */
+function layerToProject(l) {
+  const base = { id: l.id, type: l.type, name: l.name, visible: l.visible,
+    opacity: Math.round(l.opacity * 100), blend: l.blend, parentId: l.parentId,
+    adj: { ...l.adj }, expanded: l.expanded !== false };
+  if (l.type === 'raster') {
+    base.data = l.canvas ? l.canvas.toDataURL('image/png') : null;
+  } else if (l.type === 'text') {
+    base.text = { ...l.text };
+  }
+  return base;
+}
+function buildProjectJSON() {
+  return {
+    app: 'pixelforge', version: 1,
+    name: state.doc.name,
+    width: state.doc.width, height: state.doc.height,
+    activeLayerId: state.doc.activeLayerId,
+    savedAt: new Date().toISOString(),
+    layers: state.doc.layers.map(layerToProject)
+  };
+}
+async function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('pixelforge', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function saveProject() {
+  if (!state.doc) return;
+  try {
+    const payload = buildProjectJSON();
+    payload.id = 'proj-' + Date.now().toString(36);
+    payload.projName = 'プロジェクト ' + new Date().toLocaleString('ja-JP');
+    const db = await idbOpen();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('projects', 'readwrite');
+      tx.objectStore('projects').put(payload);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    toast('プロジェクトをIndexedDBに保存しました（' + state.doc.layers.length + 'レイヤー）', 'ok');
+  } catch (e) {
+    toast('保存に失敗しました: ' + (e.message || 'IndexedDBエラー'), 'err');
+  }
+}
+async function showProjectList() {
+  try {
+    const db = await idbOpen();
+    const list = await new Promise((resolve, reject) => {
+      const req = db.transaction('projects', 'readonly').objectStore('projects').getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+    list.sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+    const back = document.createElement('div');
+    back.className = 'modal-back';
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.innerHTML = '<h2>プロジェクト読込</h2>';
+    if (!list.length) {
+      modal.innerHTML += '<p style="font-size:12px;color:var(--txt-dim);">保存されたプロジェクトがありません。</p>';
+    }
+    for (const p of list.slice(0, 20)) {
+      const row = document.createElement('div');
+      row.className = 'frow';
+      const open = document.createElement('button');
+      open.style.cssText = 'flex:1;text-align:left;';
+      open.textContent = (p.projName || p.name) + '（' + p.width + '×' + p.height + '・' + p.layers.length + 'レイヤー・' + new Date(p.savedAt).toLocaleString('ja-JP') + '）';
+      open.addEventListener('click', () => { loadProjectJSON(p); back.remove(); });
+      const del = document.createElement('button');
+      del.textContent = '✕';
+      del.addEventListener('click', async () => {
+        const tx = db.transaction('projects', 'readwrite');
+        tx.objectStore('projects').delete(p.id);
+        row.remove();
+        toast('プロジェクトを削除しました');
+      });
+      row.append(open, del);
+      modal.appendChild(row);
+    }
+    const btnRow = document.createElement('div');
+    btnRow.className = 'btn-row';
+    const close = document.createElement('button');
+    close.textContent = '閉じる';
+    close.addEventListener('click', () => back.remove());
+    btnRow.appendChild(close);
+    modal.appendChild(btnRow);
+    back.appendChild(modal);
+    back.addEventListener('click', (e) => { if (e.target === back) back.remove(); });
+    document.body.appendChild(back);
+  } catch (e) {
+    toast('プロジェクト一覧の取得に失敗しました', 'err');
+  }
+}
+function loadProjectJSON(raw) {
+  try {
+    const proj = Core.sanitizeProject(raw);
+    const layers = [];
+    for (const spec of proj.layers) {
+      let layer;
+      if (spec.type === 'raster') {
+        layer = makeRasterLayer(spec.name, proj.width, proj.height);
+        if (spec.data) {
+          const img = new Image();
+          img.src = spec.data;
+          layer._pendingImg = img;
+        }
+      } else if (spec.type === 'text') {
+        layer = makeTextLayer(spec.name, spec.text && spec.text.content, spec.text && spec.text.x, spec.text && spec.text.y);
+        layer.text = spec.text || layer.text;
+      } else {
+        layer = makeGroupLayer(spec.name);
+        layer.expanded = spec.expanded !== false;
+      }
+      layer.id = spec.id;
+      layer.visible = spec.visible;
+      layer.opacity = spec.opacity;
+      layer.blend = spec.blend;
+      layer.parentId = spec.parentId;
+      layer.adj = { ...spec.adj };
+      layers.push(layer);
+    }
+    state.doc = { name: proj.name, width: proj.width, height: proj.height, layers, activeLayerId: proj.activeLayerId };
+    state.history = [];
+    state.historyIndex = -1;
+    layerSeq = 0;
+    for (const l of layers) {
+      const num = /(\d+)-/.exec(l.id);
+      if (num) layerSeq = Math.max(layerSeq, Number(num[1]));
+    }
+    captureBaseline();
+    /* 非同期でdataURL画像を描画 */
+    const pendings = layers.filter((l) => l._pendingImg);
+    let remaining = pendings.length;
+    const done = () => {
+      for (const l of pendings) {
+        l.ctx.drawImage(l._pendingImg, 0, 0);
+        delete l._pendingImg;
+      }
+      renderLayerList();
+      scheduleRender();
+    };
+    if (pendings.length) {
+      for (const l of pendings) {
+        if (l._pendingImg.complete) { remaining--; l.ctx.drawImage(l._pendingImg, 0, 0); delete l._pendingImg; }
+        else l._pendingImg.onload = () => { remaining--; if (remaining === 0) done(); };
+      }
+      if (remaining === 0) { /* すべて即時完了 */ }
+    }
+    renderLayerList();
+    fitToStage();
+    scheduleRender();
+    toast('プロジェクトを読み込みました（' + layers.length + 'レイヤー）', 'ok');
+  } catch (e) {
+    toast('プロジェクトの読込に失敗しました: ' + e.message, 'err');
+  }
+}
+function exportImage(format) {
+  if (!state.doc) return;
+  const cv = composite();
+  let type = 'image/png', ext = 'png', quality;
+  if (format === 'jpeg') { type = 'image/jpeg'; ext = 'jpg'; quality = 0.92; }
+  else if (format === 'webp') { type = 'image/webp'; ext = 'webp'; quality = 0.92; }
+  cv.toBlob((blob) => {
+    if (!blob) return toast('書き出しに失敗しました', 'err');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = (state.doc.name || 'pixelforge') + '.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast(fmtBytes(blob.size) + ' の' + ext.toUpperCase() + 'を書き出しました', 'ok');
+  }, type, quality);
+}
+function openImageFile(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const w = Core.clamp(img.naturalWidth, 1, Core.MAX_DIM);
+    const h = Core.clamp(img.naturalHeight, 1, Core.MAX_DIM);
+    const layer = makeRasterLayer(file.name.replace(/\.[^.]*$/, ''), w, h);
+    layer.ctx.drawImage(img, 0, 0);
+    const bg = makeRasterLayer('背景', w, h);
+    bg.ctx.fillStyle = '#ffffff';
+    bg.ctx.fillRect(0, 0, w, h);
+    state.doc = { name: file.name.replace(/\.[^.]*$/, ''), width: w, height: h, layers: [bg, layer], activeLayerId: layer.id };
+    state.history = [];
+    state.historyIndex = -1;
+    captureBaseline();
+    renderLayerList();
+    fitToStage();
+    scheduleRender();
+    toast('画像を読み込みました（' + w + '×' + h + '・背景＋画像の2レイヤー）', 'ok');
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    toast('画像を読み込めませんでした: ' + file.name, 'err');
+  };
+  img.src = url;
+}
+function importProjectFile(file) {
+  file.text().then((text) => {
+    loadProjectJSON(JSON.parse(text));
+  }).catch((e) => toast('JSONの読込に失敗しました: ' + e.message, 'err'));
+}
+function newDocument() {
+  const back = document.createElement('div');
+  back.className = 'modal-back';
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+  modal.innerHTML = '<h2>新規キャンバス</h2>'
+    + '<div class="frow"><label>名前</label><input id="nd-name" type="text" value="無題"></div>'
+    + '<div class="frow"><label>幅 (px)</label><input id="nd-w" type="number" value="800" min="1" max="8192"></div>'
+    + '<div class="frow"><label>高さ (px)</label><input id="nd-h" type="number" value="600" min="1" max="8192"></div>'
+    + '<div class="frow"><label>背景</label><select id="nd-bg"><option value="white">白</option><option value="transparent">透明</option></select></div>';
+  const btnRow = document.createElement('div');
+  btnRow.className = 'btn-row';
+  const cancel = document.createElement('button');
+  cancel.textContent = 'キャンセル';
+  cancel.addEventListener('click', () => back.remove());
+  const ok = document.createElement('button');
+  ok.className = 'primary';
+  ok.textContent = '作成';
+  ok.addEventListener('click', () => {
+    const w = Core.clamp(Math.round(Number($('nd-w').value) || 800), 1, Core.MAX_DIM);
+    const h = Core.clamp(Math.round(Number($('nd-h').value) || 600), 1, Core.MAX_DIM);
+    const bg = makeRasterLayer('背景', w, h);
+    if ($('nd-bg').value === 'white') {
+      bg.ctx.fillStyle = '#ffffff';
+      bg.ctx.fillRect(0, 0, w, h);
+    }
+    const l1 = makeRasterLayer('レイヤー 1', w, h);
+    state.doc = { name: $('nd-name').value || '無題', width: w, height: h, layers: [bg, l1], activeLayerId: l1.id };
+    state.history = [];
+    state.historyIndex = -1;
+    captureBaseline();
+    back.remove();
+    renderLayerList();
+    fitToStage();
+    scheduleRender();
+    toast('新規ドキュメントを作成しました（' + w + '×' + h + '）', 'ok');
+  });
+  btnRow.append(cancel, ok);
+  modal.appendChild(btnRow);
+  back.appendChild(modal);
+  document.body.appendChild(back);
+}
+function showHelp() {
+  const back = document.createElement('div');
+  back.className = 'modal-back';
+  const modal = document.createElement('div');
+  modal.className = 'modal';
+  modal.innerHTML = '<h2>PIXELFORGE ヘルプ</h2>'
+    + '<div style="font-size:12px;line-height:1.9;color:var(--txt-dim);">'
+    + '<p><b>基本</b>: ツールバーでツール選択（ショートカット: B/E/L/R/O/F/T/I/V/C）。上部バーでサイズ・硬さ・不透明度を調整。</p>'
+    + '<p><b>表示</b>: Space+ドラッグまたは中ボタンで移動、Ctrl+ホイールでズーム。ステータスバーに座標とズーム率。</p>'
+    + '<p><b>レイヤー</b>: 右パネルで追加・複製・削除・表示切替。不透明度と16種類の描画モード。グループで子レイヤーをまとめて合成。</p>'
+    + '<p><b>非破壊調整</b>: 明るさ・コントラスト・彩度・色相・ガンマはレイヤーの表示時に適用されるパラメータ。元の画素は保持され、リセットで戻せます。</p>'
+    + '<p><b>フィルタ</b>: グレースケール／セピア／ぼかし／シャープ／エッジ検出／ノイズ除去／反転／回転はレイヤーに直接適用（Undo可）。</p>'
+    + '<p><b>履歴</b>: 直近20ステップを保持。Ctrl+Z / Ctrl+Shift+Z。</p>'
+    + '<p><b>保存</b>: PNG / JPEG / WebP書き出し、IndexedDBへのプロジェクト保存、JSON入出力に対応。</p>'
+    + '<p><b>注意</b>: 大きな画像では履歴のメモリ消費が増えます（各ステップでレイヤービットマップのコピーを保持）。</p>'
+    + '</div>';
+  const btnRow = document.createElement('div');
+  btnRow.className = 'btn-row';
+  const close = document.createElement('button');
+  close.textContent = '閉じる';
+  close.addEventListener('click', () => back.remove());
+  btnRow.appendChild(close);
+  modal.appendChild(btnRow);
+  back.appendChild(modal);
+  back.addEventListener('click', (e) => { if (e.target === back) back.remove(); });
+  document.body.appendChild(back);
+}
+</script>
+
+/* ---------- createTextLayerAt / bindEvents / boot ---------- */
+function createTextLayerAt(pt) { addTextLayerAt(pt); }
+
+function bindEvents() {
+  /* ツールバー */
+  document.querySelectorAll('#toolbar [data-tool]').forEach((btn) => {
+    btn.addEventListener('click', () => selectTool(btn.dataset.tool));
+  });
+  /* カラーウェル */
+  const cw = $('color-well'), bw = $('bg-well');
+  cw.addEventListener('input', () => { state.toolOpts.strokeColor = cw.value; });
+  bw.addEventListener('input', () => { state.toolOpts.fillColor = bw.value; });
+
+  /* topbar */
+  $('btn-new').addEventListener('click', newDocument);
+  $('btn-open').addEventListener('click', () => $('file-image').click());
+  $('file-image').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) openImageFile(f);
+    e.target.value = '';
+  });
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-redo').addEventListener('click', redo);
+  $('btn-export-png').addEventListener('click', () => exportImage('png'));
+  $('btn-export-jpeg').addEventListener('click', () => exportImage('jpeg'));
+  $('btn-export-webp').addEventListener('click', () => exportImage('webp'));
+  $('btn-save-proj').addEventListener('click', saveProject);
+  $('btn-load-proj').addEventListener('click', showProjectList);
+  $('btn-export-json').addEventListener('click', () => {
+    if (!state.doc) return;
+    const blob = new Blob([JSON.stringify(buildProjectJSON(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (state.doc.name || 'pixelforge') + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('プロジェクトJSONを書き出しました', 'ok');
+  });
+  $('btn-import-json').addEventListener('click', () => $('file-project').click());
+  $('file-project').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) importProjectFile(f);
+    e.target.value = '';
+  });
+  $('btn-help').addEventListener('click', showHelp);
+
+  /* レイヤーパネルヘッダー */
+  $('ly-add').addEventListener('click', () => addRasterLayer());
+  $('ly-text').addEventListener('click', () => addTextLayerAt({ x: state.doc.width / 2, y: state.doc.height / 2 }));
+  $('ly-group').addEventListener('click', addGroupLayer);
+  $('ly-dup').addEventListener('click', duplicateLayer);
+  $('ly-del').addEventListener('click', deleteLayer);
+  $('ly-up').addEventListener('click', () => moveLayer(1));
+  $('ly-down').addEventListener('click', () => moveLayer(-1));
+
+  /* レイヤープロパティ */
+  $('lp-name').addEventListener('change', () => {
+    const l = activeLayer();
+    if (!l) return;
+    l.name = $('lp-name').value || l.name;
+    renderLayerList();
+    pushHistory({ kind: 'rename', label: 'レイヤー名変更' });
+  });
+  $('lp-opacity').addEventListener('input', () => {
+    const l = activeLayer();
+    if (!l) return;
+    l.opacity = Number($('lp-opacity').value) / 100;
+    $('lp-opacity-v').textContent = $('lp-opacity').value + '%';
+    scheduleRender();
+  });
+  $('lp-opacity').addEventListener('change', () => pushHistory({ kind: 'opacity', label: '不透明度変更' }));
+  $('lp-blend').addEventListener('change', () => {
+    const l = activeLayer();
+    if (!l) return;
+    l.blend = $('lp-blend').value;
+    pushHistory({ kind: 'blend', label: '描画モード変更' });
+    scheduleRender();
+  });
+
+  /* 非破壊調整 */
+  const adjKeys = [['adj-brightness', 'brightness'], ['adj-contrast', 'contrast'], ['adj-saturation', 'saturation'], ['adj-hue', 'hue'], ['adj-gamma', 'gamma']];
+  for (const [id, key] of adjKeys) {
+    $(id).addEventListener('input', () => {
+      const l = activeLayer();
+      if (!l) return;
+      l.adj[key] = Number($(id).value);
+      scheduleRender();
+    });
+    $(id).addEventListener('change', () => {
+      pushHistory({ kind: 'adj', label: '調整 ' + key });
+      syncPanel();
+    });
+  }
+  $('adj-reset').addEventListener('click', () => {
+    const l = activeLayer();
+    if (!l) return;
+    l.adj = { brightness: 0, contrast: 0, saturation: 0, hue: 0, gamma: 1 };
+    syncPanel();
+    scheduleRender();
+    pushHistory({ kind: 'adj-reset', label: '調整リセット' });
+  });
+
+  /* フィルタ */
+  document.querySelectorAll('#flt-grid [data-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => applyFilter(btn.dataset.filter));
+  });
+
+  /* ドキュメント操作 */
+  $('btn-resize').addEventListener('click', resizeDocument);
+  $('btn-crop-apply').addEventListener('click', applyCrop);
+  $('btn-flatten').addEventListener('click', flattenImage);
+  $('btn-rasterize').addEventListener('click', rasterizeLayer);
+
+  /* ステージ: ポインタ */
+  const stage = $('stage');
+  stage.addEventListener('pointerdown', onPointerDown);
+  stage.addEventListener('pointermove', onPointerMove);
+  stage.addEventListener('pointerup', onPointerUp);
+  stage.addEventListener('pointercancel', onPointerUp);
+  stage.addEventListener('wheel', (e) => {
+    if (!state.doc) return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) {
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      setZoom(state.zoom * factor);
+    } else {
+      state.pan.x -= e.deltaX;
+      state.pan.y -= e.deltaY;
+      clampPan();
+      renderView();
+    }
+  }, { passive: false });
+
+  /* キーボード */
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.shiftKey && e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) { e.preventDefault(); redo(); return; }
+    if (e.code === 'Space') { state.spaceDown = true; e.preventDefault(); return; }
+    const map = { b: 'brush', e: 'eraser', l: 'line', r: 'rect', o: 'ellipse', f: 'fill', t: 'text', i: 'eyedropper', v: 'move', c: 'crop', h: 'pan' };
+    const tool = map[e.key.toLowerCase()];
+    if (tool && !e.ctrlKey && !e.metaKey && !e.altKey) selectTool(tool);
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') state.spaceDown = false;
+  });
+
+  /* ドラッグ&ドロップ */
+  window.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    $('drop-overlay').classList.add('show');
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget) $('drop-overlay').classList.remove('show');
+  });
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    $('drop-overlay').classList.remove('show');
+    for (const f of e.dataTransfer.files) {
+      if (/image\//.test(f.type)) openImageFile(f);
+      else if (/json/.test(f.type) || /\.json$/i.test(f.name)) importProjectFile(f);
+    }
+  });
+
+  window.addEventListener('resize', () => { if (state.doc) { clampPan(); renderView(); } });
+}
+
+function selectTool(tool) {
+  state.tool = tool;
+  document.querySelectorAll('#toolbar [data-tool]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tool === tool);
+  });
+  renderToolOptions();
+  $('stage').style.cursor = tool === 'pan' ? 'grab' : tool === 'move' ? 'move' : tool === 'text' ? 'text' : tool === 'fill' ? 'cell' : 'crosshair';
+}
+
+function boot() {
+  try {
+    const w = 800, h = 600;
+    const bg = makeRasterLayer('背景', w, h);
+    bg.ctx.fillStyle = '#ffffff';
+    bg.ctx.fillRect(0, 0, w, h);
+    const l1 = makeRasterLayer('レイヤー 1', w, h);
+    state.doc = { name: '無題', width: w, height: h, layers: [bg, l1], activeLayerId: l1.id };
+    captureBaseline();
+    bindEvents();
+    selectTool('brush');
+    renderLayerList();
+    syncPanel();
+    fitToStage();
+    scheduleRender();
+  } catch (e) {
+    document.body.insertAdjacentHTML('beforeend',
+      '<div style="position:fixed;inset:auto 0 0 0;padding:10px;background:#5c1a1a;color:#fff;font-size:12px;">起動エラー: ' + (e.message || e) + '</div>');
+  }
+}
+boot();
+
+</body>
+</html>
