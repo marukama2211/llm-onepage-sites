@@ -1,0 +1,2155 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="dark" data-font="sans">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LUMEN OS — Web デスクトップ環境</title>
+<meta name="description" content="単一HTMLで完結するデスクトップOS風Webアプリケーション。ウィンドウ管理、仮想ファイルシステム、ターミナル、テキストエディタ、電卓、システム設定を備え、IndexedDBに状態を永続化します。">
+<meta name="keywords" content="Web OS,デスクトップ環境,ウィンドウマネージャ,IndexedDB,仮想ファイルシステム">
+<style>
+:root{
+  color-scheme: dark;
+  --tb-h:46px;
+  --radius:10px;
+  --surface:#1e222b;
+  --surface-2:#272c38;
+  --surface-3:#333a49;
+  --ink:#e9e7e0;
+  --ink-2:#a4a9b4;
+  --ink-3:#71778a;
+  --line:#383e4d;
+  --line-strong:#4b5266;
+  --accent:#e0a458;
+  --accent-ink:#221708;
+  --danger:#e0655a;
+  --ok:#5fb389;
+  --focus:#8db0ff;
+  --desk-ink:#eef0f4;
+  --desk-shadow:0 2px 10px rgb(0 0 0/.4);
+  --shadow-win:0 24px 70px rgb(0 0 0/.5), 0 2px 8px rgb(0 0 0/.4);
+  --shadow-pop:0 12px 40px rgb(0 0 0/.45);
+  --ui-font:"Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  --mono-font:ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono", monospace;
+}
+[data-theme="light"]{
+  color-scheme: light;
+  --surface:#fbf9f4;
+  --surface-2:#f1ecdf;
+  --surface-3:#e6dfcd;
+  --ink:#26231c;
+  --ink-2:#6b675a;
+  --ink-3:#98937f;
+  --line:#ddd5c2;
+  --line-strong:#c4bb9f;
+  --accent:#b06a1f;
+  --accent-ink:#fdf8ef;
+  --danger:#b23c31;
+  --ok:#3d7d5b;
+  --focus:#1c5fd6;
+  --desk-ink:#2a261d;
+  --desk-shadow:0 2px 8px rgb(60 45 15/.18);
+  --shadow-win:0 24px 60px rgb(50 40 15/.25), 0 2px 8px rgb(50 40 15/.12);
+  --shadow-pop:0 12px 40px rgb(50 40 15/.2);
+}
+[data-font="serif"]{ --ui-font:Georgia, "Hiragino Mincho ProN", "Noto Serif JP", serif; }
+[data-font="mono"]{ --ui-font:ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans Mono", monospace; }
+*,*::before,*::after{ box-sizing:border-box; margin:0; }
+html,body{ height:100%; }
+body{
+  font-family:var(--ui-font);
+  font-size:15px;
+  line-height:1.5;
+  color:var(--ink);
+  background:#0e1118;
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{ font:inherit; color:inherit; }
+:focus-visible{ outline:2px solid var(--focus); outline-offset:2px; }
+::selection{ background:color-mix(in srgb, var(--accent) 40%, transparent); }
+kbd{ font-family:var(--mono-font); font-size:.72em; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:4px; padding:0 4px; }
+
+.desktop{ position:fixed; inset:0; overflow:hidden; }
+[data-wp="dusk"]{ background: radial-gradient(1100px 560px at 72% -12%, #2e3c58 0%, rgb(46 60 88/0) 62%), radial-gradient(900px 520px at 16% 112%, #40301f 0%, rgb(64 48 31/0) 58%), linear-gradient(180deg, #141824 0%, #0e1118 100%); }
+[data-wp="graphite"]{ background-color:#14161b; background-image:radial-gradient(rgb(255 255 255/.055) 1px, transparent 1.3px); background-size:22px 22px; }
+[data-wp="paper"]{ background-color:#e9e1cf; background-image:linear-gradient(rgb(70 55 20/.05) 1px, transparent 1px), linear-gradient(90deg, rgb(70 55 20/.05) 1px, transparent 1px); background-size:28px 28px; }
+[data-wp="paper"]{ --desk-ink:#33301f; --desk-shadow:0 1px 4px rgb(255 255 255/.5); }
+[data-wp="verdant"]{ background: radial-gradient(900px 500px at 80% 0%, #22402e 0%, rgb(34 64 46/0) 60%), linear-gradient(165deg, #17251d 0%, #0d1510 100%); }
+[data-wp="ember"]{ background: radial-gradient(820px 480px at 78% 108%, #53331a 0%, rgb(83 51 26/0) 60%), linear-gradient(180deg, #1a1512 0%, #120e0b 100%); }
+[data-wp="abyss"]{ background: radial-gradient(1000px 520px at 28% -6%, #1c3350 0%, rgb(28 51 80/0) 62%), linear-gradient(180deg, #0f1826 0%, #0a0f18 100%); }
+
+.desk-icons{
+  position:absolute; inset:14px 14px calc(var(--tb-h) + 14px);
+  display:grid; grid-auto-flow:column;
+  grid-template-rows:repeat(auto-fill, 100px);
+  grid-auto-columns:92px; gap:8px;
+  justify-content:start; align-content:start;
+  z-index:1;
+}
+.dicon{
+  display:flex; flex-direction:column; align-items:center; gap:7px;
+  padding:10px 4px 8px; border:1px solid transparent; border-radius:12px;
+  color:var(--desk-ink); cursor:pointer; user-select:none; min-width:0;
+}
+.dicon:hover{ background:color-mix(in srgb, var(--desk-ink) 10%, transparent); }
+.dicon.sel{ background:color-mix(in srgb, var(--accent) 22%, transparent); border-color:color-mix(in srgb, var(--accent) 55%, transparent); }
+.dicon .glyph{
+  width:46px; height:46px; display:grid; place-items:center;
+  background:color-mix(in srgb, var(--surface) 88%, transparent);
+  border:1px solid var(--line); border-radius:13px; color:var(--accent);
+  box-shadow:var(--desk-shadow);
+}
+.dicon .glyph svg{ width:22px; height:22px; }
+.dicon span:last-child{ font-size:.72rem; font-weight:600; text-align:center; line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:86px; text-shadow:0 1px 3px rgb(0 0 0/.35); }
+
+#winlayer{ position:absolute; inset:0; z-index:2; pointer-events:none; }
+#winlayer > *{ pointer-events:auto; }
+
+.win{
+  position:absolute; display:flex; flex-direction:column; min-width:280px; min-height:170px;
+  background:var(--surface); border:1px solid var(--line-strong); border-radius:var(--radius);
+  box-shadow:var(--shadow-win); overflow:hidden;
+  transition:opacity .16s ease, transform .16s ease;
+}
+.win.focused{ border-color:color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.win.opening{ animation:win-in .18s ease; }
+.win.closing{ opacity:0; transform:scale(.96) translateY(8px); pointer-events:none; }
+.win.minned{ opacity:0; transform:scale(.9) translateY(30px); pointer-events:none; }
+.win.maxed{ left:0 !important; top:0 !important; width:100% !important; height:calc(100% - var(--tb-h)) !important; border-radius:0; border-left:none; border-right:none; border-bottom:none; }
+@keyframes win-in{ from{ opacity:0; transform:scale(.96) translateY(10px); } }
+.titlebar{
+  height:38px; flex:none; display:flex; align-items:center; gap:9px;
+  padding:0 6px 0 12px; background:var(--surface-2); border-bottom:1px solid var(--line);
+  cursor:grab; user-select:none; touch-action:none; min-width:0;
+}
+.titlebar:active{ cursor:grabbing; }
+.t-icon{ display:grid; place-items:center; color:var(--accent); flex:none; }
+.t-icon svg{ width:15px; height:15px; }
+.t-title{ flex:1; min-width:0; font-size:.78rem; font-weight:650; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tbtn{
+  flex:none; width:30px; height:28px; display:grid; place-items:center;
+  appearance:none; border:none; background:transparent; border-radius:7px;
+  color:var(--ink-2); cursor:pointer;
+}
+.tbtn:hover{ background:var(--surface-3); color:var(--ink); }
+.tbtn.close:hover{ background:var(--danger); color:#fff; }
+.tbtn svg{ width:13px; height:13px; }
+.win-body{ flex:1; min-height:0; position:relative; display:flex; flex-direction:column; overflow:hidden; }
+.rs{ position:absolute; z-index:6; touch-action:none; }
+.rs-n{ top:-4px; left:8px; right:8px; height:8px; cursor:ns-resize; }
+.rs-s{ bottom:-4px; left:8px; right:8px; height:8px; cursor:ns-resize; }
+.rs-e{ right:-4px; top:8px; bottom:8px; width:8px; cursor:ew-resize; }
+.rs-w{ left:-4px; top:8px; bottom:8px; width:8px; cursor:ew-resize; }
+.rs-ne{ top:-5px; right:-5px; width:13px; height:13px; cursor:nesw-resize; }
+.rs-nw{ top:-5px; left:-5px; width:13px; height:13px; cursor:nwse-resize; }
+.rs-se{ bottom:-5px; right:-5px; width:13px; height:13px; cursor:nwse-resize; }
+.rs-sw{ bottom:-5px; left:-5px; width:13px; height:13px; cursor:nesw-resize; }
+.win.maxed .rs{ display:none; }
+
+.taskbar{
+  position:fixed; left:0; right:0; bottom:0; height:var(--tb-h); z-index:5000;
+  display:flex; align-items:center; gap:8px; padding:0 10px;
+  background:color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter:blur(16px); border-top:1px solid var(--line);
+}
+.tb-start{
+  flex:none; width:38px; height:34px; display:grid; place-items:center;
+  appearance:none; border:1px solid var(--line-strong); border-radius:9px;
+  background:var(--surface-2); color:var(--accent); cursor:pointer;
+}
+.tb-start:hover,.tb-start.on{ background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+.tb-start svg{ width:17px; height:17px; }
+.tb-apps{ flex:1; min-width:0; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
+.tb-apps::-webkit-scrollbar{ display:none; }
+.tb-btn{
+  flex:none; max-width:170px; display:flex; align-items:center; gap:7px;
+  height:32px; padding:0 11px; appearance:none; cursor:pointer;
+  border:1px solid transparent; border-radius:8px; background:transparent;
+  color:var(--ink-2); font-size:.74rem; font-weight:600;
+}
+.tb-btn svg{ width:14px; height:14px; flex:none; color:var(--accent); }
+.tb-btn span:last-child{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tb-btn:hover{ background:var(--surface-2); }
+.tb-btn.active{ background:var(--surface-2); border-color:var(--line-strong); color:var(--ink); }
+.tb-right{ flex:none; display:flex; align-items:center; gap:4px; }
+.tb-clock{ text-align:right; font-size:.74rem; font-variant-numeric:tabular-nums; line-height:1.2; padding:0 6px; }
+.tb-clock small{ display:block; color:var(--ink-2); font-size:.62rem; }
+.tb-bell{
+  position:relative; width:34px; height:34px; display:grid; place-items:center;
+  appearance:none; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--ink-2); cursor:pointer;
+}
+.tb-bell:hover{ background:var(--surface-2); color:var(--ink); }
+.tb-bell svg{ width:16px; height:16px; }
+.tb-bell .badge{
+  position:absolute; top:2px; right:2px; min-width:14px; height:14px; padding:0 3px;
+  display:grid; place-items:center; background:var(--danger); color:#fff;
+  border-radius:999px; font-size:.58rem; font-weight:700;
+}
+
+.startmenu{
+  position:fixed; bottom:calc(var(--tb-h) + 10px); left:10px; z-index:6000;
+  width:min(380px, calc(100vw - 20px));
+  background:var(--surface); border:1px solid var(--line-strong); border-radius:14px;
+  box-shadow:var(--shadow-pop); padding:16px; display:none;
+}
+.startmenu.open{ display:block; animation:pop-in .15s ease; }
+@keyframes pop-in{ from{ opacity:0; transform:translateY(10px); } }
+.sm-head{ display:flex; align-items:center; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:12px; }
+.sm-logo{ width:36px; height:36px; display:grid; place-items:center; background:var(--accent); color:var(--accent-ink); border-radius:10px; }
+.sm-logo svg{ width:18px; height:18px; }
+.sm-head b{ font-size:.95rem; letter-spacing:.06em; }
+.sm-head small{ display:block; color:var(--ink-2); font-size:.68rem; }
+.sm-grid{ display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; }
+.sm-app{
+  display:flex; flex-direction:column; align-items:center; gap:7px;
+  padding:13px 6px 10px; appearance:none; border:1px solid transparent; border-radius:11px;
+  background:transparent; color:var(--ink); cursor:pointer; min-width:0;
+}
+.sm-app:hover{ background:var(--surface-2); border-color:var(--line); }
+.sm-app .glyph{ width:40px; height:40px; display:grid; place-items:center; background:var(--surface-2); border:1px solid var(--line); border-radius:11px; color:var(--accent); }
+.sm-app .glyph svg{ width:19px; height:19px; }
+.sm-app span:last-child{ font-size:.7rem; font-weight:600; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sm-foot{ display:flex; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); flex-wrap:wrap; }
+
+.btn{
+  appearance:none; border:1px solid var(--line-strong); background:var(--surface-2);
+  border-radius:8px; padding:.4em .85em; cursor:pointer; color:var(--ink);
+  font-size:.78rem; font-weight:600; white-space:nowrap;
+  transition:background .12s ease, border-color .12s ease;
+}
+.btn:hover{ background:var(--surface-3); }
+.btn.primary{ background:var(--accent); border-color:var(--accent); color:var(--accent-ink); }
+.btn.danger{ color:var(--danger); border-color:color-mix(in srgb, var(--danger) 50%, var(--line)); }
+.btn.danger:hover{ background:color-mix(in srgb, var(--danger) 14%, var(--surface)); }
+.btn.small{ padding:.25em .6em; font-size:.72rem; }
+.btn:disabled{ opacity:.45; cursor:default; }
+
+.toasts{ position:fixed; top:12px; right:12px; z-index:9000; display:flex; flex-direction:column; gap:8px; width:min(330px, calc(100vw - 24px)); pointer-events:none; }
+.toast{
+  pointer-events:auto; background:var(--surface); border:1px solid var(--line-strong);
+  border-left:3px solid var(--accent); border-radius:10px; padding:10px 12px;
+  box-shadow:var(--shadow-pop); animation:toast-in .2s ease;
+}
+.toast.err{ border-left-color:var(--danger); }
+.toast.ok{ border-left-color:var(--ok); }
+.toast.out{ opacity:0; transition:opacity .25s ease; }
+.toast b{ font-size:.78rem; display:block; }
+.toast p{ font-size:.72rem; color:var(--ink-2); margin-top:1px; overflow-wrap:anywhere; }
+@keyframes toast-in{ from{ opacity:0; transform:translateX(20px); } }
+
+.notif-center{
+  position:fixed; right:10px; bottom:calc(var(--tb-h) + 10px); z-index:6000;
+  width:min(340px, calc(100vw - 20px)); max-height:min(420px, 60vh);
+  background:var(--surface); border:1px solid var(--line-strong); border-radius:14px;
+  box-shadow:var(--shadow-pop); display:none; flex-direction:column; overflow:hidden;
+}
+.notif-center.open{ display:flex; animation:pop-in .15s ease; }
+.nc-head{ display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); }
+.nc-head b{ font-size:.82rem; }
+.nc-list{ overflow-y:auto; padding:8px; display:flex; flex-direction:column; gap:6px; }
+.nc-item{ padding:9px 11px; border:1px solid var(--line); border-radius:9px; background:var(--surface-2); }
+.nc-item b{ font-size:.76rem; display:block; }
+.nc-item p{ font-size:.7rem; color:var(--ink-2); overflow-wrap:anywhere; }
+.nc-item time{ font-size:.62rem; color:var(--ink-3); }
+.nc-empty{ color:var(--ink-3); font-size:.74rem; text-align:center; padding:22px 0; }
+
+.modal-veil{ position:fixed; inset:0; z-index:9500; background:rgb(0 0 0/.45); display:grid; place-items:center; animation:pop-in .12s ease; }
+.modal{
+  width:min(380px, calc(100vw - 32px)); background:var(--surface);
+  border:1px solid var(--line-strong); border-radius:14px; box-shadow:var(--shadow-pop); padding:18px;
+}
+.modal h3{ font-size:.9rem; margin-bottom:8px; }
+.modal p{ font-size:.78rem; color:var(--ink-2); overflow-wrap:anywhere; white-space:pre-wrap; }
+.modal-actions{ display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+
+.appbar{ flex:none; display:flex; align-items:center; gap:6px; padding:7px 8px; border-bottom:1px solid var(--line); background:var(--surface-2); flex-wrap:wrap; min-width:0; }
+.appbar .spacer{ flex:1; min-width:0; }
+.statusbar{ flex:none; display:flex; align-items:center; gap:12px; padding:4px 12px; border-top:1px solid var(--line); font-size:.68rem; color:var(--ink-2); background:var(--surface-2); flex-wrap:wrap; }
+
+.crumbs{ flex:1 1 140px; min-width:0; display:flex; align-items:center; gap:2px; overflow:hidden; font-size:.74rem; }
+.crumb{ appearance:none; border:none; background:transparent; color:var(--ink-2); cursor:pointer; padding:3px 6px; border-radius:6px; font-size:.74rem; white-space:nowrap; }
+.crumb:hover{ background:var(--surface-3); color:var(--ink); }
+.crumb.cur{ color:var(--ink); font-weight:650; }
+.crumbs .sep{ color:var(--ink-3); }
+.search-input{
+  flex:0 1 150px; min-width:90px; padding:.3em .6em; border:1px solid var(--line-strong);
+  border-radius:7px; background:var(--surface); font-size:.74rem;
+}
+.fscroll{ flex:1; min-height:0; overflow:auto; padding:10px; }
+.fgrid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:6px; align-content:start; }
+.fitem{
+  display:flex; flex-direction:column; align-items:center; gap:6px;
+  padding:11px 6px 8px; border:1px solid transparent; border-radius:10px;
+  cursor:pointer; user-select:none; min-width:0; text-align:center;
+}
+.fitem:hover{ background:var(--surface-2); }
+.fitem.sel{ background:color-mix(in srgb, var(--accent) 16%, var(--surface-2)); border-color:color-mix(in srgb, var(--accent) 45%, transparent); }
+.fitem.drop{ border-color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
+.fitem .ficon{ color:var(--accent); }
+.fitem .ficon svg{ width:26px; height:26px; }
+.fname{ font-size:.72rem; font-weight:600; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.fname input{ width:100%; font-size:.72rem; padding:1px 4px; border:1px solid var(--accent); border-radius:5px; background:var(--surface); }
+.fmeta{ font-size:.6rem; color:var(--ink-3); }
+.fempty{ color:var(--ink-3); font-size:.78rem; text-align:center; padding:40px 0; }
+.fsearch-path{ font-size:.6rem; color:var(--ink-3); max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.ed-wrap{ flex:1; min-height:0; position:relative; background:var(--surface); }
+.ed-wrap pre, .ed-wrap textarea{
+  position:absolute; inset:0; margin:0; padding:12px 14px;
+  font-family:var(--mono-font); font-size:.8rem; line-height:1.6;
+  white-space:pre; overflow:auto; tab-size:2; border:none;
+}
+.ed-wrap pre{ pointer-events:none; overflow:hidden; color:var(--ink); }
+.ed-wrap textarea{
+  resize:none; background:transparent; color:transparent; caret-color:var(--accent);
+  outline:none; -webkit-text-fill-color:transparent;
+}
+.tok-com{ color:var(--ink-3); font-style:italic; }
+.tok-str{ color:#9ec97f; }
+[data-theme="light"] .tok-str{ color:#3d7d3a; }
+.tok-kw{ color:var(--accent); font-weight:600; }
+.tok-lit{ color:#d98cc0; }
+[data-theme="light"] .tok-lit{ color:#a04a86; }
+.tok-num{ color:#7fb3d9; }
+[data-theme="light"] .tok-num{ color:#2b6ea8; }
+.tok-tag{ color:var(--accent); }
+.tok-attr{ color:#7fb3d9; }
+[data-theme="light"] .tok-attr{ color:#2b6ea8; }
+.tok-head{ color:var(--accent); font-weight:700; }
+.tok-bold{ font-weight:700; }
+.ed-open{
+  position:absolute; inset:0; z-index:5; background:color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter:blur(4px); display:flex; flex-direction:column; padding:12px; gap:8px;
+}
+.ed-open-list{ flex:1; overflow:auto; border:1px solid var(--line); border-radius:9px; }
+.ed-open-item{ display:flex; gap:10px; align-items:center; width:100%; appearance:none; border:none; background:transparent; padding:8px 12px; cursor:pointer; text-align:left; border-bottom:1px solid var(--line); color:var(--ink); min-width:0; }
+.ed-open-item:hover{ background:var(--surface-2); }
+.ed-open-item code{ font-size:.66rem; color:var(--ink-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+.calc-disp{ flex:none; padding:14px 16px 10px; text-align:right; border-bottom:1px solid var(--line); background:var(--surface-2); }
+.calc-expr{ font-family:var(--mono-font); font-size:.86rem; color:var(--ink-2); min-height:1.4em; overflow-wrap:anywhere; }
+.calc-result{ font-family:var(--mono-font); font-size:1.7rem; font-weight:650; min-height:1.3em; overflow-wrap:anywhere; }
+.calc-fns{ display:grid; grid-template-columns:repeat(8, 1fr); gap:4px; padding:8px 10px 0; }
+.calc-pad{ flex:1; display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; padding:8px 10px 10px; min-height:0; }
+.calc-btn{
+  appearance:none; border:1px solid var(--line); border-radius:9px;
+  background:var(--surface-2); color:var(--ink); cursor:pointer;
+  font-family:var(--mono-font); font-size:.95rem; min-height:0;
+}
+.calc-btn:hover{ background:var(--surface-3); }
+.calc-btn.fn{ font-size:.72rem; padding:5px 0; }
+.calc-btn.op{ color:var(--accent); font-weight:700; }
+.calc-btn.eq{ background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:700; }
+.calc-hist{ flex:none; max-height:118px; overflow-y:auto; border-bottom:1px solid var(--line); }
+.calc-hist-item{
+  display:flex; justify-content:space-between; gap:8px; width:100%;
+  appearance:none; border:none; background:transparent; cursor:pointer;
+  padding:5px 14px; font-family:var(--mono-font); font-size:.68rem; text-align:left;
+  border-bottom:1px solid color-mix(in srgb, var(--line) 50%, transparent); color:var(--ink-2);
+}
+.calc-hist-item:hover{ background:var(--surface-2); color:var(--ink); }
+.calc-hist-item b{ color:var(--ink); font-weight:600; }
+
+.term{ flex:1; min-height:0; overflow:auto; padding:10px 12px; font-family:var(--mono-font); font-size:.78rem; line-height:1.55; cursor:text; }
+.term .p-cmd{ color:var(--accent); font-weight:700; }
+.term .p-path{ color:#7fb3d9; }
+[data-theme="light"] .term .p-path{ color:#2b6ea8; }
+.term .t-err{ color:var(--danger); }
+.term .t-ok{ color:var(--ok); }
+.term .t-dim{ color:var(--ink-3); }
+.term-line{ display:flex; gap:6px; align-items:baseline; }
+.term-line input{
+  flex:1; min-width:0; background:transparent; border:none; outline:none;
+  font-family:var(--mono-font); font-size:.78rem; color:var(--ink); caret-color:var(--accent);
+}
+.term pre{ font-family:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.set-scroll{ flex:1; min-height:0; overflow-y:auto; padding:14px 16px 20px; display:flex; flex-direction:column; gap:18px; }
+.set-sec h3{ font-size:.74rem; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-2); margin-bottom:9px; }
+.wp-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:8px; }
+.wp-swatch{
+  height:58px; border-radius:10px; border:2px solid var(--line); cursor:pointer;
+  position:relative; overflow:hidden;
+}
+.wp-swatch.cur{ border-color:var(--accent); }
+.wp-swatch span{ position:absolute; left:6px; bottom:4px; font-size:.62rem; font-weight:700; color:#fff; text-shadow:0 1px 3px rgb(0 0 0/.7); }
+.seg{ display:inline-flex; border:1px solid var(--line-strong); border-radius:9px; overflow:hidden; flex-wrap:wrap; }
+.seg button{
+  appearance:none; border:none; background:transparent; color:var(--ink-2);
+  padding:.45em 1em; cursor:pointer; font-size:.76rem; font-weight:600;
+}
+.seg button + button{ border-left:1px solid var(--line); }
+.seg button.cur{ background:var(--accent); color:var(--accent-ink); }
+.set-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 0; min-width:0; flex-wrap:wrap; }
+.set-row label{ font-size:.8rem; min-width:0; }
+.app-row{ display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); min-width:0; }
+.app-row .glyph{ width:32px; height:32px; flex:none; display:grid; place-items:center; background:var(--surface-2); border:1px solid var(--line); border-radius:9px; color:var(--accent); }
+.app-row .glyph svg{ width:15px; height:15px; }
+.app-row b{ font-size:.8rem; display:block; }
+.app-row small{ color:var(--ink-2); font-size:.66rem; }
+.app-row .grow{ flex:1; min-width:0; }
+.switch{ position:relative; width:40px; height:22px; flex:none; }
+.switch input{ position:absolute; inset:0; opacity:0; cursor:pointer; z-index:1; width:100%; height:100%; margin:0; }
+.switch i{ position:absolute; inset:0; border-radius:999px; background:var(--surface-3); border:1px solid var(--line-strong); transition:background .15s ease; }
+.switch i::after{ content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--ink-2); transition:transform .15s ease, background .15s ease; }
+.switch input:checked + i{ background:var(--accent); border-color:var(--accent); }
+.switch input:checked + i::after{ transform:translateX(18px); background:var(--accent-ink); }
+.switch input:focus-visible + i{ outline:2px solid var(--focus); outline-offset:2px; }
+
+.fatal{ position:fixed; inset:0; z-index:99999; display:grid; place-items:center; background:#14161b; color:#e9e7e0; padding:24px; }
+.fatal div{ max-width:460px; border:1px solid #4b5266; border-radius:12px; padding:22px; }
+.fatal h1{ font-size:1rem; margin-bottom:8px; color:#e0a458; }
+.fatal p{ font-size:.78rem; color:#a4a9b4; overflow-wrap:anywhere; }
+
+@media (max-width:720px){
+  .tb-btn span:last-child{ display:none; }
+  .tb-btn{ padding:0 9px; }
+  .desk-icons{ grid-template-rows:repeat(auto-fill, 88px); grid-auto-columns:80px; }
+  .dicon span:last-child{ max-width:74px; }
+  .startmenu{ left:6px; right:6px; width:auto; }
+  .calc-fns{ grid-template-columns:repeat(4, 1fr); }
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{ animation-duration:.01ms !important; transition-duration:.01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="desktop" id="desktop" data-wp="dusk">
+  <div class="desk-icons" id="desk-icons"></div>
+  <div id="winlayer"></div>
+</div>
+
+<nav class="taskbar" id="taskbar" aria-label="タスクバー">
+  <button class="tb-start" id="tb-start" aria-label="スタートメニュー" aria-expanded="false">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M8 2.2v11.6"/><path d="M8 2.2A5.8 5.8 0 0 1 8 13.8z" fill="currentColor" stroke="none"/></svg>
+  </button>
+  <div class="tb-apps" id="tb-apps"></div>
+  <div class="tb-right">
+    <button class="tb-bell" id="tb-bell" aria-label="通知" aria-expanded="false">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.6H2.8z" stroke-linejoin="round"/><path d="M6.6 14a1.5 1.5 0 0 0 2.8 0" stroke-linecap="round"/></svg>
+      <span class="badge" id="bell-badge" hidden>0</span>
+    </button>
+    <div class="tb-clock" id="tb-clock" aria-label="現在時刻"></div>
+  </div>
+</nav>
+
+<div class="startmenu" id="startmenu" role="menu" aria-label="スタートメニュー">
+  <div class="sm-head">
+    <span class="sm-logo"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5.8"/><path d="M8 2.2v11.6"/><path d="M8 2.2A5.8 5.8 0 0 1 8 13.8z" fill="currentColor" stroke="none"/></svg></span>
+    <div><b>LUMEN OS</b><small>単一ファイル・デスクトップ環境</small></div>
+  </div>
+  <div class="sm-grid" id="sm-apps"></div>
+  <div class="sm-foot">
+    <button class="btn small" id="sm-closeall">すべてのウィンドウを閉じる</button>
+    <button class="btn small danger" id="sm-reset">データ初期化</button>
+  </div>
+</div>
+
+<div class="notif-center" id="notif-center" aria-label="通知センター">
+  <div class="nc-head"><b>通知</b><button class="btn small" id="nc-clear">すべて削除</button></div>
+  <div class="nc-list" id="nc-list"></div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script type="module">
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const uid = () => 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const debounce = (fn, ms) => { let t = 0; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+const fmtBytes = n => n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+
+function el(tag, attrs = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k === 'html') n.innerHTML = v;
+    else if (k === 'style') n.style.cssText = v;
+    else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2).toLowerCase(), v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) if (c != null) n.append(c);
+  return n;
+}
+
+const Bus = {
+  map: new Map(),
+  on(ev, fn) {
+    if (!this.map.has(ev)) this.map.set(ev, new Set());
+    this.map.get(ev).add(fn);
+  },
+  off(ev, fn) { this.map.get(ev)?.delete(fn); },
+  emit(ev, payload) { this.map.get(ev)?.forEach(fn => { try { fn(payload); } catch (e) { console.error(e); } }); }
+};
+
+const Store = {
+  mode: 'memory',
+  mem: new Map(),
+  db: null,
+  warned: false,
+  async init() {
+    try {
+      if (!('indexedDB' in window)) throw new Error('no idb');
+      await new Promise((res, rej) => {
+        const req = indexedDB.open('lumen-os', 1);
+        req.onupgradeneeded = () => {
+          const d = req.result;
+          if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+        };
+        req.onsuccess = () => { this.db = req.result; res(); };
+        req.onerror = () => rej(req.error);
+        setTimeout(() => rej(new Error('timeout')), 3000);
+      });
+      this.mode = 'idb';
+    } catch {
+      this.mode = 'local';
+    }
+  },
+  async get(key, fallback = null) {
+    try {
+      if (this.mode === 'idb') {
+        return await new Promise((res, rej) => {
+          const tx = this.db.transaction('kv', 'readonly').objectStore('kv').get(key);
+          tx.onsuccess = () => {
+            try { res(tx.result == null ? fallback : JSON.parse(tx.result)); }
+            catch (e) { res(fallback); }
+          };
+          tx.onerror = () => rej(tx.error);
+        });
+      }
+      if (this.mode === 'local') {
+        const raw = localStorage.getItem('lumen-os.' + key);
+        return raw == null ? fallback : JSON.parse(raw);
+      }
+      return this.mem.has(key) ? this.mem.get(key) : fallback;
+    } catch { return fallback; }
+  },
+  async set(key, val) {
+    const raw = JSON.stringify(val);
+    try {
+      if (this.mode === 'idb') {
+        await new Promise((res, rej) => {
+          const tx = this.db.transaction('kv', 'readwrite').objectStore('kv').put(raw, key);
+          tx.onsuccess = () => res();
+          tx.onerror = () => rej(tx.error);
+        });
+      } else if (this.mode === 'local') {
+        localStorage.setItem('lumen-os.' + key, raw);
+      } else {
+        this.mem.set(key, val);
+      }
+      return true;
+    } catch {
+      if (this.mode !== 'memory') {
+        this.mode = 'memory';
+        if (!this.warned) {
+          this.warned = true;
+          Notify.push('永続化エラー', 'データの保存に失敗しました。変更はこのセッション限りで失われます。', 'err');
+        }
+      }
+      return false;
+    }
+  },
+  async clear() {
+    try {
+      if (this.mode === 'idb') {
+        await new Promise((res, rej) => {
+          const tx = this.db.transaction('kv', 'readwrite').objectStore('kv').clear();
+          tx.onsuccess = () => res();
+          tx.onerror = () => rej(tx.error);
+        });
+      } else if (this.mode === 'local') {
+        Object.keys(localStorage).filter(k => k.startsWith('lumen-os.')).forEach(k => localStorage.removeItem(k));
+      } else this.mem.clear();
+      return true;
+    } catch { return false; }
+  }
+};
+
+const WALLPAPERS = [
+  { id: 'dusk', name: '黄昏', css: 'radial-gradient(1100px 560px at 72% -12%, #2e3c58 0%, transparent 62%), radial-gradient(900px 520px at 16% 112%, #40301f 0%, transparent 58%), linear-gradient(180deg,#141824,#0e1118)' },
+  { id: 'graphite', name: '黒曜', css: 'radial-gradient(rgb(255 255 255/.055) 1px, transparent 1.3px) 0 0/22px 22px, #14161b' },
+  { id: 'paper', name: '紙', css: 'linear-gradient(rgb(70 55 20/.05) 1px, transparent 1px) 0 0/100% 28px, linear-gradient(90deg, rgb(70 55 20/.05) 1px, transparent 1px) 0 0/28px 100%, #e9e1cf' },
+  { id: 'verdant', name: '深緑', css: 'radial-gradient(900px 500px at 80% 0%, #22402e 0%, transparent 60%), linear-gradient(165deg,#17251d,#0d1510)' },
+  { id: 'ember', name: '残照', css: 'radial-gradient(820px 480px at 78% 108%, #53331a 0%, transparent 60%), linear-gradient(180deg,#1a1512,#120e0b)' },
+  { id: 'abyss', name: '深宙', css: 'radial-gradient(1000px 520px at 28% -6%, #1c3350 0%, transparent 62%), linear-gradient(180deg,#0f1826,#0a0f18)' }
+];
+
+const Settings = {
+  data: { theme: 'dark', wallpaper: 'dusk', font: 'sans', fontSize: 15, clock24: true, seconds: true },
+  async init() {
+    this.data = { ...this.data, ...await Store.get('settings', {}) };
+    this.apply();
+  },
+  set(key, value) {
+    this.data[key] = value;
+    this.apply();
+    Store.set('settings', this.data);
+    Bus.emit('settings', this.data);
+  },
+  apply() {
+    const d = this.data;
+    document.documentElement.dataset.theme = d.theme;
+    document.documentElement.dataset.font = d.font;
+    document.documentElement.style.fontSize = d.fontSize + 'px';
+    $('#desktop').dataset.wp = d.wallpaper;
+    Bus.emit('clock');
+  }
+};
+
+const FS = {
+  nodes: new Map(),
+  async init() {
+    const list = await Store.get('fs', null);
+    if (Array.isArray(list) && list.length) {
+      for (const n of list) if (n && n.id && n.type) this.nodes.set(n.id, n);
+    }
+    if (!this.nodes.has('root')) {
+      this.seed();
+      this.persistNow();
+    }
+  },
+  seed() {
+    const welcome = `LUMEN OS へようこそ。
+
+このOSは単一のHTMLファイルだけで動いています。
+すべてのデータはブラウザの IndexedDB に保存されます。
+
+はじめに:
+- デスクトップのアイコンをダブルクリックでアプリを起動
+- タスクバー左のボタンでスタートメニュー
+- ターミナルでは help と入力するとコマンド一覧が出ます
+- 設定アプリで壁紙・テーマ・フォントを変更できます
+
+楽しいコンピューティングを。`;
+    const sampleJs = `const fib = n => n < 2 ? n : fib(n - 1) + fib(n - 2);
+
+for (let i = 0; i < 10; i++) {
+  console.log("fib(" + i + ") = " + fib(i));
+}
+
+const user = { name: "guest", os: "LUMEN OS" };
+if (user.os === "LUMEN OS") {
+  console.log("hello, " + user.name);
+}`;
+    const memo = `# メモ
+
+## やること
+- [x] LUMEN OS を起動する
+- [ ] エディタでこのメモを編集する
+- [ ] ターミナルで ls を打つ
+
+エディタは **自動保存** 対応。このファイルも編集結果が保存されます。`;
+    const about = `LUMEN OS
+単一HTML / Vanilla JS / IndexedDB
+
+搭載アプリ: ファイル, エディタ, 電卓, ターミナル, 設定`;
+    const mk = (id, parent, name, type, content = '') => {
+      this.nodes.set(id, { id, parent, name, type, content, modified: Date.now() });
+    };
+    mk('root', null, '', 'dir');
+    mk('desktop', 'root', 'Desktop', 'dir');
+    mk('documents', 'root', 'Documents', 'dir');
+    mk('pictures', 'root', 'Pictures', 'dir');
+    mk('system', 'root', 'システム', 'dir');
+    mk('f1', 'desktop', 'はじめに.txt', 'file', welcome);
+    mk('f2', 'documents', 'ようこそ.txt', 'file', welcome);
+    mk('f3', 'documents', 'サンプル.js', 'file', sampleJs);
+    mk('f4', 'documents', 'メモ.md', 'file', memo);
+    mk('f5', 'system', 'このOSについて.txt', 'file', about);
+  },
+  get(id) { return this.nodes.get(id) || null; },
+  get root() { return this.nodes.get('root'); },
+  children(parentId) {
+    return [...this.nodes.values()].filter(n => n.parent === parentId)
+      .sort((a, b) => a.type !== b.type ? (a.type === 'dir' ? -1 : 1) : a.name.localeCompare(b.name, 'ja'));
+  },
+  pathOf(id) {
+    const parts = [];
+    let n = this.get(id);
+    while (n && n.id !== 'root') { parts.unshift(n.name); n = this.get(n.parent); }
+    return '/' + parts.join('/');
+  },
+  resolvePath(cwdId, p) {
+    if (p == null || p === '') return this.get(cwdId);
+    let cur = this.get(cwdId) || this.root;
+    let s = String(p).trim();
+    if (s === '~' || s.startsWith('~/')) { cur = this.root; s = s.slice(1); }
+    if (s.startsWith('/')) { cur = this.root; s = s.slice(1); }
+    for (const seg of s.split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') { cur = this.get(cur.parent) || this.root; continue; }
+      const ch = this.children(cur.id).find(n => n.name === seg);
+      if (!ch) return null;
+      cur = ch;
+    }
+    return cur;
+  },
+  uniqueName(dirId, name) {
+    const sibs = new Set(this.children(dirId).map(n => n.name));
+    if (!sibs.has(name)) return name;
+    const dot = name.lastIndexOf('.');
+    const base = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : '';
+    for (let i = 2; ; i++) {
+      const cand = `${base} (${i})${ext}`;
+      if (!sibs.has(cand)) return cand;
+    }
+  },
+  create({ parent, name, type, content = '' }) {
+    if (!this.get(parent) || this.get(parent).type !== 'dir') return null;
+    const node = { id: uid(), parent, name: this.uniqueName(parent, name), type, content, modified: Date.now() };
+    this.nodes.set(node.id, node);
+    this.persist();
+    Bus.emit('fs', { type: 'create', id: node.id });
+    return node;
+  },
+  rename(id, name) {
+    const n = this.get(id);
+    if (!n || !name || !String(name).trim() || n.id === 'root') return false;
+    n.name = this.uniqueName(n.parent, String(name).trim());
+    n.modified = Date.now();
+    this.persist();
+    Bus.emit('fs', { type: 'update', id });
+    return true;
+  },
+  setContent(id, content) {
+    const n = this.get(id);
+    if (!n || n.type !== 'file') return false;
+    n.content = content;
+    n.modified = Date.now();
+    this.persist();
+    Bus.emit('fs', { type: 'update', id });
+    return true;
+  },
+  move(id, targetDir) {
+    const n = this.get(id), t = this.get(targetDir);
+    if (!n || !t || t.type !== 'dir' || n.id === 'root' || id === targetDir) return false;
+    let p = t;
+    while (p) { if (p.id === id) return false; p = this.get(p.parent); }
+    n.parent = targetDir;
+    n.name = this.uniqueName(targetDir, n.name);
+    n.modified = Date.now();
+    this.persist();
+    Bus.emit('fs', { type: 'move', id });
+    return true;
+  },
+  copy(id, targetDir) {
+    const n = this.get(id);
+    if (!n || n.id === 'root' || !this.get(targetDir)) return null;
+    const clone = (src, parent) => {
+      const c = { id: uid(), parent, name: src.name, type: src.type, content: src.content, modified: Date.now() };
+      this.nodes.set(c.id, c);
+      if (src.type === 'dir') for (const ch of this.children(src.id)) clone(ch, c.id);
+      return c;
+    };
+    const c = clone(n, targetDir);
+    c.name = this.uniqueName(targetDir, n.name);
+    this.persist();
+    Bus.emit('fs', { type: 'create', id: c.id });
+    return c;
+  },
+  remove(id) {
+    const n = this.get(id);
+    if (!n || n.id === 'root') return false;
+    const walk = nid => {
+      for (const ch of this.children(nid)) walk(ch.id);
+      this.nodes.delete(nid);
+      Bus.emit('fs', { type: 'delete', id: nid });
+    };
+    walk(id);
+    this.persist();
+    return true;
+  },
+  searchAll(q) {
+    const s = String(q).toLowerCase();
+    return [...this.nodes.values()].filter(n => n.id !== 'root' && n.name.toLowerCase().includes(s))
+      .sort((a, b) => this.pathOf(a.id).localeCompare(this.pathOf(b.id), 'ja'));
+  },
+  stats() {
+    let files = 0, dirs = 0, bytes = 0;
+    for (const n of this.nodes.values()) {
+      if (n.type === 'dir') dirs++; else { files++; bytes += (n.content || '').length; }
+    }
+    return { files, dirs, bytes };
+  },
+  persist: null,
+  persistNow() { Store.set('fs', [...this.nodes.values()]); }
+};
+FS.persist = debounce(() => FS.persistNow(), 400);
+
+const ICON = {
+  folder: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M1.8 4.5c0-.8.7-1.5 1.5-1.5h2.6l1.4 1.6h5.4c.8 0 1.5.7 1.5 1.5v5.4c0 .8-.7 1.5-1.5 1.5H3.3c-.8 0-1.5-.7-1.5-1.5z"/></svg>',
+  file: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 2v3.2h3.4"/></svg>',
+  editor: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 2h10v12H3z" stroke-linejoin="round"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/></svg>',
+  calc: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="3" y="1.8" width="10" height="12.4" rx="1.5"/><path d="M5.5 4.5h5M5.5 8h.01M8 8h.01M10.5 8h.01M5.5 10.8h.01M8 10.8h.01M10.5 10.8h.01" stroke-linecap="round" stroke-width="1.8"/></svg>',
+  terminal: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="1.8" y="2.5" width="12.4" height="11" rx="1.5"/><path d="M4.5 6l2.2 2-2.2 2M8.5 10.5h3"/></svg>',
+  settings: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4" stroke-linecap="round"/></svg>'
+};
+
+const APPS = {
+  files: { name: 'ファイル', icon: ICON.folder, w: 660, h: 430, multi: true, mount: mountFiles },
+  editor: { name: 'エディタ', icon: ICON.editor, w: 640, h: 460, multi: true, mount: mountEditor },
+  calc: { name: '電卓', icon: ICON.calc, w: 330, h: 500, single: true, mount: mountCalc },
+  terminal: { name: 'ターミナル', icon: ICON.terminal, w: 660, h: 410, single: true, mount: mountTerminal },
+  settings: { name: '設定', icon: ICON.settings, w: 560, h: 500, single: true, mount: mountSettings }
+};
+
+const WM = {
+  windows: new Map(),
+  zTop: 10,
+  seq: 0,
+  focusedId: null,
+  layer: null,
+  init() {
+    this.layer = $('#winlayer');
+    window.addEventListener('resize', debounce(() => {
+      for (const w of this.windows.values()) {
+        w.rect.x = clamp(w.rect.x, -(w.rect.w - 90), window.innerWidth - 70);
+        w.rect.y = clamp(w.rect.y, 0, window.innerHeight - 46 - 42);
+        this.applyRect(w);
+      }
+    }, 120));
+  },
+  open(appId, args = {}) {
+    const app = APPS[appId];
+    if (!app) return null;
+    if (app.single) {
+      const existing = [...this.windows.values()].find(w => w.appId === appId);
+      if (existing) { this.focus(existing); return existing; }
+    }
+    return this.create(appId, args);
+  },
+  create(appId, args = {}) {
+    const app = APPS[appId];
+    const id = 'w' + (++this.seq);
+    const narrow = window.innerWidth < 720;
+    const vw = window.innerWidth, vh = window.innerHeight - 46;
+    const w = Math.min(app.w, vw - 20), h = Math.min(app.h, vh - 20);
+    const n = this.windows.size;
+    const x = clamp(60 + (n % 7) * 30, 8, Math.max(8, vw - w - 8));
+    const y = clamp(40 + (n % 7) * 26, 6, Math.max(6, vh - h - 6));
+    const winEl = el('section', { class: 'win opening', role: 'dialog', 'aria-label': app.name },
+      el('header', { class: 'titlebar' },
+        el('span', { class: 't-icon', html: app.icon }),
+        el('span', { class: 't-title', text: app.name }),
+        el('button', { class: 'tbtn', 'aria-label': '最小化', html: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 6h8"/></svg>', onclick: () => this.minimize(win) }),
+        el('button', { class: 'tbtn', 'aria-label': '最大化', html: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="8" height="8" rx="1"/></svg>', onclick: () => this.toggleMax(win) }),
+        el('button', { class: 'tbtn close', 'aria-label': '閉じる', html: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>', onclick: () => this.close(win) })
+      ),
+      el('div', { class: 'win-body' }),
+      ...['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'].map(d => el('div', { class: 'rs rs-' + d, 'data-d': d }))
+    );
+    this.layer.append(winEl);
+    const win = {
+      id, appId, args, el: winEl,
+      bodyEl: winEl.querySelector('.win-body'),
+      titleEl: winEl.querySelector('.t-title'),
+      title: app.name,
+      rect: { x, y, w, h },
+      prevRect: null, min: false, max: narrow,
+      api: { onClose: [] }
+    };
+    this.windows.set(id, win);
+    this.applyRect(win);
+    if (win.max) winEl.classList.add('maxed');
+    this.wireWindow(win);
+    this.focus(win);
+    winEl.addEventListener('animationend', () => winEl.classList.remove('opening'), { once: true });
+    try { app.mount(win.bodyEl, win, args); } catch (err) {
+      win.bodyEl.append(el('div', { class: 'fempty', text: 'アプリの起動に失敗しました: ' + err.message }));
+      console.error(err);
+    }
+    Taskbar.render();
+    this.persist();
+    return win;
+  },
+  applyRect(w) {
+    const s = w.el.style;
+    s.left = w.rect.x + 'px';
+    s.top = w.rect.y + 'px';
+    s.width = w.rect.w + 'px';
+    s.height = w.rect.h + 'px';
+  },
+  setTitle(w, t) {
+    w.title = t;
+    w.titleEl.textContent = t;
+    w.el.setAttribute('aria-label', t);
+    Taskbar.render();
+  },
+  wireWindow(win) {
+    const { el: winEl } = win;
+    winEl.addEventListener('pointerdown', () => this.focus(win), true);
+    const tb = winEl.querySelector('.titlebar');
+    tb.addEventListener('dblclick', e => { if (!e.target.closest('.tbtn')) this.toggleMax(win); });
+    tb.addEventListener('pointerdown', e => {
+      if (e.target.closest('.tbtn') || win.max) return;
+      e.preventDefault();
+      const sx = e.clientX, sy = e.clientY, ox = win.rect.x, oy = win.rect.y;
+      tb.setPointerCapture(e.pointerId);
+      const move = ev => {
+        win.rect.x = clamp(ox + ev.clientX - sx, -(win.rect.w - 90), window.innerWidth - 70);
+        win.rect.y = clamp(oy + ev.clientY - sy, 0, window.innerHeight - 46 - 42);
+        this.applyRect(win);
+      };
+      const up = () => {
+        tb.removeEventListener('pointermove', move);
+        tb.removeEventListener('pointerup', up);
+        tb.removeEventListener('pointercancel', up);
+        this.persist();
+      };
+      tb.addEventListener('pointermove', move);
+      tb.addEventListener('pointerup', up);
+      tb.addEventListener('pointercancel', up);
+    });
+    for (const hd of winEl.querySelectorAll('.rs')) {
+      hd.addEventListener('pointerdown', e => {
+        if (win.max) return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.focus(win);
+        const d = hd.dataset.d, sx = e.clientX, sy = e.clientY, r = { ...win.rect };
+        hd.setPointerCapture(e.pointerId);
+        const move = ev => {
+          const dx = ev.clientX - sx, dy = ev.clientY - sy;
+          let { x, y, w, h } = r;
+          if (d.includes('e')) w = r.w + dx;
+          if (d.includes('s')) h = r.h + dy;
+          if (d.includes('w')) { w = r.w - dx; x = r.x + dx; }
+          if (d.includes('n')) { h = r.h - dy; y = r.y + dy; }
+          if (w < 280) { if (d.includes('w')) x -= 280 - w; w = 280; }
+          if (h < 170) { if (d.includes('n')) y -= 170 - h; h = 170; }
+          win.rect = { x, y, w, h };
+          this.applyRect(win);
+        };
+        const up = () => {
+          hd.removeEventListener('pointermove', move);
+          hd.removeEventListener('pointerup', up);
+          hd.removeEventListener('pointercancel', up);
+          this.persist();
+        };
+        hd.addEventListener('pointermove', move);
+        hd.addEventListener('pointerup', up);
+        hd.addEventListener('pointercancel', up);
+      });
+    }
+  },
+  focus(win) {
+    if (win.min) this.unminimize(win);
+    this.focusedId = win.id;
+    win.el.style.zIndex = ++this.zTop;
+    for (const w of this.windows.values()) w.el.classList.toggle('focused', w.id === win.id);
+    Taskbar.render();
+  },
+  minimize(win) {
+    if (win.min) return;
+    win.min = true;
+    win.el.classList.add('minned');
+    setTimeout(() => { if (win.min) win.el.style.display = 'none'; }, 170);
+    if (this.focusedId === win.id) {
+      const next = [...this.windows.values()].filter(w => !w.min)
+        .sort((a, b) => (+b.el.style.zIndex || 0) - (+a.el.style.zIndex || 0))[0];
+      if (next) this.focus(next);
+    }
+    Taskbar.render();
+    this.persist();
+  },
+  unminimize(win) {
+    win.min = false;
+    win.el.style.display = '';
+    requestAnimationFrame(() => requestAnimationFrame(() => win.el.classList.remove('minned')));
+    Taskbar.render();
+  },
+  toggleMax(win) {
+    if (win.max) {
+      win.max = false;
+      if (win.prevRect) win.rect = win.prevRect;
+      win.el.classList.remove('maxed');
+    } else {
+      win.max = true;
+      win.prevRect = { ...win.rect };
+      win.el.classList.add('maxed');
+    }
+    this.focus(win);
+    this.persist();
+  },
+  taskbarClick(win) {
+    if (win.min) this.focus(win);
+    else if (this.focusedId === win.id) this.minimize(win);
+    else this.focus(win);
+  },
+  close(win) {
+    for (const fn of win.api.onClose) { try { fn(); } catch (e) { console.error(e); } }
+    win.el.classList.add('closing');
+    setTimeout(() => win.el.remove(), 170);
+    this.windows.delete(win.id);
+    if (this.focusedId === win.id) {
+      this.focusedId = null;
+      const next = [...this.windows.values()].filter(w => !w.min)
+        .sort((a, b) => (+b.el.style.zIndex || 0) - (+a.el.style.zIndex || 0))[0];
+      if (next) this.focus(next);
+    }
+    Taskbar.render();
+    this.persist();
+  },
+  closeApp(appId) {
+    for (const w of [...this.windows.values()]) if (w.appId === appId) this.close(w);
+  },
+  closeAll() {
+    for (const w of [...this.windows.values()]) this.close(w);
+  },
+  cycle() {
+    const list = [...this.windows.values()].sort((a, b) => (+b.el.style.zIndex || 0) - (+a.el.style.zIndex || 0));
+    if (list.length > 1) this.focus(list[1]);
+    else if (list.length === 1) this.focus(list[0]);
+  },
+  persist: null,
+  persistNow() {
+    const windows = [...this.windows.values()].map(w => ({
+      appId: w.appId, args: w.args, title: w.title,
+      rect: w.rect, min: w.min, max: w.max, z: +w.el.style.zIndex || 10
+    }));
+    Store.set('session', { windows, seq: this.seq });
+  },
+  async restore() {
+    const s = await Store.get('session', null);
+    if (!s || !Array.isArray(s.windows)) return;
+    for (const rec of s.windows) {
+      if (!APPS[rec.appId]) continue;
+      const win = this.create(rec.appId, rec.args || {});
+      if (rec.rect && Number.isFinite(rec.rect.w) && !rec.max) { win.rect = rec.rect; this.applyRect(win); }
+      if (rec.max) { win.max = true; win.el.classList.add('maxed'); }
+      if (rec.title) this.setTitle(win, rec.title);
+      if (rec.min) { win.min = true; win.el.classList.add('minned'); win.el.style.display = 'none'; }
+    }
+    Taskbar.render();
+  }
+};
+WM.persist = debounce(() => WM.persistNow(), 500);
+
+const Notify = {
+  items: [],
+  unseen: 0,
+  async init() {
+    this.items = await Store.get('notifications', []);
+    if (!Array.isArray(this.items)) this.items = [];
+    this.render();
+  },
+  push(title, body = '', kind = 'info') {
+    this.items.unshift({ title, body, kind, time: Date.now() });
+    if (this.items.length > 30) this.items.length = 30;
+    Store.set('notifications', this.items);
+    this.render();
+    this.unseen++;
+    this.renderBadge();
+    const box = $('#toasts');
+    const t = el('div', { class: 'toast ' + (kind === 'err' ? 'err' : kind === 'ok' ? 'ok' : '') },
+      el('div', {}, el('b', { text: title }), body ? el('p', { text: body }) : null));
+    box.append(t);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, 4200);
+  },
+  renderBadge() {
+    const b = $('#bell-badge');
+    b.hidden = this.unseen === 0;
+    b.textContent = String(Math.min(9, this.unseen));
+  },
+  render() {
+    const list = $('#nc-list');
+    list.textContent = '';
+    if (!this.items.length) {
+      list.append(el('div', { class: 'nc-empty', text: '通知はありません' }));
+      return;
+    }
+    for (const n of this.items) {
+      list.append(el('div', { class: 'nc-item' },
+        el('b', { text: n.title }),
+        n.body ? el('p', { text: n.body }) : null,
+        el('time', { text: new Date(n.time).toLocaleString('ja-JP') })));
+    }
+  },
+  clear() {
+    this.items = [];
+    this.unseen = 0;
+    Store.set('notifications', []);
+    this.render();
+    this.renderBadge();
+  }
+};
+
+function confirmDialog(title, msg, { okLabel = 'OK', danger = false } = {}) {
+  return new Promise(res => {
+    let done = null;
+    const veil = el('div', { class: 'modal-veil' },
+      el('div', { class: 'modal', role: 'alertdialog', 'aria-modal': 'true' },
+        el('h3', { text: title }),
+        el('p', { text: msg }),
+        el('div', { class: 'modal-actions' },
+          el('button', { class: 'btn', text: 'キャンセル', onclick: () => finish(false) }),
+          el('button', { class: 'btn ' + (danger ? 'danger' : 'primary'), text: okLabel, onclick: () => finish(true) }))));
+    const finish = v => {
+      if (done) return;
+      done = true;
+      veil.remove();
+      document.removeEventListener('keydown', onKey);
+      res(v);
+    };
+    const onKey = e => { if (e.key === 'Escape') finish(false); };
+    document.addEventListener('keydown', onKey);
+    veil.addEventListener('pointerdown', e => { if (e.target === veil) finish(false); });
+    document.body.append(veil);
+  });
+}
+
+function evalExpr(src, { deg = false } = {}) {
+  const s = String(src).replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
+  let i = 0;
+  const ws = () => { while (s[i] === ' ') i++; };
+  function expr() {
+    let v = term();
+    for (;;) {
+      ws();
+      if (s[i] === '+' || s[i] === '-') { const op = s[i++]; const r = term(); v = op === '+' ? v + r : v - r; }
+      else return v;
+    }
+  }
+  function term() {
+    let v = unary();
+    for (;;) {
+      ws();
+      if (s[i] === '*' || s[i] === '/' || s[i] === '%') {
+        const op = s[i++];
+        const r = unary();
+        v = op === '*' ? v * r : op === '/' ? v / r : v % r;
+      } else return v;
+    }
+  }
+  function unary() {
+    ws();
+    if (s[i] === '-') { i++; return -unary(); }
+    if (s[i] === '+') { i++; return unary(); }
+    return power();
+  }
+  function power() {
+    const b = atom();
+    ws();
+    if (s[i] === '^') { i++; return Math.pow(b, unary()); }
+    return b;
+  }
+  function atom() {
+    ws();
+    if (s[i] === '(') {
+      i++;
+      const v = expr();
+      ws();
+      if (s[i] !== ')') throw new Error('閉じ括弧がありません');
+      i++;
+      return v;
+    }
+    const fn = /^(sin|cos|tan|asin|acos|atan|sqrt|abs|log|ln)\s*\(/i.exec(s.slice(i));
+    if (fn) {
+      i += fn[0].length;
+      const v = expr();
+      ws();
+      if (s[i] !== ')') throw new Error('閉じ括弧がありません');
+      i++;
+      const name = fn[1].toLowerCase();
+      const a = deg && ['sin', 'cos', 'tan'].includes(name) ? v * Math.PI / 180 : v;
+      switch (name) {
+        case 'sin': return Math.sin(a);
+        case 'cos': return Math.cos(a);
+        case 'tan': return Math.tan(a);
+        case 'asin': return Math.asin(v);
+        case 'acos': return Math.acos(v);
+        case 'atan': return Math.atan(v);
+        case 'sqrt': return Math.sqrt(v);
+        case 'abs': return Math.abs(v);
+        case 'log': return Math.log10(v);
+        case 'ln': return Math.log(v);
+      }
+    }
+    const num = /^(\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(s.slice(i));
+    if (num) { i += num[0].length; return parseFloat(num[0]); }
+    if (/^pi/i.test(s.slice(i))) { i += 2; return Math.PI; }
+    if (/^e(?![a-z0-9_])/i.test(s.slice(i))) { i++; return Math.E; }
+    throw new Error('予期しない文字: ' + (s[i] || '終端'));
+  }
+  const v = expr();
+  ws();
+  if (i < s.length) throw new Error('予期しない文字: ' + s[i]);
+  if (!Number.isFinite(v)) throw new Error('計算できません');
+  return v;
+}
+
+const LANG_RULES = {
+  javascript: [
+    [/\/\*[\s\S]*?\*\/|\/\/[^\n]*/y, 'tok-com'],
+    [/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/y, 'tok-str'],
+    [/\b(?:const|let|var|function|return|if|else|for|while|of|in|new|class|extends|import|from|export|default|try|catch|finally|throw|switch|case|break|continue|typeof|instanceof|await|async|yield|delete|void|this|super|do)\b/y, 'tok-kw'],
+    [/\b(?:true|false|null|undefined|NaN|Infinity)\b/y, 'tok-lit'],
+    [/\b0[xX][0-9a-fA-F]+|\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/y, 'tok-num']
+  ],
+  css: [
+    [/\/\*[\s\S]*?\*\//y, 'tok-com'],
+    [/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/y, 'tok-str'],
+    [/@[\w-]+/y, 'tok-kw'],
+    [/[-\w]+(?=\s*:)/y, 'tok-attr'],
+    [/#[0-9a-fA-F]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw|s|ms|deg)?\b/y, 'tok-num']
+  ],
+  html: [
+    [/<!--[\s\S]*?-->/y, 'tok-com'],
+    [/<\/?[a-zA-Z][^>]*>/y, 'tok-tag'],
+    [/"(?:[^"\\\n]|\\.)*"/y, 'tok-str']
+  ],
+  md: [
+    [/^#{1,6}[^\n]*/my, 'tok-head'],
+    [/```[\s\S]*?```|`[^`\n]*`/y, 'tok-str'],
+    [/\*\*[^*\n]+\*\*/y, 'tok-bold'],
+    [/\[[^\]\n]*\]\([^)\n]*\)/y, 'tok-attr'],
+    [/^[-*+] \[[ x]\]/my, 'tok-kw']
+  ]
+};
+
+function detectLang(name) {
+  const ext = (String(name).split('.').pop() || '').toLowerCase();
+  if (ext === 'js' || ext === 'mjs' || ext === 'json') return 'javascript';
+  if (ext === 'css') return 'css';
+  if (ext === 'html' || ext === 'htm' || ext === 'xml' || ext === 'svg') return 'html';
+  if (ext === 'md' || ext === 'markdown') return 'md';
+  return null;
+}
+
+function highlight(code, lang) {
+  if (!lang) return esc(code);
+  const rules = LANG_RULES[lang];
+  let out = '', pos = 0, plain = '';
+  const flush = () => { if (plain) { out += esc(plain); plain = ''; } };
+  while (pos < code.length) {
+    let matched = false;
+    for (const [re, cls] of rules) {
+      re.lastIndex = pos;
+      const m = re.exec(code);
+      if (m && m.index === pos && m[0].length) {
+        flush();
+        out += `<span class="${cls}">${esc(m[0])}</span>`;
+        pos += m[0].length;
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) { plain += code[pos]; pos++; }
+  }
+  flush();
+  return out;
+}
+
+function mountFiles(body, win, args) {
+  let cwd = args.nodeId && FS.get(args.nodeId)?.type === 'dir' ? args.nodeId : 'desktop';
+  const history = [cwd];
+  let hIdx = 0;
+  let sel = null;
+  let query = '';
+  let clip = null;
+  const bar = el('div', { class: 'appbar' });
+  const btnBack = el('button', { class: 'btn small', text: '←', title: '戻る', 'aria-label': '戻る' });
+  const btnUp = el('button', { class: 'btn small', text: '↑', title: '上へ', 'aria-label': '上へ' });
+  const crumbs = el('nav', { class: 'crumbs', 'aria-label': 'パス' });
+  const search = el('input', { class: 'search-input', type: 'search', placeholder: '検索 (/で全体検索)', 'aria-label': '検索' });
+  bar.append(btnBack, btnUp, crumbs, search);
+  const actions = el('div', { class: 'appbar' });
+  const bNewDir = el('button', { class: 'btn small', text: '＋ フォルダ' });
+  const bNewFile = el('button', { class: 'btn small', text: '＋ ファイル' });
+  const bRename = el('button', { class: 'btn small', text: '名前変更' });
+  const bDelete = el('button', { class: 'btn small danger', text: '削除' });
+  const bCut = el('button', { class: 'btn small', text: '切り取り' });
+  const bCopy = el('button', { class: 'btn small', text: 'コピー' });
+  const bPaste = el('button', { class: 'btn small', text: '貼り付け' });
+  actions.append(bNewDir, bNewFile, bRename, bDelete, bCut, bCopy, bPaste);
+  const scroll = el('div', { class: 'fscroll' });
+  const grid = el('div', { class: 'fgrid', role: 'listbox', 'aria-label': 'ファイル一覧' });
+  scroll.append(grid);
+  const status = el('div', { class: 'statusbar' });
+  body.append(bar, actions, scroll, status);
+
+  const updateButtons = () => {
+    const dis = !sel || !FS.get(sel);
+    bRename.disabled = dis;
+    bDelete.disabled = dis;
+    bCut.disabled = dis;
+    bCopy.disabled = dis;
+    bPaste.disabled = !clip;
+  };
+  const navTo = (id, push = true) => {
+    const n = FS.get(id);
+    if (!n || n.type !== 'dir') return;
+    cwd = id;
+    sel = null;
+    query = '';
+    search.value = '';
+    if (push) { history.splice(hIdx + 1); history.push(id); hIdx = history.length - 1; }
+    WM.setTitle(win, 'ファイル — ' + (FS.pathOf(id) === '/' ? 'LUMEN' : FS.pathOf(id).split('/').pop()));
+    render();
+  };
+  const startRename = (node, label) => {
+    label.textContent = '';
+    const input = el('input', { value: node.name, 'aria-label': '新しい名前' });
+    label.append(input);
+    input.focus();
+    input.select();
+    let finished = false;
+    const commit = () => {
+      if (finished) return;
+      finished = true;
+      const v = input.value.trim();
+      if (v && v !== node.name) FS.rename(node.id, v);
+      render();
+    };
+    input.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') commit();
+      if (e.key === 'Escape') { finished = true; render(); }
+    });
+    input.addEventListener('blur', commit);
+    input.addEventListener('click', e => e.stopPropagation());
+    input.addEventListener('dblclick', e => e.stopPropagation());
+  };
+  const item = node => {
+    const icon = node.type === 'dir' ? ICON.folder : ICON.file;
+    const label = el('span', { class: 'fname', text: node.name });
+    const t = el('div', {
+      class: 'fitem' + (node.type === 'dir' ? ' dir' : '') + (sel === node.id ? ' sel' : ''),
+      role: 'option', tabindex: '0', draggable: 'true', 'data-id': node.id, 'aria-selected': String(sel === node.id)
+    }, el('span', { class: 'ficon', html: icon }), label,
+      node.type === 'file' ? el('span', { class: 'fmeta', text: fmtBytes((node.content || '').length) }) : null);
+    t.addEventListener('click', () => {
+      sel = node.id;
+      updateButtons();
+      grid.querySelectorAll('.fitem').forEach(x => x.classList.toggle('sel', x.dataset.id === node.id));
+    });
+    t.addEventListener('dblclick', () => {
+      if (node.type === 'dir') navTo(node.id);
+      else WM.open('editor', { nodeId: node.id });
+    });
+    t.addEventListener('keydown', e => {
+      if (e.key === 'Enter') t.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      if (e.key === 'F2') { e.preventDefault(); startRename(node, label); }
+    });
+    t.addEventListener('dragstart', e => {
+      e.dataTransfer.setData('text/lumen-node', node.id);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    t.addEventListener('dragover', e => { if (node.type === 'dir') { e.preventDefault(); t.classList.add('drop'); } });
+    t.addEventListener('dragleave', () => t.classList.remove('drop'));
+    t.addEventListener('drop', e => {
+      t.classList.remove('drop');
+      const id = e.dataTransfer.getData('text/lumen-node');
+      if (id && node.type === 'dir' && id !== node.id && FS.move(id, node.id)) {
+        Notify.push('移動', '移動しました', 'ok');
+      }
+    });
+    return t;
+  };
+  const render = () => {
+    const cur = FS.get(cwd);
+    if (!cur) { cwd = 'root'; return render(); }
+    crumbs.textContent = '';
+    const parts = [];
+    let p = cur;
+    while (p) { parts.unshift(p); p = FS.get(p.parent); }
+    parts.forEach((n, idx) => {
+      if (idx) crumbs.append(el('span', { class: 'sep', text: '›' }));
+      crumbs.append(el('button', {
+        class: 'crumb' + (n.id === cwd ? ' cur' : ''),
+        text: n.id === 'root' ? 'LUMEN' : n.name,
+        onclick: () => navTo(n.id)
+      }));
+    });
+    btnBack.disabled = hIdx <= 0;
+    btnUp.disabled = !cur.parent;
+    grid.textContent = '';
+    if (query) {
+      const items = FS.searchAll(query);
+      grid.append(el('div', { class: 'fempty', style: 'grid-column:1/-1;padding:14px 0', text: `「${query}」の検索結果: ${items.length}件` }));
+      for (const n of items.slice(0, 100)) {
+        const it = item(n);
+        it.append(el('span', { class: 'fsearch-path', text: FS.pathOf(n.id) }));
+        grid.append(it);
+      }
+      status.textContent = '';
+      status.append(el('span', { text: `${items.length} 件の検索結果` }));
+    } else {
+      const items = FS.children(cwd);
+      if (!items.length) grid.append(el('div', { class: 'fempty', style: 'grid-column:1/-1', text: 'このフォルダは空です' }));
+      for (const n of items) grid.append(item(n));
+      status.textContent = '';
+      status.append(el('span', { text: `${items.length} 項目` }));
+      const st = FS.stats();
+      status.append(el('span', { text: `仮想ディスク: ${st.files} ファイル / ${st.dirs} フォルダ / ${fmtBytes(st.bytes)}` }));
+    }
+    updateButtons();
+  };
+  scroll.addEventListener('dragover', e => { if (!e.target.closest('.fitem')) e.preventDefault(); });
+  scroll.addEventListener('drop', e => {
+    if (e.target.closest('.fitem')) return;
+    const id = e.dataTransfer.getData('text/lumen-node');
+    if (id && id !== cwd) FS.move(id, cwd);
+  });
+  btnBack.addEventListener('click', () => { if (hIdx > 0) { hIdx--; navTo(history[hIdx], false); } });
+  btnUp.addEventListener('click', () => { if (cwd.parent) navTo(cwd.parent); });
+  search.addEventListener('input', debounce(() => { query = search.value.trim(); render(); }, 200));
+  bNewDir.addEventListener('click', () => {
+    const n = FS.create({ parent: cwd, name: '新しいフォルダ', type: 'dir' });
+    if (n) { sel = n.id; render(); }
+  });
+  bNewFile.addEventListener('click', () => {
+    const n = FS.create({ parent: cwd, name: '新規テキスト.txt', type: 'file', content: '' });
+    if (n) { sel = n.id; render(); }
+  });
+  bRename.addEventListener('click', () => {
+    const n = FS.get(sel);
+    if (!n) return;
+    const label = grid.querySelector(`.fitem[data-id="${n.id}"] .fname`);
+    if (label) startRename(n, label);
+  });
+  bDelete.addEventListener('click', async () => {
+    const n = FS.get(sel);
+    if (!n) return;
+    if (await confirmDialog('削除の確認', `「${n.name}」${n.type === 'dir' ? 'と中身すべて' : ''}を削除しますか？`, { okLabel: '削除', danger: true })) {
+      FS.remove(n.id);
+      sel = null;
+      Notify.push('削除', `「${n.name}」を削除しました`, 'ok');
+      render();
+    }
+  });
+  bCut.addEventListener('click', () => { if (sel && FS.get(sel)) { clip = { mode: 'cut', id: sel }; updateButtons(); } });
+  bCopy.addEventListener('click', () => { if (sel && FS.get(sel)) { clip = { mode: 'copy', id: sel }; updateButtons(); } });
+  bPaste.addEventListener('click', () => {
+    if (!clip) return;
+    const src = FS.get(clip.id);
+    if (!src) { clip = null; updateButtons(); return; }
+    if (clip.mode === 'cut') { FS.move(clip.id, cwd); clip = null; }
+    else FS.copy(clip.id, cwd);
+    updateButtons();
+    render();
+  });
+  const onFs = () => render();
+  Bus.on('fs', onFs);
+  win.api.onClose.push(() => Bus.off('fs', onFs));
+  if (args.select) sel = args.select;
+  WM.setTitle(win, 'ファイル — ' + (FS.pathOf(cwd) === '/' ? 'LUMEN' : FS.pathOf(cwd).split('/').pop()));
+  render();
+}
+
+function mountEditor(body, win, args) {
+  let node = args.nodeId ? FS.get(args.nodeId) : null;
+  if (!node || node.type !== 'file') node = FS.create({ parent: 'documents', name: '無題.txt', type: 'file', content: '' });
+  let dirty = false;
+  const bar = el('div', { class: 'appbar' });
+  const bOpen = el('button', { class: 'btn small', text: '開く' });
+  const bNew = el('button', { class: 'btn small', text: '新規' });
+  const bExport = el('button', { class: 'btn small', text: '書き出し' });
+  const nameEl = el('span', { class: 't-title', style: 'text-align:center', text: node.name });
+  bar.append(bOpen, bNew, nameEl, bExport);
+  const wrap = el('div', { class: 'ed-wrap' });
+  const hl = el('pre', { 'aria-hidden': 'true' });
+  const ta = el('textarea', { 'aria-label': 'テキスト編集', spellcheck: 'false' });
+  wrap.append(hl, ta);
+  const status = el('div', { class: 'statusbar' });
+  const langEl = el('span', { text: '—' });
+  const statEl = el('span', { text: '—' });
+  status.append(langEl, el('span', { class: 'spacer' }), statEl);
+  body.append(bar, wrap, status);
+
+  const setTitle = () => WM.setTitle(win, node.name + (dirty ? ' ＊' : ''));
+  const refresh = () => {
+    const lang = detectLang(node.name);
+    langEl.textContent = lang ? lang : 'plain text';
+    hl.innerHTML = highlight(ta.value, lang) + '\n';
+    hl.scrollTop = ta.scrollTop;
+    hl.scrollLeft = ta.scrollLeft;
+    statEl.textContent = `${ta.value.length} 文字${dirty ? ' / 未保存' : ' / 保存済み'}`;
+    setTitle();
+  };
+  const save = () => {
+    if (!FS.get(node.id)) return;
+    FS.setContent(node.id, ta.value);
+    dirty = false;
+    statEl.textContent = `保存済み ${new Date().toLocaleTimeString('ja-JP')} / ${ta.value.length} 文字`;
+    setTitle();
+  };
+  const autosave = debounce(save, 700);
+  ta.addEventListener('input', () => { dirty = true; refresh(); autosave(); });
+  ta.addEventListener('scroll', () => { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft; });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end');
+      ta.dispatchEvent(new Event('input'));
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      save();
+      Notify.push('保存', node.name, 'ok');
+    }
+  });
+  bExport.addEventListener('click', () => {
+    const blob = new Blob([ta.value], { type: 'text/plain' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: node.name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    Notify.push('書き出し', `${node.name} をダウンロードしました`, 'ok');
+  });
+  bNew.addEventListener('click', () => WM.open('editor', {}));
+  const openDlg = el('div', { class: 'ed-open', hidden: true });
+  const openSearch = el('input', { class: 'search-input', type: 'search', placeholder: 'ファイルを検索', 'aria-label': 'ファイル検索' });
+  const openList = el('div', { class: 'ed-open-list' });
+  openDlg.append(
+    el('div', { style: 'display:flex;gap:8px' },
+      openSearch,
+      el('button', { class: 'btn small', text: '閉じる', onclick: () => { openDlg.hidden = true; } })),
+    openList);
+  const renderOpenList = () => {
+    const q = openSearch.value.trim().toLowerCase();
+    openList.textContent = '';
+    const files = [...FS.nodes.values()]
+      .filter(n => n.type === 'file' && (!q || n.name.toLowerCase().includes(q)))
+      .sort((a, b) => FS.pathOf(a.id).localeCompare(FS.pathOf(b.id), 'ja'));
+    if (!files.length) openList.append(el('div', { class: 'fempty', text: 'ファイルがありません' }));
+    for (const f of files) {
+      openList.append(el('button', {
+        class: 'ed-open-item',
+        onclick: () => {
+          save();
+          node = f;
+          ta.value = f.content || '';
+          ta.disabled = false;
+          dirty = false;
+          refresh();
+          openDlg.hidden = true;
+        }
+      },
+        el('span', { class: 'ficon', html: ICON.file }),
+        el('span', { text: f.name }),
+        el('code', { text: FS.pathOf(f.id) })));
+    }
+  };
+  openSearch.addEventListener('input', renderOpenList);
+  bOpen.addEventListener('click', () => { openDlg.hidden = false; openSearch.value = ''; renderOpenList(); openSearch.focus(); });
+  body.append(openDlg);
+  const onFs = e => {
+    if (e.id === node.id && e.type === 'delete') {
+      Notify.push('ファイル削除', `開いていた「${node.name}」が削除されました`, 'err');
+      ta.disabled = true;
+      statEl.textContent = 'このファイルは削除されました';
+    }
+  };
+  Bus.on('fs', onFs);
+  win.api.onClose.push(() => {
+    Bus.off('fs', onFs);
+    if (dirty && FS.get(node.id)) save();
+  });
+  ta.value = node.content || '';
+  refresh();
+}
+
+function mountCalc(body, win) {
+  let expr = '';
+  let deg = false;
+  let hist = [];
+  const wrap = el('div', { style: 'display:flex;flex-direction:column;flex:1;min-height:0' });
+  const histBox = el('div', { class: 'calc-hist', 'aria-label': '計算履歴' });
+  const disp = el('div', { class: 'calc-disp' });
+  const exprEl = el('div', { class: 'calc-expr', text: ' ' });
+  const resEl = el('div', { class: 'calc-result', text: '0' });
+  disp.append(exprEl, resEl);
+  const fns = el('div', { class: 'calc-fns' });
+  const pad = el('div', { class: 'calc-pad' });
+  wrap.append(histBox, disp, fns, pad);
+  body.append(wrap);
+
+  const fmtNum = v => {
+    if (Number.isInteger(v) && Math.abs(v) < 1e15) return String(v);
+    if (v !== 0 && (Math.abs(v) >= 1e12 || Math.abs(v) < 1e-9)) return v.toExponential(6).replace(/\.?0+e/, 'e');
+    return String(Math.round(v * 1e10) / 1e10);
+  };
+  const renderHist = () => {
+    histBox.textContent = '';
+    if (!hist.length) {
+      histBox.append(el('div', { class: 'calc-hist-item', style: 'cursor:default', text: '履歴はまだありません' }));
+      return;
+    }
+    for (const h of [...hist].reverse()) {
+      histBox.append(el('button', { class: 'calc-hist-item', onclick: () => { expr = h.expr; render(); } },
+        el('span', { text: h.expr + ' =' }),
+        el('b', { text: h.result })));
+    }
+  };
+  const render = () => {
+    exprEl.textContent = expr || ' ';
+    if (expr) {
+      try { resEl.textContent = fmtNum(evalExpr(expr, { deg })); }
+      catch { resEl.textContent = '…'; }
+    } else resEl.textContent = '0';
+  };
+  const press = key => {
+    if (key === 'C') expr = '';
+    else if (key === 'BS') expr = expr.slice(0, -1);
+    else if (key === '=') {
+      if (!expr.trim()) return;
+      try {
+        const v = evalExpr(expr, { deg });
+        const result = fmtNum(v);
+        hist.push({ expr, result, time: Date.now() });
+        if (hist.length > 50) hist.shift();
+        Store.set('calc-history', hist);
+        expr = result;
+        renderHist();
+      } catch (err) {
+        resEl.textContent = 'エラー';
+        Notify.push('計算エラー', err.message, 'err');
+        return;
+      }
+    }
+    else expr += key;
+    render();
+  };
+  const keys = [
+    ['C', 'op'], ['(', 'op'], [')', 'op'], ['⌫', 'op'],
+    ['7', ''], ['8', ''], ['9', ''], ['÷', 'op'],
+    ['4', ''], ['5', ''], ['6', ''], ['×', 'op'],
+    ['1', ''], ['2', ''], ['3', ''], ['−', 'op'],
+    ['0', ''], ['.', ''], ['^', 'op'], ['+', 'op'],
+    ['=', 'eq', true]
+  ];
+  for (const [k, cls, span] of keys) {
+    pad.append(el('button', {
+      class: 'calc-btn ' + cls,
+      style: span ? 'grid-column:span 4' : '',
+      text: k,
+      'aria-label': k === '⌫' ? 'バックスペース' : k,
+      onclick: () => press(k === '⌫' ? 'BS' : k)
+    }));
+  }
+  for (const [label, ins] of [
+    ['sin(', 'sin('], ['cos(', 'cos('], ['tan(', 'tan('], ['√', 'sqrt('],
+    ['ln', 'ln('], ['log', 'log('], ['π', 'π'], ['e', 'e']
+  ]) {
+    fns.append(el('button', { class: 'calc-btn fn', text: label, onclick: () => { expr += ins; render(); } }));
+  }
+  const degBtn = el('button', { class: 'btn small', text: deg ? 'DEG' : 'RAD', title: '三角関数の角度単位を切り替え' });
+  degBtn.addEventListener('click', () => { deg = !deg; degBtn.textContent = deg ? 'DEG' : 'RAD'; render(); });
+  const histBtn = el('button', { class: 'btn small danger', text: '履歴削除' });
+  histBtn.addEventListener('click', async () => {
+    if (hist.length && await confirmDialog('履歴の削除', '計算履歴をすべて削除しますか？', { okLabel: '削除', danger: true })) {
+      hist = [];
+      Store.set('calc-history', hist);
+      renderHist();
+    }
+  });
+  const status = el('div', { class: 'statusbar' });
+  status.append(degBtn, el('span', { class: 'spacer' }), histBtn);
+  wrap.append(status);
+  (async () => {
+    const saved = await Store.get('calc-history', []);
+    if (Array.isArray(saved)) hist = saved;
+    renderHist();
+  })();
+  const onKey = e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const map = { Enter: '=', '=': '=', Backspace: 'BS', Escape: 'C', '*': '×', '/': '÷', '-': '−' };
+    const k = map[e.key] ?? e.key;
+    if (/^[0-9.+()^]$/.test(k) || ['=', 'BS', 'C', '×', '÷', '−'].includes(k)) {
+      e.preventDefault();
+      press(k);
+    }
+  };
+  win.el.addEventListener('keydown', onKey);
+  win.api.onClose.push(() => win.el.removeEventListener('keydown', onKey));
+  renderHist();
+  render();
+}
+
+function mountTerminal(body, win) {
+  let cwd = 'root';
+  let hist = [];
+  let hIdx = -1;
+  let draft = '';
+  const term = el('div', { class: 'term', role: 'log', 'aria-label': 'ターミナル出力' });
+  const line = el('div', { class: 'term-line' });
+  const promptEl = el('span');
+  const input = el('input', { 'aria-label': 'コマンド入力', autocomplete: 'off', spellcheck: 'false' });
+  line.append(promptEl, input);
+  term.append(line);
+  body.append(term);
+  const scrollBottom = () => { term.scrollTop = term.scrollHeight; };
+  const prompt = () => {
+    promptEl.innerHTML = `<span class="p-cmd">guest@lumen</span>:<span class="p-path">${esc(FS.pathOf(cwd))}</span>$&nbsp;`;
+  };
+  const print = (html, cls = '') => {
+    const p = el('pre', { class: cls });
+    p.innerHTML = html;
+    term.insertBefore(p, line);
+    return p;
+  };
+  const printText = (text, cls = '') => print(esc(text), cls);
+  const tokens = raw => {
+    const out = [];
+    const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+    let m;
+    while ((m = re.exec(raw))) out.push(m[1] ?? m[2] ?? m[3]);
+    return out;
+  };
+  const resolveOrErr = p => {
+    if (!p) { printText('パスを指定してください', 't-err'); return null; }
+    const n = FS.resolvePath(cwd, p);
+    if (!n) { printText(`そのパスはありません: ${p}`, 't-err'); return null; }
+    return n;
+  };
+  const COMMANDS = {
+    help: { d: 'コマンド一覧を表示', fn() {
+      print(Object.entries(COMMANDS).map(([k, v]) => `  <span class="p-cmd">${esc(k.padEnd(10))}</span>${esc(v.d)}`).join('\n'));
+    } },
+    clear: { d: '画面を消去', fn() { term.querySelectorAll('pre').forEach(p => p.remove()); } },
+    pwd: { d: '現在のパスを表示', fn() { printText(FS.pathOf(cwd)); } },
+    ls: { d: '一覧表示 ls [-l] [path]', fn(a) {
+      const long = a[0] === '-l';
+      const target = long ? a[1] : a[0];
+      const n = target ? resolveOrErr(target) : FS.get(cwd);
+      if (!n) return;
+      if (n.type === 'file') { printText(n.name); return; }
+      const kids = FS.children(n.id);
+      if (!kids.length) { printText('(空)', 't-dim'); return; }
+      if (long) {
+        print(kids.map(k => `${k.type === 'dir' ? 'd' : '-'}  ${String(fmtBytes((k.content || '').length)).padStart(8)}  ${k.type === 'dir' ? `<span class="p-path">${esc(k.name)}/</span>` : esc(k.name)}`).join('\n'));
+      } else {
+        print(kids.map(k => k.type === 'dir' ? `<span class="p-path">${esc(k.name)}/</span>` : esc(k.name)).join('  '));
+      }
+    } },
+    cd: { d: '移動 cd [path]', fn(a) {
+      const n = a[0] ? resolveOrErr(a[0]) : FS.root;
+      if (!n) return;
+      if (n.type !== 'dir') { printText('ディレクトリではありません', 't-err'); return; }
+      cwd = n.id;
+      WM.setTitle(win, 'ターミナル — ' + (FS.pathOf(cwd) === '/' ? '/' : FS.pathOf(cwd).split('/').pop()));
+      prompt();
+    } },
+    cat: { d: 'ファイル内容を表示 cat <file...>', fn(a) {
+      if (!a.length) return printText('ファイルを指定してください', 't-err');
+      for (const p of a) {
+        const n = resolveOrErr(p);
+        if (!n) continue;
+        if (n.type === 'dir') { printText(`${p}: ディレクトリです`, 't-err'); continue; }
+        print(esc(n.content || '(空のファイル)'));
+      }
+    } },
+    mkdir: { d: 'フォルダ作成 mkdir <name...>', fn(a) {
+      if (!a.length) return printText('名前を指定してください', 't-err');
+      for (const name of a) FS.create({ parent: cwd, name, type: 'dir' });
+    } },
+    touch: { d: '空ファイル作成 touch <name...>', fn(a) {
+      if (!a.length) return printText('名前を指定してください', 't-err');
+      for (const name of a) {
+        const ex = FS.resolvePath(cwd, name);
+        if (ex) { FS.setContent(ex.id, ex.content || ''); continue; }
+        const dir = name.includes('/')
+          ? FS.resolvePath(cwd, name.split('/').slice(0, -1).join('/'))
+          : FS.get(cwd);
+        if (!dir || dir.type !== 'dir') { printText(`パスがありません: ${name}`, 't-err'); continue; }
+        FS.create({ parent: dir.id, name: name.split('/').pop(), type: 'file', content: '' });
+      }
+    } },
+    rm: { d: '削除 rm [-r] <path...>', fn(a) {
+      const rec = a[0] === '-r';
+      const paths = rec ? a.slice(1) : a;
+      if (!paths.length) return printText('パスを指定してください', 't-err');
+      for (const p of paths) {
+        const n = FS.resolvePath(cwd, p);
+        if (!n) { printText(`パスがありません: ${p}`, 't-err'); continue; }
+        if (n.id === 'root') { printText('ルートは削除できません', 't-err'); continue; }
+        if (n.type === 'dir' && !rec) { printText(`${p}: ディレクトリは rm -r で削除します`, 't-err'); continue; }
+        FS.remove(n.id);
+      }
+    } },
+    mv: { d: '移動/名前変更 mv <src> <dest>', fn(a) {
+      if (a.length < 2) return printText('mv <src> <dest>', 't-err');
+      const src = FS.resolvePath(cwd, a[0]);
+      if (!src) return printText(`パスがありません: ${a[0]}`, 't-err');
+      const dest = FS.resolvePath(cwd, a[1]);
+      if (dest && dest.type === 'dir') FS.move(src.id, dest.id);
+      else {
+        const dirPart = a[1].includes('/') ? a[1].split('/').slice(0, -1).join('/') : '.';
+        const parent = FS.resolvePath(cwd, dirPart);
+        if (!parent || parent.type !== 'dir') return printText(`パスがありません: ${a[1]}`, 't-err');
+        if (FS.move(src.id, parent.id)) FS.rename(src.id, a[1].split('/').pop());
+      }
+    } },
+    cp: { d: 'コピー cp <src> <destDir>', fn(a) {
+      if (a.length < 2) return printText('cp <src> <destDir>', 't-err');
+      const src = FS.resolvePath(cwd, a[0]);
+      const dest = FS.resolvePath(cwd, a[1]);
+      if (!src) return printText(`パスがありません: ${a[0]}`, 't-err');
+      if (!dest || dest.type !== 'dir') return printText('コピー先はディレクトリにしてください', 't-err');
+      FS.copy(src.id, dest.id);
+    } },
+    echo: { d: '文字列出力 echo text [> file]', fn(a, raw) {
+      const m = raw.match(/^(.*?)\s*(>>?)\s*(\S+)\s*$/);
+      if (m && (m[2] === '>' || m[2] === '>>')) {
+        const text = tokens(m[1]).join(' ').replace(/^"|"$/g, '');
+        const target = FS.resolvePath(cwd, m[3]);
+        if (target && target.type === 'dir') return printText('出力先がディレクトリです', 't-err');
+        if (target) {
+          FS.setContent(target.id, m[2] === '>>' ? (target.content ? target.content + '\n' : '') + text : text);
+        } else {
+          const dir = m[3].includes('/')
+            ? FS.resolvePath(cwd, m[3].split('/').slice(0, -1).join('/'))
+            : FS.get(cwd);
+          if (!dir || dir.type !== 'dir') return printText('パスがありません', 't-err');
+          FS.create({ parent: dir.id, name: m[3].split('/').pop(), type: 'file', content: text });
+        }
+        return;
+      }
+      printText(tokens(raw).join(' ').replace(/^"|"$/g, ''));
+    } },
+    open: { d: 'アプリ/ファイルを開く open <app|file>', fn(a) {
+      if (!a[0]) return printText('open files|editor|calc|terminal|settings', 't-err');
+      if (APPS[a[0]]) { WM.open(a[0]); printText(`${APPS[a[0]].name} を起動しました`, 't-ok'); return; }
+      const n = FS.resolvePath(cwd, a[0]);
+      if (!n) return printText(`パスがありません: ${a[0]}`, 't-err');
+      if (n.type === 'dir') WM.open('files', { nodeId: n.id });
+      else WM.open('editor', { nodeId: n.id });
+      printText('開きました', 't-ok');
+    } },
+    apps: { d: 'アプリ一覧', fn() {
+      print(Object.entries(APPS).map(([k, v]) => `  <span class="p-cmd">${esc(k.padEnd(10))}</span>${esc(v.name)}`).join('\n'));
+    } },
+    theme: { d: 'テーマ変更 theme <light|dark>', fn(a) {
+      if (a[0] !== 'light' && a[0] !== 'dark') return printText('theme light または theme dark', 't-err');
+      Settings.set('theme', a[0]);
+      printText(`テーマを ${a[0]} に変更しました`, 't-ok');
+    } },
+    notify: { d: '通知 notify <text...>', fn(a, raw) { Notify.push('ターミナル', tokens(raw).join(' ') || '通知です'); } },
+    date: { d: '日時を表示', fn() { printText(new Date().toString()); } },
+    whoami: { d: 'ユーザー名を表示', fn() { printText('guest'); } },
+    tree: { d: 'ツリー表示 tree [path]', fn(a) {
+      const root = a[0] ? FS.resolvePath(cwd, a[0]) : FS.get(cwd);
+      if (!root) return printText('パスがありません', 't-err');
+      const lines = [root.id === 'root' ? '<span class="p-path">/</span>' : `<span class="p-path">${esc(root.name)}/</span>`];
+      let count = 0;
+      const walk = (id, pre) => {
+        const kids = FS.children(id);
+        kids.forEach((k, i) => {
+          if (count > 120) return;
+          count++;
+          const last = i === kids.length - 1;
+          lines.push(esc(pre + (last ? '└─ ' : '├─ ')) + (k.type === 'dir' ? `<span class="p-path">${esc(k.name)}/</span>` : esc(k.name)));
+          if (k.type === 'dir') walk(k.id, pre + (last ? '   ' : '│  '));
+        });
+      };
+      walk(root.id, '');
+      print(lines.join('\n'));
+    } },
+    df: { d: 'ディスク統計を表示', fn() {
+      const s = FS.stats();
+      printText(`ノード総数: ${FS.nodes.size} / ファイル: ${s.files} / フォルダ: ${s.dirs} / 容量: ${fmtBytes(s.bytes)}`);
+    } },
+    history: { d: 'コマンド履歴を表示', fn() {
+      if (!hist.length) return printText('(履歴なし)', 't-dim');
+      print(hist.map((h, i) => `  ${String(i + 1).padStart(3)}  ${esc(h)}`).join('\n'));
+    } }
+  };
+  const run = raw => {
+    const trimmed = raw.trim();
+    print(promptEl.innerHTML + esc(raw));
+    if (!trimmed) { scrollBottom(); return; }
+    hist.push(trimmed);
+    if (hist.length > 100) hist.shift();
+    hIdx = -1;
+    draft = '';
+    Store.set('term-history', hist);
+    const parts = tokens(trimmed);
+    const cmd = parts[0];
+    const args2 = parts.slice(1);
+    const c = COMMANDS[cmd];
+    if (!c) printText(`コマンドが見つかりません: ${cmd}（help で一覧）`, 't-err');
+    else {
+      try { c.fn(args2, trimmed.slice(cmd.length).trim()); }
+      catch (err) { printText('エラー: ' + err.message, 't-err'); }
+    }
+    prompt();
+    scrollBottom();
+  };
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { const v = input.value; input.value = ''; run(v); }
+    else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!hist.length) return;
+      if (hIdx === -1) { draft = input.value; hIdx = hist.length - 1; }
+      else if (hIdx > 0) hIdx--;
+      input.value = hist[hIdx];
+    }
+    else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (hIdx === -1) return;
+      hIdx++;
+      if (hIdx >= hist.length) { hIdx = -1; input.value = draft; }
+      else input.value = hist[hIdx];
+    }
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      const parts = input.value.split(' ');
+      const last = parts[parts.length - 1];
+      const pool = parts.length === 1 ? Object.keys(COMMANDS) : FS.children(cwd).map(n => n.name);
+      const cand = pool.filter(x => x.startsWith(last));
+      if (cand.length === 1) {
+        const resolved = FS.resolvePath(cwd, cand[0]);
+        parts[parts.length - 1] = cand[0] + (resolved?.type === 'dir' ? '/' : '');
+        input.value = parts.join(' ');
+      } else if (cand.length > 1) {
+        printText(cand.join('  '), 't-dim');
+        scrollBottom();
+      }
+    }
+    else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); COMMANDS.clear.fn(); }
+  });
+  term.addEventListener('click', () => input.focus());
+  (async () => {
+    const saved = await Store.get('term-history', []);
+    if (Array.isArray(saved)) hist = saved;
+    printText('LUMEN OS terminal — lumen-sh 1.0', 't-dim');
+    printText('help でコマンド一覧を表示します。', 't-dim');
+    print('');
+    prompt();
+    scrollBottom();
+    setTimeout(() => input.focus(), 60);
+  })();
+  win.api.onClose.push(() => {});
+}
+
+function mountSettings(body, win) {
+  const scroll = el('div', { class: 'set-scroll' });
+  body.append(scroll);
+  const section = (title, ...kids) => {
+    scroll.append(el('section', { class: 'set-sec' }, el('h3', { text: title }), ...kids));
+  };
+  const seg = (options, cur, onPick) => {
+    const g = el('div', { class: 'seg', role: 'group' });
+    const render = () => {
+      g.textContent = '';
+      for (const [val, label] of options) {
+        g.append(el('button', { class: String(val) === String(cur()) ? 'cur' : '', text: label, onclick: () => { onPick(val); render(); } }));
+      }
+    };
+    render();
+    return g;
+  };
+  const wpGrid = el('div', { class: 'wp-grid' });
+  const renderWp = () => {
+    wpGrid.textContent = '';
+    for (const w of WALLPAPERS) {
+      wpGrid.append(el('button', {
+        class: 'wp-swatch' + (Settings.data.wallpaper === w.id ? ' cur' : ''),
+        style: 'background:' + w.css,
+        'aria-label': '壁紙: ' + w.name,
+        onclick: () => { Settings.set('wallpaper', w.id); renderWp(); }
+      }, el('span', { text: w.name })));
+    }
+  };
+  section('壁紙', wpGrid);
+  section('テーマ', el('div', { class: 'set-row' },
+    el('label', { text: 'テーマ' }),
+    seg([['light', 'ライト'], ['dark', 'ダーク']], () => Settings.data.theme, v => Settings.set('theme', v))));
+  section('フォント',
+    el('div', { class: 'set-row' },
+      el('label', { text: 'フォント' }),
+      seg([['sans', 'ゴシック'], ['serif', '明朝'], ['mono', '等幅']], () => Settings.data.font, v => Settings.set('font', v))),
+    el('div', { class: 'set-row' },
+      el('label', { text: 'サイズ' }),
+      seg([[14, '小'], [15, '中'], [17, '大']], () => Settings.data.fontSize, v => Settings.set('fontSize', Number(v)))));
+  const mkSwitch = (checked, onChange) => {
+    const sw = el('label', { class: 'switch' }, el('input', { type: 'checkbox' }), el('i'));
+    const cb = sw.querySelector('input');
+    cb.checked = checked;
+    cb.addEventListener('change', () => onChange(cb.checked));
+    return sw;
+  };
+  section('時計',
+    el('div', { class: 'set-row' }, el('label', { text: '24時間表示' }), mkSwitch(Settings.data.clock24, v => Settings.set('clock24', v))),
+    el('div', { class: 'set-row' }, el('label', { text: '秒を表示' }), mkSwitch(Settings.data.seconds, v => Settings.set('seconds', v))));
+  const appList = el('div');
+  const renderApps = () => {
+    appList.textContent = '';
+    for (const [id, app] of Object.entries(APPS)) {
+      const running = [...WM.windows.values()].filter(w => w.appId === id).length;
+      appList.append(el('div', { class: 'app-row' },
+        el('span', { class: 'glyph', html: app.icon }),
+        el('div', { class: 'grow' },
+          el('b', { text: app.name }),
+          el('small', { text: running ? `実行中: ${running} ウィンドウ` : '未実行' })),
+        el('button', { class: 'btn small', text: '起動', onclick: () => { WM.open(id); renderApps(); } }),
+        el('button', { class: 'btn small danger', text: 'すべて閉じる', disabled: !running, onclick: async () => {
+          if (await confirmDialog('終了の確認', `「${app.name}」のウィンドウをすべて閉じますか？`, { okLabel: '閉じる', danger: true })) {
+            WM.closeApp(id);
+            renderApps();
+          }
+        } })));
+    }
+  };
+  section('アプリ管理', appList);
+  const resetBtn = el('button', { class: 'btn danger', text: 'LUMEN OS のデータを初期化' });
+  resetBtn.addEventListener('click', async () => {
+    if (await confirmDialog('データ初期化', '仮想ファイル・設定・ウィンドウ状態・履歴をすべて削除し、初期状態に戻します。この操作は取り消せません。', { okLabel: '初期化する', danger: true })) {
+      WM.closeAll();
+      await Store.clear();
+      location.reload();
+    }
+  });
+  section('危険領域', resetBtn);
+  const iv = setInterval(renderApps, 1500);
+  win.api.onClose.push(() => clearInterval(iv));
+  renderApps();
+  renderWp();
+}
+
+const Desktop = {
+  build() {
+    const box = $('#desk-icons');
+    box.textContent = '';
+    const mk = (label, icon, onOpen) => {
+      const d = el('button', { class: 'dicon', tabindex: '0' },
+        el('span', { class: 'glyph', html: icon }),
+        el('span', { text: label }));
+      d.addEventListener('click', () => {
+        box.querySelectorAll('.dicon').forEach(x => x.classList.remove('sel'));
+        d.classList.add('sel');
+      });
+      d.addEventListener('dblclick', onOpen);
+      d.addEventListener('keydown', e => { if (e.key === 'Enter') onOpen(); });
+      return d;
+    };
+    for (const id of ['files', 'editor', 'terminal', 'calc', 'settings']) {
+      box.append(mk(APPS[id].name, APPS[id].icon, () => WM.open(id)));
+    }
+    for (const n of FS.children('desktop')) {
+      box.append(mk(n.name, n.type === 'dir' ? ICON.folder : ICON.file,
+        () => n.type === 'dir' ? WM.open('files', { nodeId: n.id }) : WM.open('editor', { nodeId: n.id })));
+    }
+  }
+};
+
+const Taskbar = {
+  render() {
+    const box = $('#tb-apps');
+    box.textContent = '';
+    for (const w of WM.windows.values()) {
+      const app = APPS[w.appId];
+      box.append(el('button', {
+        class: 'tb-btn' + (WM.focusedId === w.id && !w.min ? ' active' : ''),
+        title: w.title,
+        onclick: () => WM.taskbarClick(w)
+      }, el('span', { html: app.icon }), el('span', { text: w.title })));
+    }
+  },
+  bind() {
+    const sm = $('#startmenu');
+    const smBtn = $('#tb-start');
+    const nc = $('#notif-center');
+    const bell = $('#tb-bell');
+    const closePop = () => {
+      sm.classList.remove('open');
+      nc.classList.remove('open');
+      smBtn.classList.remove('on');
+      smBtn.setAttribute('aria-expanded', 'false');
+      bell.setAttribute('aria-expanded', 'false');
+    };
+    const smGrid = $('#sm-apps');
+    for (const [id, app] of Object.entries(APPS)) {
+      smGrid.append(el('button', { class: 'sm-app', role: 'menuitem', onclick: () => { WM.open(id); closePop(); } },
+        el('span', { class: 'glyph', html: app.icon }),
+        el('span', { text: app.name })));
+    }
+    smBtn.addEventListener('click', () => {
+      const open = !sm.classList.contains('open');
+      closePop();
+      if (open) { sm.classList.add('open'); smBtn.classList.add('on'); smBtn.setAttribute('aria-expanded', 'true'); }
+    });
+    bell.addEventListener('click', () => {
+      const open = !nc.classList.contains('open');
+      closePop();
+      if (open) {
+        nc.classList.add('open');
+        bell.setAttribute('aria-expanded', 'true');
+        Notify.unseen = 0;
+        Notify.renderBadge();
+      }
+    });
+    $('#nc-clear').addEventListener('click', () => Notify.clear());
+    $('#sm-closeall').addEventListener('click', async () => {
+      closePop();
+      if (WM.windows.size && await confirmDialog('すべて閉じる', '開いているすべてのウィンドウを閉じますか？', { okLabel: '閉じる', danger: true })) WM.closeAll();
+    });
+    $('#sm-reset').addEventListener('click', async () => {
+      closePop();
+      if (await confirmDialog('データ初期化', 'すべてのユーザーデータを削除し、初期状態に戻します。よろしいですか？', { okLabel: '初期化する', danger: true })) {
+        WM.closeAll();
+        await Store.clear();
+        location.reload();
+      }
+    });
+    document.addEventListener('pointerdown', e => {
+      if (!e.target.closest('#startmenu, #tb-start, #notif-center, #tb-bell')) closePop();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closePop();
+      if (e.altKey && e.key === 'Tab') { e.preventDefault(); WM.cycle(); }
+    });
+  }
+};
+
+const Clock = {
+  start() {
+    const box = $('#tb-clock');
+    const tick = () => {
+      const d = new Date();
+      const opt = { hour: '2-digit', minute: '2-digit', hour12: !Settings.data.clock24 };
+      if (Settings.data.seconds) opt.second = '2-digit';
+      box.textContent = '';
+      box.append(el('span', { text: d.toLocaleTimeString('ja-JP', opt) }));
+      box.append(el('small', { text: d.toLocaleDateString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }) }));
+    };
+    tick();
+    setInterval(tick, 1000);
+    Bus.on('clock', tick);
+    Bus.on('settings', tick);
+  }
+};
+
+async function boot() {
+  await Store.init();
+  await Settings.init();
+  await FS.init();
+  Notify.init();
+  WM.init();
+  Desktop.build();
+  Bus.on('fs', () => Desktop.build());
+  Taskbar.bind();
+  Clock.start();
+  await WM.restore();
+  Notify.push('LUMEN OS', 'ようこそ。デスクトップのアイコンをダブルクリックしてアプリを起動できます。');
+}
+
+boot().catch(err => {
+  console.error(err);
+  document.body.append(el('div', { class: 'fatal' },
+    el('div', {},
+      el('h1', { text: 'LUMEN OS の起動に失敗しました' }),
+      el('p', { text: err instanceof Error ? err.message : String(err) }))));
+});
+</script>
+</body>
+</html>
