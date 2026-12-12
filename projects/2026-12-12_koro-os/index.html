@@ -1,0 +1,2701 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KŌRO OS — Web Desktop Environment</title>
+  <meta name="description" content="IndexedDBによる永続化と仮想ファイルシステムを備えた、単一HTML完結型のWebデスクトップ環境（KŌRO OS）。ファイルマネージャー、テキストエディタ、関数電卓、仮想ターミナル、システム設定を搭載。" />
+  <meta name="keywords" content="Web OS, Desktop Environment, IndexedDB, VFS, Preact, Single HTML" />
+  <style>
+    /* === 1. CSS Variables & Themes === */
+    :root {
+      --bg-desktop: #EAE8E3;
+      --bg-surface: rgba(255, 255, 255, 0.88);
+      --bg-surface-solid: #FFFFFF;
+      --bg-surface-alt: #F4F3EF;
+      --bg-hover: rgba(24, 24, 27, 0.06);
+      --bg-active: rgba(217, 83, 47, 0.12);
+      --border-subtle: rgba(24, 24, 27, 0.11);
+      --border-strong: rgba(24, 24, 27, 0.22);
+      --text-primary: #18181B;
+      --text-secondary: #52525B;
+      --text-muted: #71717A;
+      --accent: #D9532F;
+      --accent-hover: #C04321;
+      --accent-ink: #FFFFFF;
+      --danger: #DC2626;
+      --success: #16A34A;
+      --warning: #D97706;
+      --shadow-win: 0 20px 50px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.08);
+      --shadow-win-inactive: 0 10px 26px rgba(0, 0, 0, 0.08), 0 1px 4px rgba(0, 0, 0, 0.05);
+      --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.18);
+      --radius-win: 14px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+      --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      --font-scale: 14px;
+      --taskbar-h: 54px;
+    }
+
+    [data-theme="dark"] {
+      --bg-desktop: #0D0F14;
+      --bg-surface: rgba(24, 27, 34, 0.88);
+      --bg-surface-solid: #181B22;
+      --bg-surface-alt: #111318;
+      --bg-hover: rgba(255, 255, 255, 0.08);
+      --bg-active: rgba(255, 107, 74, 0.18);
+      --border-subtle: rgba(255, 255, 255, 0.1);
+      --border-strong: rgba(255, 255, 255, 0.2);
+      --text-primary: #F4F4F5;
+      --text-secondary: #A1A1AA;
+      --text-muted: #71717A;
+      --accent: #FF6B4A;
+      --accent-hover: #FF8266;
+      --accent-ink: #111318;
+      --shadow-win: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.35);
+      --shadow-win-inactive: 0 10px 28px rgba(0, 0, 0, 0.35);
+      --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    [data-theme="forest"] {
+      --bg-desktop: #0B1411;
+      --bg-surface: rgba(20, 34, 29, 0.9);
+      --bg-surface-solid: #14221D;
+      --bg-surface-alt: #0E1915;
+      --bg-hover: rgba(232, 241, 236, 0.08);
+      --bg-active: rgba(52, 211, 153, 0.16);
+      --border-subtle: rgba(232, 241, 236, 0.11);
+      --border-strong: rgba(232, 241, 236, 0.22);
+      --text-primary: #ECFDF5;
+      --text-secondary: #A7F3D0;
+      --text-muted: #6EE7B7;
+      --accent: #34D399;
+      --accent-hover: #10B981;
+      --accent-ink: #06281E;
+      --shadow-win: 0 24px 60px rgba(0, 0, 0, 0.55);
+      --shadow-win-inactive: 0 10px 28px rgba(0, 0, 0, 0.35);
+      --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.55);
+    }
+
+    [data-theme="indigo"] {
+      --bg-desktop: #0B0F1A;
+      --bg-surface: rgba(21, 27, 43, 0.9);
+      --bg-surface-solid: #151B2B;
+      --bg-surface-alt: #0E1320;
+      --bg-hover: rgba(232, 237, 247, 0.08);
+      --bg-active: rgba(96, 165, 250, 0.18);
+      --border-subtle: rgba(232, 237, 247, 0.11);
+      --border-strong: rgba(232, 237, 247, 0.22);
+      --text-primary: #F0F4FC;
+      --text-secondary: #B4C2DC;
+      --text-muted: #7C8DB0;
+      --accent: #60A5FA;
+      --accent-hover: #3B82F6;
+      --accent-ink: #091326;
+      --shadow-win: 0 24px 60px rgba(0, 0, 0, 0.58);
+      --shadow-win-inactive: 0 10px 28px rgba(0, 0, 0, 0.38);
+      --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.58);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* === 2. Base Resets & Typography === */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      font-size: var(--font-scale);
+      color: var(--text-primary);
+      background: var(--bg-desktop);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: -100px;
+      left: 12px;
+      z-index: 99999;
+      background: var(--accent);
+      color: var(--accent-ink);
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .skip-link:focus {
+      top: 12px;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      padding: 0;
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-strong);
+      border-radius: 99px;
+    }
+
+    /* === 3. Desktop & Wallpaper === */
+    #app, .os-root {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .os-wallpaper {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .os-desktop-area {
+      position: absolute;
+      inset: 0 0 var(--taskbar-h) 0;
+      z-index: 1;
+      padding: clamp(14px, 2vw, 24px);
+      display: flex;
+      flex-direction: column;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 12px;
+    }
+
+    .desktop-icon {
+      width: 84px;
+      padding: 10px 6px;
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-primary);
+      text-align: center;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    .desktop-icon:hover {
+      background: var(--bg-surface);
+      backdrop-filter: blur(10px);
+    }
+    .desktop-icon.selected {
+      background: var(--bg-active);
+      outline: 1px solid var(--accent);
+    }
+    .desktop-icon-glyph {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      backdrop-filter: blur(12px);
+    }
+    .desktop-icon-label {
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.25;
+      word-break: break-word;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+      background: var(--bg-surface);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* === 4. Window System === */
+    .os-window {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-surface-solid);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-win);
+      box-shadow: var(--shadow-win-inactive);
+      overflow: hidden;
+      min-width: 280px;
+      min-height: 200px;
+      transition: box-shadow 0.18s ease, opacity 0.16s ease, transform 0.16s ease;
+    }
+    .os-window.focused {
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-win);
+    }
+    .os-window.maximized {
+      border-radius: 0;
+      border-left: none;
+      border-right: none;
+      border-top: none;
+    }
+    .os-window.minimized {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.94) translateY(20px);
+    }
+
+    .win-titlebar {
+      height: 40px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 14px;
+      background: var(--bg-surface-alt);
+      border-bottom: 1px solid var(--border-subtle);
+      cursor: grab;
+      touch-action: none;
+    }
+    .win-titlebar:active {
+      cursor: grabbing;
+    }
+    .win-title-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .win-title-icon {
+      width: 18px;
+      height: 18px;
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .win-title-text {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .win-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .win-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .win-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .win-btn.close:hover {
+      background: var(--danger);
+      color: #FFFFFF;
+    }
+
+    .win-body {
+      flex: 1;
+      min-height: 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: text;
+      background: var(--bg-surface-solid);
+    }
+
+    /* Resize Handles */
+    .resize-handle {
+      position: absolute;
+      z-index: 5;
+      touch-action: none;
+    }
+    .resize-n { top: -3px; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+    .resize-s { bottom: -3px; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+    .resize-w { left: -3px; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+    .resize-e { right: -3px; top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+    .resize-nw { top: -4px; left: -4px; width: 12px; height: 12px; cursor: nwse-resize; }
+    .resize-ne { top: -4px; right: -4px; width: 12px; height: 12px; cursor: nesw-resize; }
+    .resize-sw { bottom: -4px; left: -4px; width: 12px; height: 12px; cursor: nesw-resize; }
+    .resize-se { bottom: -4px; right: -4px; width: 12px; height: 12px; cursor: nwse-resize; }
+
+    /* === 5. Taskbar & Start Menu === */
+    .os-taskbar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: var(--taskbar-h);
+      z-index: 9000;
+      background: var(--bg-surface);
+      backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      gap: 8px;
+    }
+
+    .taskbar-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .start-btn {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .start-btn:hover {
+      background: var(--accent-hover);
+    }
+    .start-btn:active {
+      transform: scale(0.97);
+    }
+
+    .taskbar-windows {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      min-width: 0;
+      padding: 2px 0;
+    }
+
+    .taskbar-pill {
+      height: 34px;
+      max-width: 170px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: var(--bg-hover);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      flex-shrink: 0;
+      position: relative;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .taskbar-pill.active {
+      background: var(--bg-active);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .taskbar-pill.minimized {
+      opacity: 0.65;
+    }
+    .taskbar-pill-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .taskbar-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .tray-btn {
+      height: 34px;
+      min-width: 34px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: var(--text-secondary);
+      position: relative;
+    }
+    .tray-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-primary);
+    }
+    .tray-badge {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 10px;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+    }
+    .tray-clock {
+      padding: 0 10px;
+      text-align: right;
+      line-height: 1.15;
+    }
+    .tray-clock-time {
+      font-size: 12.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .tray-clock-date {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Start Menu Popover */
+    .start-menu {
+      position: absolute;
+      left: 10px;
+      bottom: calc(var(--taskbar-h) + 10px);
+      width: min(380px, calc(100vw - 20px));
+      max-height: calc(100vh - var(--taskbar-h) - 24px);
+      z-index: 9500;
+      background: var(--bg-surface);
+      backdrop-filter: blur(22px);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-win);
+      box-shadow: var(--shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .start-header {
+      padding: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .start-search {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-solid);
+      outline: none;
+    }
+    .start-body {
+      padding: 12px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .start-section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+    .start-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+      gap: 8px;
+    }
+    .start-app-card {
+      padding: 10px 8px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-solid);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+      text-align: center;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .start-app-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .start-app-name {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Notification Center & Toasts */
+    .toast-stack {
+      position: absolute;
+      right: 14px;
+      bottom: calc(var(--taskbar-h) + 14px);
+      z-index: 9600;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: min(320px, calc(100vw - 28px));
+      pointer-events: none;
+    }
+    .toast-card {
+      pointer-events: auto;
+      background: var(--bg-surface);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .toast-card.error { border-left-color: var(--danger); }
+    .toast-card.success { border-left-color: var(--success); }
+    .toast-card.warning { border-left-color: var(--warning); }
+
+    .notif-drawer {
+      position: absolute;
+      right: 10px;
+      bottom: calc(var(--taskbar-h) + 10px);
+      width: min(340px, calc(100vw - 20px));
+      max-height: min(440px, calc(100vh - var(--taskbar-h) - 24px));
+      z-index: 9500;
+      background: var(--bg-surface);
+      backdrop-filter: blur(22px);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-win);
+      box-shadow: var(--shadow-float);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* App Switcher (Alt+Tab) */
+    .switcher-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 9800;
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(6px);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .switcher-box {
+      background: var(--bg-surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-win);
+      padding: 16px;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      max-width: 90vw;
+    }
+    .switcher-item {
+      width: 110px;
+      padding: 12px 8px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+    .switcher-item.active {
+      border-color: var(--accent);
+      background: var(--bg-active);
+    }
+
+    /* === 6. Shared App UI Primitives === */
+    .app-toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-surface-alt);
+      flex-shrink: 0;
+    }
+    .btn {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-solid);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--bg-hover); }
+    .btn.primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .btn.primary:hover { background: var(--accent-hover); }
+    .btn.danger {
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.35);
+    }
+    .input {
+      height: 30px;
+      padding: 0 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-solid);
+      font-size: 12.5px;
+      min-width: 0;
+    }
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.42);
+      display: grid;
+      place-items: center;
+      padding: 14px;
+    }
+    .modal-card {
+      width: min(360px, 100%);
+      background: var(--bg-surface-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* === 7. App-Specific Styles === */
+    /* File Manager */
+    .fm-layout {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 165px 1fr;
+    }
+    .fm-sidebar {
+      border-right: 1px solid var(--border-subtle);
+      padding: 8px;
+      overflow-y: auto;
+      background: var(--bg-surface-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .fm-main {
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px;
+    }
+    .fm-item-row {
+      display: grid;
+      grid-template-columns: 24px 1fr auto auto;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .fm-item-row:hover { background: var(--bg-hover); }
+    .fm-item-row.selected {
+      background: var(--bg-active);
+      border-color: var(--accent);
+    }
+
+    /* Text Editor */
+    .ed-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      overflow: hidden;
+    }
+    .ed-pane {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: auto;
+    }
+    .ed-textarea {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      border: none;
+      resize: none;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      background: var(--bg-surface-solid);
+      color: var(--text-primary);
+      outline: none;
+    }
+    .ed-highlight {
+      flex: 1;
+      margin: 0;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: var(--bg-surface-alt);
+      border-left: 1px solid var(--border-subtle);
+    }
+    .tok-kw { color: #D9532F; font-weight: 600; }
+    .tok-str { color: #16A34A; }
+    .tok-com { color: var(--text-muted); font-style: italic; }
+    .tok-num { color: #2563EB; }
+    .tok-tag { color: #9333EA; }
+    [data-theme="dark"] .tok-kw, [data-theme="forest"] .tok-kw, [data-theme="indigo"] .tok-kw { color: #FB923C; }
+    [data-theme="dark"] .tok-str, [data-theme="forest"] .tok-str, [data-theme="indigo"] .tok-str { color: #4ADE80; }
+    [data-theme="dark"] .tok-num, [data-theme="forest"] .tok-num, [data-theme="indigo"] .tok-num { color: #60A5FA; }
+    [data-theme="dark"] .tok-tag, [data-theme="forest"] .tok-tag, [data-theme="indigo"] .tok-tag { color: #C084FC; }
+
+    /* Calculator */
+    .calc-wrap {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 165px;
+      overflow: hidden;
+    }
+    .calc-main {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .calc-display {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-alt);
+      border: 1px solid var(--border-subtle);
+      text-align: right;
+      font-family: var(--font-mono);
+    }
+    .calc-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+    }
+    .calc-key {
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-alt);
+      font-weight: 600;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      min-height: 34px;
+    }
+    .calc-key:hover { background: var(--bg-hover); }
+    .calc-key.op { color: var(--accent); }
+    .calc-key.eq {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    .calc-history {
+      border-left: 1px solid var(--border-subtle);
+      background: var(--bg-surface-alt);
+      padding: 8px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* Terminal */
+    .term-wrap {
+      flex: 1;
+      min-height: 0;
+      background: #0F1218;
+      color: #E4E7EC;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.5;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .term-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .term-input-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .term-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: inherit;
+      outline: none;
+      min-width: 0;
+    }
+
+    /* Settings */
+    .set-layout {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 155px 1fr;
+    }
+    .set-nav {
+      border-right: 1px solid var(--border-subtle);
+      background: var(--bg-surface-alt);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .set-content {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    /* Responsive Narrow Screens */
+    @media (max-width: 720px) {
+      .fm-layout, .set-layout, .calc-wrap {
+        grid-template-columns: 1fr;
+      }
+      .fm-sidebar, .set-nav {
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
+        flex-direction: row;
+        overflow-x: auto;
+        max-height: 52px;
+      }
+      .calc-history {
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+        max-height: 110px;
+      }
+      .tray-clock-date {
+        display: none;
+      }
+      .start-btn-label {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#desktop-root" class="skip-link">デスクトップへスキップ</a>
+  <div id="app"></div>
+
+  <script type="application/json" id="config">
+  {
+    "osName": "KŌRO OS",
+    "version": "2.4.0",
+    "kernel": "KōroWebKernel/1.0 (IndexedDB VFS)",
+    "apps": [
+      {
+        "id": "files",
+        "name": "ファイル",
+        "title": "ファイルマネージャー",
+        "icon": "folder",
+        "defaultSize": { "w": 660, "h": 440 },
+        "pinDesktop": true
+      },
+      {
+        "id": "editor",
+        "name": "エディタ",
+        "title": "テキストエディタ",
+        "icon": "fileText",
+        "defaultSize": { "w": 680, "h": 460 },
+        "pinDesktop": true
+      },
+      {
+        "id": "calc",
+        "name": "電卓",
+        "title": "関数電卓",
+        "icon": "calculator",
+        "defaultSize": { "w": 490, "h": 430 },
+        "pinDesktop": true
+      },
+      {
+        "id": "terminal",
+        "name": "ターミナル",
+        "title": "Kōro Terminal (ksh)",
+        "icon": "terminal",
+        "defaultSize": { "w": 600, "h": 390 },
+        "pinDesktop": true
+      },
+      {
+        "id": "settings",
+        "name": "設定",
+        "title": "システム設定",
+        "icon": "settings",
+        "defaultSize": { "w": 620, "h": 450 },
+        "pinDesktop": true
+      }
+    ],
+    "themes": [
+      { "id": "light", "label": "Kōro Light (生成り)" },
+      { "id": "dark", "label": "Kōro Dark (墨)" },
+      { "id": "forest", "label": "Kōro Forest (深緑)" },
+      { "id": "indigo", "label": "Kōro Indigo (藍)" }
+    ],
+    "wallpapers": [
+      { "id": "topo", "label": "等高線 (Topography)" },
+      { "id": "horizon", "label": "水平線 (Horizon)" },
+      { "id": "grid", "label": "製図グリッド (Drafting)" },
+      { "id": "aurora", "label": "オーロラ (Mesh)" },
+      { "id": "solid", "label": "マット単色 (Monolith)" }
+    ]
+  }
+  </script>
+
+  <script type="application/json" id="seed-data">
+  {
+    "settings": {
+      "theme": "light",
+      "wallpaper": "topo",
+      "fontFamily": "sans",
+      "fontSize": "14px",
+      "clock24h": true,
+      "clockSeconds": false
+    },
+    "vfs": [
+      { "id": "root", "parentId": null, "name": "", "type": "dir", "createdAt": 1700000000000, "updatedAt": 1700000000000 },
+      { "id": "home", "parentId": "root", "name": "home", "type": "dir", "createdAt": 1700000000000, "updatedAt": 1700000000000 },
+      { "id": "user", "parentId": "home", "name": "user", "type": "dir", "createdAt": 1700000000000, "updatedAt": 1700000000000 },
+      { "id": "docs", "parentId": "user", "name": "Documents", "type": "dir", "createdAt": 1700000000000, "updatedAt": 1700000000000 },
+      { "id": "projects", "parentId": "user", "name": "Projects", "type": "dir", "createdAt": 1700000000000, "updatedAt": 1700000000000 },
+      { "id": "notes", "parentId": "user", "name": "Notes", "type": "dir", "createdAt": 1700000000000, "updatedAt": 1700000000000 },
+      {
+        "id": "f_welcome",
+        "parentId": "docs",
+        "name": "welcome.md",
+        "type": "file",
+        "mime": "text/markdown",
+        "content": "# KŌRO OS へようこそ\n\nブラウザ上で完結する仮想デスクトップ環境です。\n\n## 主な操作\n- デスクトップアイコンまたは左下の「KŌRO」メニューからアプリを起動できます。\n- ウィンドウのドラッグ移動、8方向リサイズ、最大化・最小化に対応しています。\n- `Alt + Tab` で起動中のアプリを切り替えられます。\n- すべてのファイル・ウィンドウ配置・設定は IndexedDB に自動保存されます。\n",
+        "createdAt": 1700000000000,
+        "updatedAt": 1700000000000
+      },
+      {
+        "id": "f_app_js",
+        "parentId": "projects",
+        "name": "hello.js",
+        "type": "file",
+        "mime": "text/javascript",
+        "content": "// Kōro OS サンプルスクリプト\nfunction greetUser(name) {\n  const message = `こんにちは、${name} さん`;\n  return { ok: true, count: 42, message };\n}\n\nconsole.log(greetUser(\"Kōro\"));\n",
+        "createdAt": 1700000000000,
+        "updatedAt": 1700000000000
+      },
+      {
+        "id": "f_config_json",
+        "parentId": "projects",
+        "name": "manifest.json",
+        "type": "file",
+        "mime": "application/json",
+        "content": "{\n  \"project\": \"koro-web-os\",\n  \"version\": \"2.4.0\",\n  \"persistence\": \"IndexedDB\",\n  \"modules\": [\"files\", \"editor\", \"calc\", \"terminal\", \"settings\"]\n}\n",
+        "createdAt": 1700000000000,
+        "updatedAt": 1700000000000
+      },
+      {
+        "id": "f_todo",
+        "parentId": "notes",
+        "name": "memo.txt",
+        "type": "file",
+        "mime": "text/plain",
+        "content": "今日のメモ\n- ターミナルで `help` を実行してみる\n- ファイルマネージャーで新しいフォルダを作成する\n- 設定からテーマと壁紙を変更する\n",
+        "createdAt": 1700000000000,
+        "updatedAt": 1700000000000
+      }
+    ],
+    "windows": [
+      {
+        "winId": "win_init_1",
+        "appId": "files",
+        "title": "ファイルマネージャー",
+        "x": 46,
+        "y": 32,
+        "w": 640,
+        "h": 420,
+        "zIndex": 10,
+        "minimized": false,
+        "maximized": false,
+        "appState": { "currentDirId": "docs", "selectedId": "f_welcome" }
+      }
+    ],
+    "appData": {
+      "calcHistory": [],
+      "termHistory": ["help", "ls /home/user/Documents"]
+    }
+  }
+  </script>
+
+  <!-- === Module 1: Monochrome SVG Icons === -->
+  <script type="text/plain" id="mod-icons">
+    // Renders a uniform monochrome SVG icon by name.
+    const Icon = ({ name, size = 18 }) => {
+      const p = {
+        width: size,
+        height: size,
+        viewBox: "0 0 24 24",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": 1.85,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round"
+      };
+      switch (name) {
+        case "folder":
+          return html`<svg ...${p}><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
+        case "fileText":
+          return html`<svg ...${p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/></svg>`;
+        case "file":
+          return html`<svg ...${p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>`;
+        case "calculator":
+          return html`<svg ...${p}><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/><path d="M8 16h.01"/><path d="M12 16h.01"/><path d="M16 16h.01"/></svg>`;
+        case "terminal":
+          return html`<svg ...${p}><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3"/><path d="M12 15h5"/></svg>`;
+        case "settings":
+          return html`<svg ...${p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
+        case "bell":
+          return html`<svg ...${p}><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+        case "grid":
+          return html`<svg ...${p}><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`;
+        case "min":
+          return html`<svg ...${p}><path d="M5 12h14"/></svg>`;
+        case "max":
+          return html`<svg ...${p}><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`;
+        case "close":
+          return html`<svg ...${p}><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>`;
+        case "plus":
+          return html`<svg ...${p}><path d="M12 5v14"/><path d="M5 12h14"/></svg>`;
+        case "trash":
+          return html`<svg ...${p}><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>`;
+        case "edit":
+          return html`<svg ...${p}><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`;
+        case "move":
+          return html`<svg ...${p}><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>`;
+        case "search":
+          return html`<svg ...${p}><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>`;
+        case "download":
+          return html`<svg ...${p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>`;
+        case "upload":
+          return html`<svg ...${p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>`;
+        case "sun":
+          return html`<svg ...${p}><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
+        default:
+          return html`<svg ...${p}><circle cx="12" cy="12" r="8"/></svg>`;
+      }
+    };
+    return Icon;
+  </script>
+
+  <!-- === Module 2: IndexedDB Persistence Layer === -->
+  <script type="text/plain" id="mod-db">
+    // Provides IndexedDB load/save/clear operations with failure reporting.
+    const KoroDB = {
+      DB_NAME: "KoroOS_WebDB_v1",
+      STORE_NAME: "os_state",
+      KEY: "snapshot",
+
+      // Opens the IndexedDB database connection.
+      open() {
+        return new Promise((resolve, reject) => {
+          if (typeof indexedDB === "undefined") {
+            reject(new Error("IndexedDB はこのブラウザ環境で利用できません"));
+            return;
+          }
+          try {
+            let settled = false;
+            const timer = setTimeout(() => {
+              if (!settled) { settled = true; reject(new Error("IndexedDB タイムアウト")); }
+            }, 1500);
+            const req = indexedDB.open(this.DB_NAME, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(this.STORE_NAME)) {
+                db.createObjectStore(this.STORE_NAME);
+              }
+            };
+            req.onsuccess = () => { if (!settled) { settled = true; clearTimeout(timer); resolve(req.result); } };
+            req.onerror = () => { if (!settled) { settled = true; clearTimeout(timer); reject(req.error || new Error("IndexedDB オープンに失敗しました")); } };
+          } catch (err) {
+            reject(err);
+          }
+        });
+      },
+
+      // Loads the persisted OS snapshot from IndexedDB.
+      async load() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.STORE_NAME, "readonly");
+          const store = tx.objectStore(this.STORE_NAME);
+          const req = store.get(this.KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error || new Error("データ読み込みに失敗しました"));
+        });
+      },
+
+      // Saves the complete OS snapshot to IndexedDB.
+      async save(snapshot) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.STORE_NAME, "readwrite");
+          const store = tx.objectStore(this.STORE_NAME);
+          const req = store.put(snapshot, this.KEY);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error || new Error("IndexedDB への保存に失敗しました"));
+          req.onerror = () => reject(req.error || new Error("レコード書き込みに失敗しました"));
+        });
+      },
+
+      // Clears all persisted OS state from IndexedDB.
+      async clear() {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(this.STORE_NAME, "readwrite");
+          const req = tx.objectStore(this.STORE_NAME).delete(this.KEY);
+          tx.oncomplete = () => resolve(true);
+          req.onerror = () => reject(req.error || new Error("初期化に失敗しました"));
+        });
+      }
+    };
+    return KoroDB;
+  </script>
+
+  <!-- === Module 3: Virtual File System Helpers === -->
+  <script type="text/plain" id="mod-vfs">
+    // Provides pure helper operations for the Virtual File System array.
+    const VFS = {
+      // Generates a unique node ID.
+      uid() {
+        return "n_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+      },
+
+      // Returns full path string for a node ID.
+      getPath(nodes, id) {
+        if (!id || id === "root") return "/";
+        const map = new Map(nodes.map((n) => [n.id, n]));
+        const parts = [];
+        let cur = map.get(id);
+        let guard = 0;
+        while (cur && cur.parentId !== null && guard++ < 64) {
+          parts.unshift(cur.name);
+          cur = map.get(cur.parentId);
+        }
+        return "/" + parts.join("/");
+      },
+
+      // Resolves an absolute or relative path string to a VFS node.
+      resolvePath(nodes, cwdId, rawPath) {
+        if (!rawPath || rawPath === "/") return nodes.find((n) => n.id === "root") || null;
+        let parts = rawPath.split("/").filter(Boolean);
+        let cur = rawPath.startsWith("/") ? nodes.find((n) => n.id === "root") : nodes.find((n) => n.id === cwdId);
+        for (const part of parts) {
+          if (!cur) return null;
+          if (part === ".") continue;
+          if (part === "..") {
+            cur = cur.parentId ? nodes.find((n) => n.id === cur.parentId) : cur;
+          } else {
+            cur = nodes.find((n) => n.parentId === cur.id && n.name === part);
+          }
+        }
+        return cur || null;
+      },
+
+      // Returns direct children of a folder sorted dirs-first then alphabetically.
+      listChildren(nodes, dirId) {
+        return nodes
+          .filter((n) => n.parentId === dirId)
+          .sort((a, b) => {
+            if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
+            return a.name.localeCompare(b.name, "ja");
+          });
+      },
+
+      // Collects a node ID and all descendant IDs recursively.
+      collectSubtreeIds(nodes, targetId) {
+        const result = new Set([targetId]);
+        let added = true;
+        while (added) {
+          added = false;
+          for (const n of nodes) {
+            if (n.parentId && result.has(n.parentId) && !result.has(n.id)) {
+              result.add(n.id);
+              added = true;
+            }
+          }
+        }
+        return result;
+      },
+
+      // Infers MIME type from filename extension.
+      guessMime(name) {
+        const ext = (name.split(".").pop() || "").toLowerCase();
+        const map = {
+          js: "text/javascript",
+          ts: "text/javascript",
+          json: "application/json",
+          html: "text/html",
+          css: "text/css",
+          md: "text/markdown",
+          py: "text/x-python"
+        };
+        return map[ext] || "text/plain";
+      }
+    };
+    return VFS;
+  </script>
+
+  <!-- === Module 4: Lightweight Syntax Highlighter === -->
+  <script type="text/plain" id="mod-highlighter">
+    // Escapes HTML and highlights common code/markdown tokens safely.
+    const Highlighter = {
+      // Escapes raw text for safe HTML rendering.
+      esc(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      },
+
+      // Highlights source code into an array of Preact VNodes.
+      renderHighlighted(text, filename) {
+        const ext = (filename.split(".").pop() || "").toLowerCase();
+        const lines = String(text || "").split("\n");
+        const kwRegex = /\b(const|let|var|function|return|if|else|for|while|import|export|from|async|await|def|class|try|catch|true|false|null|undefined)\b/g;
+
+        return lines.map((line, idx) => {
+          if (ext === "md" && /^#{1,3}\s/.test(line)) {
+            return html`<div key=${idx}><span class="tok-kw">${line}</span></div>`;
+          }
+          if (/^\s*(\/\/|#)/.test(line)) {
+            return html`<div key=${idx}><span class="tok-com">${line}</span></div>`;
+          }
+          const tokens = [];
+          const regex = /(".*?"|'.*?'|`.*?`|\b\d+(?:\.\d+)?\b|<\/?[a-zA-Z0-9-]+>?|\b(?:const|let|var|function|return|if|else|for|while|import|export|from|async|await|def|class|try|catch|true|false|null|undefined)\b)/g;
+          let last = 0;
+          let match;
+          while ((match = regex.exec(line)) !== null) {
+            if (match.index > last) tokens.push(line.slice(last, match.index));
+            const val = match[0];
+            let cls = "tok-kw";
+            if (val.startsWith('"') || val.startsWith("'") || val.startsWith("`")) cls = "tok-str";
+            else if (/^\d/.test(val)) cls = "tok-num";
+            else if (val.startsWith("<")) cls = "tok-tag";
+            else if (!kwRegex.test(val)) cls = "tok-kw";
+            kwRegex.lastIndex = 0;
+            tokens.push(html`<span class=${cls}>${val}</span>`);
+            last = regex.lastIndex;
+          }
+          if (last < line.length) tokens.push(line.slice(last));
+          return html`<div key=${idx}>${tokens.length ? tokens : " "}</div>`;
+        });
+      }
+    };
+    return Highlighter;
+  </script>
+
+  <!-- === Module 5: File Manager App === -->
+  <script type="text/plain" id="mod-app-files">
+    // File Manager application with virtual folders, CRUD, move, search, and OS sharing.
+    const FileManagerApp = ({ win, os }) => {
+      const { useState, useMemo } = preactHooks;
+      const currentDirId = (win.appState && win.appState.currentDirId) || "user";
+      const [search, setSearch] = useState("");
+      const [modal, setModal] = useState(null);
+      const [inputVal, setInputVal] = useState("");
+      const [moveTargetDir, setMoveTargetDir] = useState("user");
+
+      // Updates this window's isolated directory state.
+      const setDir = (dirId) => os.updateWindowAppState(win.winId, { currentDirId: dirId, selectedId: null });
+
+      const selectedId = win.appState && win.appState.selectedId;
+      const setSelected = (id) => os.updateWindowAppState(win.winId, { selectedId: id });
+
+      const currentPath = VFS.getPath(os.vfs, currentDirId);
+      const allDirs = useMemo(() => os.vfs.filter((n) => n.type === "dir"), [os.vfs]);
+
+      const items = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (q) {
+          return os.vfs.filter(
+            (n) => n.id !== "root" && (n.name.toLowerCase().includes(q) || (n.content && n.content.toLowerCase().includes(q)))
+          );
+        }
+        return VFS.listChildren(os.vfs, currentDirId);
+      }, [os.vfs, currentDirId, search]);
+
+      const currentDirNode = os.vfs.find((n) => n.id === currentDirId);
+
+      // Opens a folder in place or launches Text Editor for files.
+      const openNode = (node) => {
+        if (node.type === "dir") {
+          setSearch("");
+          setDir(node.id);
+        } else {
+          os.launchApp("editor", { fileId: node.id });
+        }
+      };
+
+      // Handles modal confirmation for create, rename, move, or delete.
+      const submitModal = (e) => {
+        e.preventDefault();
+        if (!modal) return;
+        const name = inputVal.trim();
+        if (modal.type === "newFile" && name) {
+          os.vfsCreateNode(currentDirId, name, "file", "");
+        } else if (modal.type === "newDir" && name) {
+          os.vfsCreateNode(currentDirId, name, "dir", "");
+        } else if (modal.type === "rename" && name) {
+          os.vfsRenameNode(modal.node.id, name);
+        } else if (modal.type === "move") {
+          os.vfsMoveNode(modal.node.id, moveTargetDir);
+        } else if (modal.type === "delete") {
+          os.vfsDeleteNode(modal.node.id);
+        }
+        setModal(null);
+        setInputVal("");
+      };
+
+      // Imports a real file from the user's computer into the current VFS folder.
+      const handleUpload = (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          os.vfsCreateNode(currentDirId, file.name, "file", String(reader.result || ""));
+          os.notify("ファイルを取り込みました", file.name, "success");
+        };
+        reader.readAsText(file);
+        e.target.value = "";
+      };
+
+      const selectedNode = os.vfs.find((n) => n.id === selectedId);
+
+      return html`
+        <div style="display:flex;flex-direction:column;height:100%;position:relative;">
+          <div class="app-toolbar">
+            <button class="btn" disabled=${!currentDirNode || !currentDirNode.parentId} onClick=${() => currentDirNode && currentDirNode.parentId && setDir(currentDirNode.parentId)}>↑ 上へ</button>
+            <button class="btn primary" onClick=${() => { setInputVal("untitled.txt"); setModal({ type: "newFile" }); }}>
+              <${Icon} name="plus" size=${14} /> ファイル
+            </button>
+            <button class="btn" onClick=${() => { setInputVal("NewFolder"); setModal({ type: "newDir" }); }}>
+              <${Icon} name="folder" size=${14} /> フォルダ
+            </button>
+            <label class="btn" style="cursor:pointer;">
+              <${Icon} name="upload" size=${14} /> 取込
+              <input type="file" style="display:none" onChange=${handleUpload} />
+            </label>
+            <div style="flex:1;min-width:120px;display:flex;align-items:center;gap:4px;">
+              <input class="input" style="width:100%;" placeholder="名前・内容で検索..." value=${search} onInput=${(e) => setSearch(e.target.value)} />
+            </div>
+          </div>
+
+          <div style="padding:5px 12px;font-size:12px;color:var(--text-secondary);border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${search ? `検索結果: "${search}"` : currentPath}</span>
+            ${selectedNode && html`
+              <div style="display:flex;gap:4px;flex-shrink:0;">
+                <button class="btn" style="height:24px;padding:0 7px;font-size:11.5px;" onClick=${() => { setInputVal(selectedNode.name); setModal({ type: "rename", node: selectedNode }); }}>名前変更</button>
+                <button class="btn" style="height:24px;padding:0 7px;font-size:11.5px;" onClick=${() => { setMoveTargetDir(currentDirId); setModal({ type: "move", node: selectedNode }); }}>移動</button>
+                <button class="btn danger" style="height:24px;padding:0 7px;font-size:11.5px;" onClick=${() => setModal({ type: "delete", node: selectedNode })}>削除</button>
+              </div>
+            `}
+          </div>
+
+          <div class="fm-layout">
+            <div class="fm-sidebar">
+              ${allDirs.map((d) => html`
+                <button key=${d.id} class="btn" style=${`justify-content:flex-start;border-color:transparent;background:${d.id === currentDirId ? "var(--bg-active)" : "transparent"};font-weight:${d.id === currentDirId ? 700 : 500};`} onClick=${() => { setSearch(""); setDir(d.id); }}>
+                  <${Icon} name="folder" size=${14} />
+                  <span style="overflow:hidden;text-overflow:ellipsis;">${d.name || "/"}</span>
+                </button>
+              `)}
+            </div>
+            <div class="fm-main">
+              ${items.length === 0 ? html`<div style="padding:28px;text-align:center;color:var(--text-muted);font-size:13px;">項目がありません</div>` : items.map((item) => html`
+                <div key=${item.id} class=${`fm-item-row ${selectedId === item.id ? "selected" : ""}`} onClick=${() => setSelected(item.id)} onDblClick=${() => openNode(item)}>
+                  <span style="color:var(--accent);display:grid;place-items:center;"><${Icon} name=${item.type === "dir" ? "folder" : "fileText"} size=${16} /></span>
+                  <span style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${item.name}</span>
+                  <span style="font-size:11.5px;color:var(--text-muted);">${item.type === "dir" ? "フォルダ" : `${(item.content || "").length} B`}</span>
+                  <button class="btn" style="height:24px;padding:0 8px;font-size:11.5px;" onClick=${(e) => { e.stopPropagation(); openNode(item); }}>開く</button>
+                </div>
+              `)}
+            </div>
+          </div>
+
+          ${modal && html`
+            <div class="modal-backdrop" onClick=${() => setModal(null)}>
+              <form class="modal-card" onClick=${(e) => e.stopPropagation()} onSubmit=${submitModal}>
+                <div style="font-weight:700;font-size:14px;">
+                  ${modal.type === "newFile" ? "新規ファイル作成" : modal.type === "newDir" ? "新規フォルダ作成" : modal.type === "rename" ? "名前変更" : modal.type === "move" ? "移動先の選択" : "削除の確認"}
+                </div>
+                ${(modal.type === "newFile" || modal.type === "newDir" || modal.type === "rename") && html`
+                  <input class="input" autoFocus value=${inputVal} onInput=${(e) => setInputVal(e.target.value)} />
+                `}
+                ${modal.type === "move" && html`
+                  <select class="input" value=${moveTargetDir} onChange=${(e) => setMoveTargetDir(e.target.value)}>
+                    ${allDirs.map((d) => html`<option key=${d.id} value=${d.id}>${VFS.getPath(os.vfs, d.id)}</option>`)}
+                  </select>
+                `}
+                ${modal.type === "delete" && html`
+                  <div style="font-size:13px;color:var(--text-secondary);">「${modal.node.name}」を削除しますか？（フォルダの場合は中身も削除されます）</div>
+                `}
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                  <button type="button" class="btn" onClick=${() => setModal(null)}>キャンセル</button>
+                  <button type="submit" class=${`btn ${modal.type === "delete" ? "danger" : "primary"}`}>実行</button>
+                </div>
+              </form>
+            </div>
+          `}
+        </div>
+      `;
+    };
+    return FileManagerApp;
+  </script>
+
+  <!-- === Module 6: Text Editor App === -->
+  <script type="text/plain" id="mod-app-editor">
+    // Text Editor with VFS auto-save, file load/export, and syntax highlight preview.
+    const TextEditorApp = ({ win, os }) => {
+      const { useState, useEffect, useRef } = preactHooks;
+      const fileId = win.appState && win.appState.fileId;
+      const activeFile = os.vfs.find((n) => n.id === fileId && n.type === "file") || null;
+
+      const [draft, setDraft] = useState(activeFile ? activeFile.content || "" : "");
+      const [status, setStatus] = useState(activeFile ? "保存済み" : "未保存の新規バッファ");
+      const [viewMode, setViewMode] = useState("split");
+      const [pickerOpen, setPickerOpen] = useState(false);
+      const [saveAsOpen, setSaveAsOpen] = useState(false);
+      const [newName, setNewName] = useState("note.md");
+      const timerRef = useRef(null);
+
+      useEffect(() => {
+        if (activeFile) {
+          setDraft(activeFile.content || "");
+          setStatus("保存済み");
+        }
+      }, [fileId]);
+
+      // Schedules debounced auto-save when editing a VFS file.
+      const handleInput = (val) => {
+        setDraft(val);
+        if (!activeFile) {
+          setStatus("未保存（名前を付けて保存してください）");
+          return;
+        }
+        setStatus("編集中...");
+        clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => {
+          os.vfsUpdateFile(activeFile.id, val);
+          setStatus("自動保存済み");
+        }, 450);
+      };
+
+      // Exports current editor text as a downloadable file.
+      const exportLocal = () => {
+        const name = activeFile ? activeFile.name : "document.txt";
+        const blob = new Blob([draft], { type: "text/plain;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        a.click();
+        URL.revokeObjectURL(url);
+        os.notify("ファイルを書き出しました", name, "success");
+      };
+
+      // Imports a local file into the editor buffer.
+      const importLocal = (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || "");
+          const created = os.vfsCreateNode("docs", f.name, "file", text);
+          os.updateWindowAppState(win.winId, { fileId: created.id });
+          setDraft(text);
+          setStatus("読み込み完了");
+        };
+        reader.readAsText(f);
+        e.target.value = "";
+      };
+
+      const vfsFiles = os.vfs.filter((n) => n.type === "file");
+
+      return html`
+        <div style="display:flex;flex-direction:column;height:100%;position:relative;">
+          <div class="app-toolbar">
+            <button class="btn" onClick=${() => setPickerOpen(true)}>開く (VFS)</button>
+            <button class="btn primary" onClick=${() => {
+              if (activeFile) {
+                os.vfsUpdateFile(activeFile.id, draft);
+                setStatus("保存済み");
+              } else {
+                setSaveAsOpen(true);
+              }
+            }}>保存</button>
+            <button class="btn" onClick=${() => setSaveAsOpen(true)}>別名保存</button>
+            <label class="btn" style="cursor:pointer;">
+              読込<input type="file" style="display:none" onChange=${importLocal} />
+            </label>
+            <button class="btn" onClick=${exportLocal}><${Icon} name="download" size=${14} /> 書き出し</button>
+            <div style="margin-left:auto;display:flex;gap:4px;">
+              <button class=${`btn ${viewMode === "edit" ? "primary" : ""}`} onClick=${() => setViewMode("edit")}>編集</button>
+              <button class=${`btn ${viewMode === "split" ? "primary" : ""}`} onClick=${() => setViewMode("split")}>分割ハイライト</button>
+            </div>
+          </div>
+
+          <div class="ed-body">
+            <div class="ed-pane">
+              <textarea class="ed-textarea" value=${draft} onInput=${(e) => handleInput(e.target.value)} placeholder="ここにテキストやコードを入力..." spellcheck="false"></textarea>
+            </div>
+            ${viewMode === "split" && html`
+              <div class="ed-pane">
+                <pre class="ed-highlight">${Highlighter.renderHighlighted(draft, activeFile ? activeFile.name : "code.js")}</pre>
+              </div>
+            `}
+          </div>
+
+          <div style="padding:4px 12px;font-size:11.5px;color:var(--text-secondary);border-top:1px solid var(--border-subtle);background:var(--bg-surface-alt);display:flex;justify-content:space-between;">
+            <span>${activeFile ? VFS.getPath(os.vfs, activeFile.id) : "新規ファイル"} — ${status}</span>
+            <span>${draft.split("\n").length} 行 / ${draft.length} 文字</span>
+          </div>
+
+          ${pickerOpen && html`
+            <div class="modal-backdrop" onClick=${() => setPickerOpen(false)}>
+              <div class="modal-card" onClick=${(e) => e.stopPropagation()}>
+                <div style="font-weight:700;">VFS からファイルを開く</div>
+                <div style="max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;">
+                  ${vfsFiles.map((f) => html`
+                    <button key=${f.id} class="btn" style="justify-content:space-between;" onClick=${() => { os.updateWindowAppState(win.winId, { fileId: f.id }); setPickerOpen(false); }}>
+                      <span>${f.name}</span>
+                      <span style="font-size:11px;color:var(--text-muted);">${VFS.getPath(os.vfs, f.parentId)}</span>
+                    </button>
+                  `)}
+                </div>
+                <button class="btn" onClick=${() => setPickerOpen(false)}>閉じる</button>
+              </div>
+            </div>
+          `}
+
+          ${saveAsOpen && html`
+            <div class="modal-backdrop" onClick=${() => setSaveAsOpen(false)}>
+              <form class="modal-card" onClick=${(e) => e.stopPropagation()} onSubmit=${(e) => {
+                e.preventDefault();
+                if (!newName.trim()) return;
+                const node = os.vfsCreateNode("docs", newName.trim(), "file", draft);
+                os.updateWindowAppState(win.winId, { fileId: node.id });
+                setStatus("保存済み");
+                setSaveAsOpen(false);
+              }}>
+                <div style="font-weight:700;">/home/user/Documents に保存</div>
+                <input class="input" autoFocus value=${newName} onInput=${(e) => setNewName(e.target.value)} />
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                  <button type="button" class="btn" onClick=${() => setSaveAsOpen(false)}>キャンセル</button>
+                  <button type="submit" class="btn primary">保存</button>
+                </div>
+              </form>
+            </div>
+          `}
+        </div>
+      `;
+    };
+    return TextEditorApp;
+  </script>
+
+  <!-- === Module 7: Calculator App === -->
+  <script type="text/plain" id="mod-app-calc">
+    // Scientific Calculator with arithmetic, math functions, and persistent history.
+    const CalculatorApp = ({ os }) => {
+      const { useState } = preactHooks;
+      const [expr, setExpr] = useState("");
+      const [display, setDisplay] = useState("0");
+      const [degMode, setDegMode] = useState(true);
+      const history = (os.appData && os.appData.calcHistory) || [];
+
+      // Evaluates the mathematical expression safely without eval on arbitrary text.
+      const evaluate = () => {
+        if (!expr.trim()) return;
+        try {
+          let s = expr
+            .replace(/×/g, "*")
+            .replace(/÷/g, "/")
+            .replace(/π/g, "Math.PI")
+            .replace(/\be\b/g, "Math.E")
+            .replace(/√\(/g, "Math.sqrt(")
+            .replace(/\^/g, "**")
+            .replace(/ln\(/g, "Math.log(")
+            .replace(/log\(/g, "Math.log10(");
+
+          const toRad = degMode ? "*(Math.PI/180)" : "";
+          s = s
+            .replace(/sin\(([^)]+)\)/g, `Math.sin(($1)${toRad})`)
+            .replace(/cos\(([^)]+)\)/g, `Math.cos(($1)${toRad})`)
+            .replace(/tan\(([^)]+)\)/g, `Math.tan(($1)${toRad})`);
+
+          if (!/^[0-9+\-*/().,%\sMathPIEsqrtlogincota]+$/.test(s)) {
+            throw new Error("不正な式");
+          }
+          const res = Function(`"use strict"; return (${s});`)();
+          if (typeof res !== "number" || !Number.isFinite(res)) throw new Error("計算エラー");
+          const formatted = String(Math.round(res * 1e10) / 1e10);
+          setDisplay(formatted);
+          os.pushCalcHistory(expr, formatted);
+          setExpr(formatted);
+        } catch (err) {
+          setDisplay("Error");
+        }
+      };
+
+      const press = (val) => {
+        if (val === "C") { setExpr(""); setDisplay("0"); return; }
+        if (val === "⌫") { setExpr((p) => p.slice(0, -1)); return; }
+        if (val === "=") { evaluate(); return; }
+        if (val === "x²") { setExpr((p) => `(${p || display})^2`); return; }
+        setExpr((p) => p + val);
+      };
+
+      const keys = [
+        "sin(", "cos(", "tan(", "√(", "C",
+        "log(", "ln(", "(", ")", "⌫",
+        "π", "7", "8", "9", "÷",
+        "e", "4", "5", "6", "×",
+        "^", "1", "2", "3", "-",
+        "x²", "0", ".", "=", "+"
+      ];
+
+      return html`
+        <div class="calc-wrap">
+          <div class="calc-main">
+            <div class="calc-display">
+              <div style="font-size:11.5px;color:var(--text-muted);min-height:16px;overflow:hidden;text-overflow:ellipsis;">${expr || " "}</div>
+              <div style="font-size:24px;font-weight:700;overflow:hidden;text-overflow:ellipsis;">${display}</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <button class="btn" style="height:24px;font-size:11px;" onClick=${() => setDegMode(!degMode)}>角度単位: ${degMode ? "DEG" : "RAD"}</button>
+              <span style="font-size:11px;color:var(--text-muted);">関数電卓モード</span>
+            </div>
+            <div class="calc-grid">
+              ${keys.map((k) => html`
+                <button key=${k} class=${`calc-key ${["÷","×","-","+"].includes(k) ? "op" : k === "=" ? "eq" : ""}`} onClick=${() => press(k)}>${k}</button>
+              `)}
+            </div>
+          </div>
+          <div class="calc-history">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:700;color:var(--text-secondary);">
+              <span>計算履歴</span>
+              ${history.length > 0 && html`<button style="font-size:11px;color:var(--danger);" onClick=${() => os.clearCalcHistory()}>消去</button>`}
+            </div>
+            ${history.length === 0 ? html`<div style="font-size:11.5px;color:var(--text-muted);">履歴はありません</div>` : history.map((h, i) => html`
+              <button key=${i} style="text-align:right;padding:6px;border-radius:6px;background:var(--bg-surface-solid);border:1px solid var(--border-subtle);" onClick=${() => { setExpr(h.result); setDisplay(h.result); }}>
+                <div style="font-size:11px;color:var(--text-muted);">${h.expr}</div>
+                <div style="font-size:13px;font-weight:700;font-family:var(--font-mono);">= ${h.result}</div>
+              </button>
+            `)}
+          </div>
+        </div>
+      `;
+    };
+    return CalculatorApp;
+  </script>
+
+  <!-- === Module 8: Terminal App (Custom Safe Shell) === -->
+  <script type="text/plain" id="mod-app-terminal">
+    // Virtual Terminal implementing a custom safe command system over the VFS.
+    const TerminalApp = ({ win, os }) => {
+      const { useState, useRef, useEffect } = preactHooks;
+      const [cwdId, setCwdId] = useState("user");
+      const [lines, setLines] = useState([
+        "Kōro Virtual Shell (ksh) — 安全な仮想環境",
+        "コマンド一覧は `help` を入力してください。"
+      ]);
+      const [cmd, setCmd] = useState("");
+      const [histIdx, setHistIdx] = useState(-1);
+      const wrapRef = useRef(null);
+      const inputRef = useRef(null);
+
+      const history = (os.appData && os.appData.termHistory) || [];
+      const cwdPath = VFS.getPath(os.vfs, cwdId);
+
+      useEffect(() => {
+        if (wrapRef.current) wrapRef.current.scrollTop = wrapRef.current.scrollHeight;
+      }, [lines]);
+
+      // Executes a virtual shell command against the OS and VFS.
+      const runCommand = (raw) => {
+        const trimmed = raw.trim();
+        const promptLine = `user@koro:${cwdPath}$ ${raw}`;
+        if (!trimmed) {
+          setLines((p) => [...p, promptLine]);
+          return;
+        }
+        os.pushTermHistory(trimmed);
+        setHistIdx(-1);
+
+        const parts = trimmed.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
+        const op = parts[0];
+        const args = parts.slice(1).map((a) => a.replace(/^"|"$/g, ""));
+        const out = [];
+
+        if (op === "help") {
+          out.push(
+            "利用可能な仮想コマンド:",
+            "  help              ヘルプを表示",
+            "  pwd               現在のディレクトリを表示",
+            "  ls [path]         ファイル一覧を表示",
+            "  cd <path>         ディレクトリを移動",
+            "  cat <file>        ファイル内容を表示",
+            "  touch <name>      空ファイルを作成",
+            "  mkdir <name>      フォルダを作成",
+            "  rm <name>         ファイル/フォルダを削除",
+            "  mv <src> <dstDir> ファイル/フォルダを移動",
+            "  echo <txt> > <f>  ファイルへ書き込み",
+            "  find <query>      VFS内を検索",
+            "  edit <file>       テキストエディタで開く",
+            "  apps              アプリ一覧を表示",
+            "  open <appId>      アプリを起動 (files, editor, calc, terminal, settings)",
+            "  theme <id>        テーマ変更 (light, dark, forest, indigo)",
+            "  history           コマンド履歴を表示",
+            "  uname / date / clear"
+          );
+        } else if (op === "clear") {
+          setLines([]);
+          return;
+        } else if (op === "pwd") {
+          out.push(cwdPath);
+        } else if (op === "date") {
+          out.push(new Date().toLocaleString("ja-JP"));
+        } else if (op === "whoami") {
+          out.push("user (Kōro Desktop)");
+        } else if (op === "uname") {
+          out.push(os.config.kernel);
+        } else if (op === "history") {
+          history.forEach((h, i) => out.push(`  ${i + 1}  ${h}`));
+        } else if (op === "ls") {
+          const target = args[0] ? VFS.resolvePath(os.vfs, cwdId, args[0]) : os.vfs.find((n) => n.id === cwdId);
+          if (!target || target.type !== "dir") out.push(`ls: '${args[0] || ""}' が見つかりません`);
+          else {
+            const list = VFS.listChildren(os.vfs, target.id);
+            out.push(list.length ? list.map((n) => (n.type === "dir" ? `${n.name}/` : n.name)).join("  ") : "(空)");
+          }
+        } else if (op === "cd") {
+          const target = VFS.resolvePath(os.vfs, cwdId, args[0] || "/home/user");
+          if (!target || target.type !== "dir") out.push(`cd: '${args[0]}' はディレクトリではありません`);
+          else setCwdId(target.id);
+        } else if (op === "cat") {
+          const target = VFS.resolvePath(os.vfs, cwdId, args[0]);
+          if (!target || target.type !== "file") out.push(`cat: '${args[0] || ""}' が見つかりません`);
+          else out.push(target.content || "");
+        } else if (op === "touch") {
+          if (!args[0]) out.push("使用法: touch <filename>");
+          else { os.vfsCreateNode(cwdId, args[0], "file", ""); out.push(`作成: ${args[0]}`); }
+        } else if (op === "mkdir") {
+          if (!args[0]) out.push("使用法: mkdir <dirname>");
+          else { os.vfsCreateNode(cwdId, args[0], "dir", ""); out.push(`フォルダ作成: ${args[0]}`); }
+        } else if (op === "rm") {
+          const target = VFS.resolvePath(os.vfs, cwdId, args[0]);
+          if (!target || target.id === "root") out.push(`rm: '${args[0] || ""}' を削除できません`);
+          else { os.vfsDeleteNode(target.id); out.push(`削除: ${target.name}`); }
+        } else if (op === "mv") {
+          const src = VFS.resolvePath(os.vfs, cwdId, args[0]);
+          const dst = VFS.resolvePath(os.vfs, cwdId, args[1]);
+          if (!src || !dst || dst.type !== "dir") out.push("使用法: mv <src> <destDir>");
+          else { os.vfsMoveNode(src.id, dst.id); out.push(`移動完了: ${src.name} -> ${VFS.getPath(os.vfs, dst.id)}`); }
+        } else if (op === "echo") {
+          const arrow = args.indexOf(">");
+          if (arrow !== -1 && args[arrow + 1]) {
+            const text = args.slice(0, arrow).join(" ");
+            const targetName = args[arrow + 1];
+            const existing = VFS.resolvePath(os.vfs, cwdId, targetName);
+            if (existing && existing.type === "file") os.vfsUpdateFile(existing.id, text);
+            else os.vfsCreateNode(cwdId, targetName, "file", text);
+            out.push(`書き込み完了: ${targetName}`);
+          } else {
+            out.push(args.join(" "));
+          }
+        } else if (op === "find") {
+          const q = (args[0] || "").toLowerCase();
+          const matches = os.vfs.filter((n) => n.id !== "root" && n.name.toLowerCase().includes(q));
+          matches.forEach((m) => out.push(VFS.getPath(os.vfs, m.id)));
+          if (!matches.length) out.push("該当なし");
+        } else if (op === "edit") {
+          const target = VFS.resolvePath(os.vfs, cwdId, args[0]);
+          if (!target || target.type !== "file") out.push(`edit: '${args[0] || ""}' が見つかりません`);
+          else { os.launchApp("editor", { fileId: target.id }); out.push(`エディタで開きました: ${target.name}`); }
+        } else if (op === "apps") {
+          os.config.apps.forEach((a) => out.push(`  ${a.id.padEnd(10)} ${a.title}`));
+        } else if (op === "open") {
+          if (os.launchApp(args[0])) out.push(`起動: ${args[0]}`);
+          else out.push(`不明なアプリID: ${args[0]}`);
+        } else if (op === "theme") {
+          if (os.config.themes.some((t) => t.id === args[0])) {
+            os.updateSettings({ theme: args[0] });
+            out.push(`テーマを変更しました: ${args[0]}`);
+          } else {
+            out.push("テーマ: light, dark, forest, indigo");
+          }
+        } else {
+          out.push(`ksh: コマンドが見つかりません: ${op} ('help' で一覧表示)`);
+        }
+
+        setLines((p) => [...p, promptLine, ...out]);
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          runCommand(cmd);
+          setCmd("");
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          if (!history.length) return;
+          const nextIdx = histIdx === -1 ? history.length - 1 : Math.max(0, histIdx - 1);
+          setHistIdx(nextIdx);
+          setCmd(history[nextIdx]);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          if (histIdx === -1) return;
+          if (histIdx >= history.length - 1) {
+            setHistIdx(-1);
+            setCmd("");
+          } else {
+            const nextIdx = histIdx + 1;
+            setHistIdx(nextIdx);
+            setCmd(history[nextIdx]);
+          }
+        }
+      };
+
+      return html`
+        <div ref=${wrapRef} class="term-wrap" onClick=${() => inputRef.current && inputRef.current.focus()}>
+          ${lines.map((l, i) => html`<div key=${i} class="term-line">${l}</div>`)}
+          <div class="term-input-row">
+            <span style="color:#34D399;flex-shrink:0;">user@koro:${cwdPath}$</span>
+            <input ref=${inputRef} class="term-input" value=${cmd} onInput=${(e) => setCmd(e.target.value)} onKeyDown=${onKeyDown} autoFocus spellcheck="false" />
+          </div>
+        </div>
+      `;
+    };
+    return TerminalApp;
+  </script>
+
+  <!-- === Module 9: System Settings & App Manager === -->
+  <script type="text/plain" id="mod-app-settings">
+    // System Settings for wallpaper, theme, font, clock, and application/storage management.
+    const SettingsApp = ({ os }) => {
+      const { useState } = preactHooks;
+      const [tab, setTab] = useState("appearance");
+      const s = os.settings;
+
+      const tabs = [
+        { id: "appearance", label: "外観・壁紙" },
+        { id: "typo", label: "フォント・時計" },
+        { id: "apps", label: "アプリ管理" },
+        { id: "storage", label: "データ永続化" }
+      ];
+
+      return html`
+        <div class="set-layout">
+          <div class="set-nav">
+            ${tabs.map((t) => html`
+              <button key=${t.id} class="btn" style=${`justify-content:flex-start;border-color:transparent;background:${tab === t.id ? "var(--bg-active)" : "transparent"};font-weight:${tab === t.id ? 700 : 500};`} onClick=${() => setTab(t.id)}>${t.label}</button>
+            `)}
+          </div>
+          <div class="set-content">
+            ${tab === "appearance" && html`
+              <div>
+                <div style="font-weight:700;margin-bottom:8px;">カラーテーマ</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;">
+                  ${os.config.themes.map((t) => html`
+                    <button key=${t.id} class=${`btn ${s.theme === t.id ? "primary" : ""}`} style="height:36px;justify-content:center;" onClick=${() => os.updateSettings({ theme: t.id })}>${t.label}</button>
+                  `)}
+                </div>
+              </div>
+              <div>
+                <div style="font-weight:700;margin-bottom:8px;">壁紙スタイル</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;">
+                  ${os.config.wallpapers.map((w) => html`
+                    <button key=${w.id} class=${`btn ${s.wallpaper === w.id ? "primary" : ""}`} style="height:36px;justify-content:center;" onClick=${() => os.updateSettings({ wallpaper: w.id })}>${w.label}</button>
+                  `)}
+                </div>
+              </div>
+            `}
+
+            ${tab === "typo" && html`
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <label style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                  <span style="font-weight:600;">UIフォント</span>
+                  <select class="input" value=${s.fontFamily} onChange=${(e) => os.updateSettings({ fontFamily: e.target.value })}>
+                    <option value="sans">Inter / Noto Sans JP</option>
+                    <option value="serif">明朝体 (Serif)</option>
+                    <option value="mono">等幅 (Monospace)</option>
+                  </select>
+                </label>
+                <label style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                  <span style="font-weight:600;">文字サイズ</span>
+                  <select class="input" value=${s.fontSize} onChange=${(e) => os.updateSettings({ fontSize: e.target.value })}>
+                    <option value="13px">小 (13px)</option>
+                    <option value="14px">標準 (14px)</option>
+                    <option value="15.5px">大 (15.5px)</option>
+                  </select>
+                </label>
+                <label style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-weight:600;">24時間表記</span>
+                  <input type="checkbox" checked=${s.clock24h} onChange=${(e) => os.updateSettings({ clock24h: e.target.checked })} />
+                </label>
+                <label style="display:flex;justify-content:space-between;align-items:center;">
+                  <span style="font-weight:600;">時計に秒を表示</span>
+                  <input type="checkbox" checked=${s.clockSeconds} onChange=${(e) => os.updateSettings({ clockSeconds: e.target.checked })} />
+                </label>
+              </div>
+            `}
+
+            ${tab === "apps" && html`
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div style="font-weight:700;">インストール済みアプリケーション (${os.config.apps.length})</div>
+                ${os.config.apps.map((app) => {
+                  const running = os.windows.filter((w) => w.appId === app.id);
+                  return html`
+                    <div key=${app.id} style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--border-subtle);border-radius:8px;">
+                      <div style="display:flex;align-items:center;gap:10px;">
+                        <span style="color:var(--accent);"><${Icon} name=${app.icon} size=${18} /></span>
+                        <div>
+                          <div style="font-weight:600;font-size:13px;">${app.title}</div>
+                          <div style="font-size:11.5px;color:var(--text-muted);">状態: ${running.length ? `起動中 (${running.length})` : "停止中"}</div>
+                        </div>
+                      </div>
+                      <div style="display:flex;gap:6px;">
+                        <button class="btn primary" onClick=${() => os.launchApp(app.id)}>起動</button>
+                        ${running.length > 0 && html`<button class="btn danger" onClick=${() => os.terminateApp(app.id)}>終了</button>`}
+                      </div>
+                    </div>
+                  `;
+                })}
+              </div>
+            `}
+
+            ${tab === "storage" && html`
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div style="font-weight:700;">IndexedDB ストレージ状態</div>
+                <div style="padding:10px;border-radius:8px;background:var(--bg-surface-alt);border:1px solid var(--border-subtle);font-size:12.5px;">
+                  <div>ステータス: <strong>${os.dbStatus}</strong></div>
+                  <div>VFSノード数: ${os.vfs.length} 項目 / 起動ウィンドウ: ${os.windows.length}</div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button class="btn primary" onClick=${() => os.persistNow(true)}>今すぐ手動保存</button>
+                  <button class="btn danger" onClick=${() => os.resetOS()}>OSデータを初期化</button>
+                </div>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    };
+    return SettingsApp;
+  </script>
+
+  <!-- === Module 10: Window Frame (Move, Resize, Min/Max/Close) === -->
+  <script type="text/plain" id="mod-window">
+    // Renders a draggable, resizable window frame isolating its child application.
+    const WindowFrame = ({ win, isFocused, os, children }) => {
+      // Initiates pointer-based window dragging.
+      const startDrag = (e) => {
+        if (win.maximized || e.target.closest("button")) return;
+        e.preventDefault();
+        os.focusWindow(win.winId);
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origX = win.x;
+        const origY = win.y;
+
+        const onMove = (ev) => {
+          const maxX = Math.max(0, window.innerWidth - 120);
+          const maxY = Math.max(0, window.innerHeight - 96);
+          const nx = Math.max(0, Math.min(maxX, origX + (ev.clientX - startX)));
+          const ny = Math.max(0, Math.min(maxY, origY + (ev.clientY - startY)));
+          os.updateWindowRect(win.winId, { x: nx, y: ny });
+        };
+        const onUp = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          os.persistSoon();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      };
+
+      // Initiates pointer-based 8-direction window resizing.
+      const startResize = (dir, e) => {
+        if (win.maximized) return;
+        e.preventDefault();
+        e.stopPropagation();
+        os.focusWindow(win.winId);
+        const sx = e.clientX, sy = e.clientY;
+        const { x, y, w, h } = win;
+
+        const onMove = (ev) => {
+          const dx = ev.clientX - sx;
+          const dy = ev.clientY - sy;
+          let nx = x, ny = y, nw = w, nh = h;
+          if (dir.includes("e")) nw = Math.max(300, w + dx);
+          if (dir.includes("s")) nh = Math.max(220, h + dy);
+          if (dir.includes("w")) {
+            nw = Math.max(300, w - dx);
+            nx = x + (w - nw);
+          }
+          if (dir.includes("n")) {
+            nh = Math.max(220, h - dy);
+            ny = Math.max(0, y + (h - nh));
+          }
+          os.updateWindowRect(win.winId, { x: nx, y: ny, w: nw, h: nh });
+        };
+        const onUp = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          os.persistSoon();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      };
+
+      const appMeta = os.config.apps.find((a) => a.id === win.appId) || { icon: "file", title: win.title };
+      const narrow = window.innerWidth <= 720;
+      const style = win.maximized || narrow
+        ? { left: "0px", top: "0px", width: "100%", height: "calc(100% - var(--taskbar-h))", zIndex: win.zIndex }
+        : { left: `${win.x}px`, top: `${win.y}px`, width: `${Math.min(win.w, window.innerWidth - 12)}px`, height: `${Math.min(win.h, window.innerHeight - 64)}px`, zIndex: win.zIndex };
+
+      return html`
+        <section
+          class=${`os-window ${isFocused ? "focused" : ""} ${win.maximized ? "maximized" : ""} ${win.minimized ? "minimized" : ""}`}
+          style=${style}
+          onPointerDown=${() => os.focusWindow(win.winId)}
+          aria-label=${win.title}
+        >
+          <header class="win-titlebar" onPointerDown=${startDrag} onDblClick=${() => os.toggleMaximize(win.winId)}>
+            <div class="win-title-left">
+              <span class="win-title-icon"><${Icon} name=${appMeta.icon} size=${16} /></span>
+              <span class="win-title-text">${win.title}</span>
+            </div>
+            <div class="win-controls">
+              <button class="win-btn" title="最小化" onClick=${() => os.toggleMinimize(win.winId)}><${Icon} name="min" size=${14} /></button>
+              <button class="win-btn" title="最大化" onClick=${() => os.toggleMaximize(win.winId)}><${Icon} name="max" size=${14} /></button>
+              <button class="win-btn close" title="閉じる" onClick=${() => os.closeWindow(win.winId)}><${Icon} name="close" size=${14} /></button>
+            </div>
+          </header>
+          <div class="win-body">${children}</div>
+          ${!win.maximized && !narrow && ["n","s","e","w","nw","ne","sw","se"].map((d) => html`
+            <div key=${d} class=${`resize-handle resize-${d}`} onPointerDown=${(e) => startResize(d, e)} />
+          `)}
+        </section>
+      `;
+    };
+    return WindowFrame;
+  </script>
+
+  <!-- === Module 11: Desktop Shell, Wallpaper, Taskbar, Start Menu, Notifications === -->
+  <script type="text/plain" id="mod-desktop">
+    // Renders the procedural wallpaper layer based on the active wallpaper ID.
+    const Wallpaper = ({ id }) => {
+      if (id === "topo") {
+        return html`
+          <div class="os-wallpaper" style="background:radial-gradient(circle at 20% 25%, rgba(217,83,47,0.14), transparent 55%), var(--bg-desktop);">
+            <svg width="100%" height="100%" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" style="opacity:0.22;">
+              <g fill="none" stroke="currentColor" stroke-width="1.2">
+                <path d="M-50 220 Q 250 120 550 260 T 1250 200" />
+                <path d="M-50 280 Q 280 180 580 320 T 1250 270" />
+                <path d="M-50 340 Q 310 240 610 380 T 1250 340" />
+                <path d="M-50 400 Q 340 300 640 440 T 1250 410" />
+                <path d="M-50 460 Q 370 360 670 500 T 1250 480" />
+                <circle cx="920" cy="180" r="140" />
+                <circle cx="920" cy="180" r="95" />
+                <circle cx="920" cy="180" r="50" />
+              </g>
+            </svg>
+          </div>
+        `;
+      }
+      if (id === "horizon") {
+        return html`
+          <div class="os-wallpaper" style="background:linear-gradient(160deg, var(--bg-desktop) 0%, rgba(217,83,47,0.22) 60%, var(--bg-desktop) 100%);"></div>
+        `;
+      }
+      if (id === "grid") {
+        return html`
+          <div class="os-wallpaper" style="background-image:linear-gradient(var(--border-subtle) 1px, transparent 1px), linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);background-size:36px 36px;"></div>
+        `;
+      }
+      if (id === "aurora") {
+        return html`
+          <div class="os-wallpaper" style="background:radial-gradient(ellipse at 15% 20%, rgba(52,211,153,0.22), transparent 50%), radial-gradient(ellipse at 85% 75%, rgba(96,165,250,0.24), transparent 55%), var(--bg-desktop);"></div>
+        `;
+      }
+      return html`<div class="os-wallpaper" style="background:var(--bg-desktop);"></div>`;
+    };
+
+    // Main Desktop OS component managing state, persistence, windows, and apps.
+    const DesktopShell = ({ config, seedData, Apps }) => {
+      const { useState, useEffect, useRef, useCallback } = preactHooks;
+      const [ready, setReady] = useState(true);
+      const [settings, setSettings] = useState(seedData.settings);
+      const [vfs, setVfs] = useState(seedData.vfs);
+      const [windows, setWindows] = useState(seedData.windows);
+      const [appData, setAppData] = useState(seedData.appData);
+      const [dbStatus, setDbStatus] = useState("接続中...");
+      const [startOpen, setStartOpen] = useState(false);
+      const [notifOpen, setNotifOpen] = useState(false);
+      const [startQuery, setStartQuery] = useState("");
+      const [selectedIcon, setSelectedIcon] = useState(null);
+      const [toasts, setToasts] = useState([]);
+      const [notifHistory, setNotifHistory] = useState([]);
+      const [switcherIdx, setSwitcherIdx] = useState(-1);
+      const [now, setNow] = useState(new Date());
+
+      const stateRef = useRef({ settings, vfs, windows, appData });
+      stateRef.current = { settings, vfs, windows, appData };
+      const saveTimerRef = useRef(null);
+
+      // Adds a toast notification and records it in the Notification Center.
+      const notify = useCallback((title, body, type = "info") => {
+        const id = "ntf_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        const item = { id, title, body, type, time: new Date().toLocaleTimeString("ja-JP") };
+        setToasts((p) => [...p.slice(-3), item]);
+        setNotifHistory((p) => [item, ...p].slice(0, 30));
+        setTimeout(() => setToasts((p) => p.filter((t) => t.id !== id)), 4200);
+      }, []);
+
+      // Persists the current OS snapshot to IndexedDB and notifies on error.
+      const persistNow = useCallback(async (showToast = false) => {
+        try {
+          await KoroDB.save(stateRef.current);
+          setDbStatus("IndexedDB 同期済み");
+          if (showToast) notify("保存完了", "すべての状態を IndexedDB に保存しました。", "success");
+        } catch (err) {
+          const msg = err && err.message ? err.message : "不明なエラー";
+          setDbStatus("保存エラー: " + msg);
+          notify("データ保存に失敗しました", `IndexedDB エラー: ${msg}`, "error");
+        }
+      }, [notify]);
+
+      // Schedules a debounced IndexedDB save.
+      const persistSoon = useCallback(() => {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => persistNow(false), 300);
+      }, [persistNow]);
+
+      // Loads persisted state from IndexedDB on boot.
+      useEffect(() => {
+        (async () => {
+          try {
+            const saved = await KoroDB.load();
+            if (saved && saved.vfs && saved.settings) {
+              setSettings(saved.settings);
+              setVfs(saved.vfs);
+              setWindows(Array.isArray(saved.windows) ? saved.windows : []);
+              setAppData(saved.appData || seedData.appData);
+              setDbStatus("IndexedDB 復元済み");
+            } else {
+              await KoroDB.save(seedData);
+              setDbStatus("IndexedDB 初期化済み");
+            }
+          } catch (err) {
+            setDbStatus("メモリ動作 (IndexedDB 不可)");
+            notify("永続化ストレージの初期化に失敗", err.message || "一時メモリモードで動作します", "error");
+          } finally {
+            setReady(true);
+          }
+        })();
+      }, []);
+
+      // Applies theme and typography CSS variables to the document root.
+      useEffect(() => {
+        document.documentElement.setAttribute("data-theme", settings.theme || "light");
+        const fontMap = {
+          sans: '"Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif',
+          serif: '"Hiragino Mincho ProN", "Noto Serif JP", Georgia, serif',
+          mono: '"JetBrains Mono", Consolas, monospace'
+        };
+        document.documentElement.style.setProperty("--font-ui", fontMap[settings.fontFamily] || fontMap.sans);
+        document.documentElement.style.setProperty("--font-scale", settings.fontSize || "14px");
+      }, [settings]);
+
+      // Updates the taskbar clock every second.
+      useEffect(() => {
+        const t = setInterval(() => setNow(new Date()), 1000);
+        return () => clearInterval(t);
+      }, []);
+
+      // Handles Alt+Tab app switching keyboard shortcut.
+      useEffect(() => {
+        const onKeyDown = (e) => {
+          if (e.altKey && e.key === "Tab" && windows.length > 0) {
+            e.preventDefault();
+            setSwitcherIdx((i) => (i + 1) % windows.length);
+          }
+        };
+        const onKeyUp = (e) => {
+          if (e.key === "Alt" && switcherIdx >= 0) {
+            const target = windows[switcherIdx];
+            if (target) focusWindow(target.winId);
+            setSwitcherIdx(-1);
+          }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        window.addEventListener("keyup", onKeyUp);
+        return () => {
+          window.removeEventListener("keydown", onKeyDown);
+          window.removeEventListener("keyup", onKeyUp);
+        };
+      }, [windows, switcherIdx]);
+
+      // Raises a window to the top z-index and un-minimizes it.
+      const focusWindow = (winId) => {
+        setWindows((prev) => {
+          const maxZ = prev.reduce((m, w) => Math.max(m, w.zIndex || 10), 10);
+          return prev.map((w) => (w.winId === winId ? { ...w, zIndex: maxZ + 1, minimized: false } : w));
+        });
+        persistSoon();
+      };
+
+      // Launches a new app window or focuses/opens with shared payload.
+      const launchApp = (appId, payload = null) => {
+        const meta = config.apps.find((a) => a.id === appId);
+        if (!meta) return false;
+        setStartOpen(false);
+        setNotifOpen(false);
+
+        setWindows((prev) => {
+          const maxZ = prev.reduce((m, w) => Math.max(m, w.zIndex || 10), 10);
+          if (payload && appId === "editor") {
+            const existing = prev.find((w) => w.appId === "editor");
+            if (existing) {
+              return prev.map((w) => w.winId === existing.winId ? { ...w, minimized: false, zIndex: maxZ + 1, appState: { ...w.appState, ...payload } } : w);
+            }
+          }
+          const offset = (prev.length % 6) * 26;
+          const newWin = {
+            winId: "win_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 5),
+            appId,
+            title: meta.title,
+            x: 60 + offset,
+            y: 36 + offset,
+            w: meta.defaultSize.w,
+            h: meta.defaultSize.h,
+            zIndex: maxZ + 1,
+            minimized: false,
+            maximized: false,
+            appState: payload || {}
+          };
+          return [...prev, newWin];
+        });
+        persistSoon();
+        return true;
+      };
+
+      // Closes a single window by ID.
+      const closeWindow = (winId) => {
+        setWindows((prev) => prev.filter((w) => w.winId !== winId));
+        persistSoon();
+      };
+
+      // Force-closes all windows belonging to an app ID.
+      const terminateApp = (appId) => {
+        setWindows((prev) => prev.filter((w) => w.appId !== appId));
+        persistSoon();
+      };
+
+      // Toggles minimized state of a window.
+      const toggleMinimize = (winId) => {
+        setWindows((prev) => prev.map((w) => (w.winId === winId ? { ...w, minimized: !w.minimized } : w)));
+        persistSoon();
+      };
+
+      // Toggles maximized state of a window.
+      const toggleMaximize = (winId) => {
+        setWindows((prev) => prev.map((w) => (w.winId === winId ? { ...w, maximized: !w.maximized } : w)));
+        persistSoon();
+      };
+
+      // Updates position/size of a window.
+      const updateWindowRect = (winId, rect) => {
+        setWindows((prev) => prev.map((w) => (w.winId === winId ? { ...w, ...rect } : w)));
+      };
+
+      // Updates isolated per-window application state.
+      const updateWindowAppState = (winId, patch) => {
+        setWindows((prev) => prev.map((w) => (w.winId === winId ? { ...w, appState: { ...(w.appState || {}), ...patch } } : w)));
+        persistSoon();
+      };
+
+      // Updates OS settings and schedules save.
+      const updateSettings = (patch) => {
+        setSettings((p) => ({ ...p, ...patch }));
+        persistSoon();
+      };
+
+      // Creates a file or folder node in the VFS.
+      const vfsCreateNode = (parentId, name, type, content = "") => {
+        const nowTs = Date.now();
+        const node = { id: VFS.uid(), parentId, name, type, mime: type === "file" ? VFS.guessMime(name) : null, content, createdAt: nowTs, updatedAt: nowTs };
+        setVfs((p) => [...p, node]);
+        persistSoon();
+        return node;
+      };
+
+      // Updates file content in the VFS.
+      const vfsUpdateFile = (id, content) => {
+        setVfs((p) => p.map((n) => (n.id === id ? { ...n, content, updatedAt: Date.now() } : n)));
+        persistSoon();
+      };
+
+      // Renames a VFS node.
+      const vfsRenameNode = (id, name) => {
+        setVfs((p) => p.map((n) => (n.id === id ? { ...n, name, mime: n.type === "file" ? VFS.guessMime(name) : null, updatedAt: Date.now() } : n)));
+        persistSoon();
+      };
+
+      // Moves a VFS node to a new parent folder.
+      const vfsMoveNode = (id, newParentId) => {
+        if (id === newParentId) return;
+        setVfs((p) => p.map((n) => (n.id === id ? { ...n, parentId: newParentId, updatedAt: Date.now() } : n)));
+        persistSoon();
+      };
+
+      // Deletes a VFS node and all descendants.
+      const vfsDeleteNode = (id) => {
+        setVfs((p) => {
+          const rmIds = VFS.collectSubtreeIds(p, id);
+          return p.filter((n) => !rmIds.has(n.id));
+        });
+        persistSoon();
+      };
+
+      // Appends a calculation entry to persistent calculator history.
+      const pushCalcHistory = (expr, result) => {
+        setAppData((p) => ({ ...p, calcHistory: [{ expr, result }, ...(p.calcHistory || [])].slice(0, 25) }));
+        persistSoon();
+      };
+
+      // Clears calculator history.
+      const clearCalcHistory = () => {
+        setAppData((p) => ({ ...p, calcHistory: [] }));
+        persistSoon();
+      };
+
+      // Appends a command to persistent terminal history.
+      const pushTermHistory = (cmdStr) => {
+        setAppData((p) => ({ ...p, termHistory: [...(p.termHistory || []), cmdStr].slice(-50) }));
+        persistSoon();
+      };
+
+      // Resets all OS data back to seed defaults.
+      const resetOS = async () => {
+        try {
+          await KoroDB.clear();
+          setSettings(seedData.settings);
+          setVfs(seedData.vfs);
+          setWindows(seedData.windows);
+          setAppData(seedData.appData);
+          await KoroDB.save(seedData);
+          notify("OSを初期化しました", "工場出荷時の状態に戻しました。", "info");
+        } catch (err) {
+          notify("初期化エラー", err.message, "error");
+        }
+      };
+
+      const osApi = {
+        config, settings, vfs, windows, appData, dbStatus,
+        launchApp, closeWindow, terminateApp, focusWindow, toggleMinimize, toggleMaximize,
+        updateWindowRect, updateWindowAppState, updateSettings,
+        vfsCreateNode, vfsUpdateFile, vfsRenameNode, vfsMoveNode, vfsDeleteNode,
+        pushCalcHistory, clearCalcHistory, pushTermHistory,
+        persistNow, persistSoon, resetOS, notify
+      };
+
+      const topWin = windows.filter((w) => !w.minimized).sort((a, b) => b.zIndex - a.zIndex)[0];
+      const timeStr = now.toLocaleTimeString("ja-JP", {
+        hour12: !settings.clock24h,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: settings.clockSeconds ? "2-digit" : undefined
+      });
+      const dateStr = now.toLocaleDateString("ja-JP", { month: "short", day: "numeric", weekday: "short" });
+      const filteredApps = config.apps.filter((a) => a.title.toLowerCase().includes(startQuery.toLowerCase()) || a.name.toLowerCase().includes(startQuery.toLowerCase()));
+
+      if (!ready) {
+        return html`<div class="os-root" style="display:grid;place-items:center;font-weight:600;">KŌRO OS 起動中...</div>`;
+      }
+
+      return html`
+        <div id="desktop-root" class="os-root" onClick=${() => { setStartOpen(false); setNotifOpen(false); setSelectedIcon(null); }}>
+          <${Wallpaper} id=${settings.wallpaper} />
+
+          <main class="os-desktop-area" aria-label="デスクトップ">
+            ${config.apps.filter((a) => a.pinDesktop).map((app) => html`
+              <button
+                key=${app.id}
+                class=${`desktop-icon ${selectedIcon === app.id ? "selected" : ""}`}
+                onClick=${(e) => { e.stopPropagation(); setSelectedIcon(app.id); }}
+                onDblClick=${(e) => { e.stopPropagation(); launchApp(app.id); }}
+              >
+                <span class="desktop-icon-glyph"><${Icon} name=${app.icon} size=${22} /></span>
+                <span class="desktop-icon-label">${app.name}</span>
+              </button>
+            `)}
+          </main>
+
+          ${windows.map((win) => {
+            const Comp = Apps[win.appId];
+            return html`
+              <${WindowFrame} key=${win.winId} win=${win} isFocused=${topWin && topWin.winId === win.winId} os=${osApi}>
+                ${Comp ? html`<${Comp} win=${win} os=${osApi} />` : html`<div style="padding:16px;">未対応アプリ</div>`}
+              </${WindowFrame}>
+            `;
+          })}
+
+          ${startOpen && html`
+            <div class="start-menu" onClick=${(e) => e.stopPropagation()}>
+              <div class="start-header">
+                <input class="start-search" placeholder="アプリを検索..." value=${startQuery} onInput=${(e) => setStartQuery(e.target.value)} autoFocus />
+              </div>
+              <div class="start-body">
+                <div>
+                  <div class="start-section-label">アプリケーション</div>
+                  <div class="start-grid">
+                    ${filteredApps.map((app) => html`
+                      <button key=${app.id} class="start-app-card" onClick=${() => launchApp(app.id)}>
+                        <span style="color:var(--accent);"><${Icon} name=${app.icon} size=${22} /></span>
+                        <span class="start-app-name">${app.name}</span>
+                      </button>
+                    `)}
+                  </div>
+                </div>
+                <div>
+                  <div class="start-section-label">最近のドキュメント</div>
+                  <div style="display:flex;flex-direction:column;gap:4px;">
+                    ${vfs.filter((n) => n.type === "file").slice(0, 4).map((f) => html`
+                      <button key=${f.id} class="btn" style="justify-content:space-between;" onClick=${() => launchApp("editor", { fileId: f.id })}>
+                        <span>${f.name}</span>
+                        <span style="font-size:11px;color:var(--text-muted);">${VFS.getPath(vfs, f.parentId)}</span>
+                      </button>
+                    `)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `}
+
+          ${notifOpen && html`
+            <div class="notif-drawer" onClick=${(e) => e.stopPropagation()}>
+              <div style="padding:12px 14px;border-bottom:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-weight:700;font-size:13px;">通知センター</span>
+                <button class="btn" style="height:24px;font-size:11px;" onClick=${() => setNotifHistory([])}>すべて消去</button>
+              </div>
+              <div style="padding:10px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+                ${notifHistory.length === 0 ? html`<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12.5px;">通知はありません</div>` : notifHistory.map((n) => html`
+                  <div key=${n.id} style="padding:9px 10px;border-radius:8px;background:var(--bg-surface-solid);border:1px solid var(--border-subtle);">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">
+                      <span>${n.title}</span>
+                      <span style="font-weight:400;color:var(--text-muted);">${n.time}</span>
+                    </div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">${n.body}</div>
+                  </div>
+                `)}
+              </div>
+            </div>
+          `}
+
+          <div class="toast-stack">
+            ${toasts.map((t) => html`
+              <div key=${t.id} class=${`toast-card ${t.type}`}>
+                <div style="min-width:0;">
+                  <div style="font-weight:700;font-size:12.5px;">${t.title}</div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${t.body}</div>
+                </div>
+                <button class="win-btn" onClick=${() => setToasts((p) => p.filter((x) => x.id !== t.id))}><${Icon} name="close" size=${13} /></button>
+              </div>
+            `)}
+          </div>
+
+          ${switcherIdx >= 0 && windows.length > 0 && html`
+            <div class="switcher-overlay">
+              <div class="switcher-box">
+                ${windows.map((w, i) => {
+                  const meta = config.apps.find((a) => a.id === w.appId) || { icon: "file" };
+                  return html`
+                    <div key=${w.winId} class=${`switcher-item ${i === switcherIdx ? "active" : ""}`}>
+                      <span style="color:var(--accent);"><${Icon} name=${meta.icon} size=${24} /></span>
+                      <span style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;">${w.title}</span>
+                    </div>
+                  `;
+                })}
+              </div>
+            </div>
+          `}
+
+          <footer class="os-taskbar" onClick=${(e) => e.stopPropagation()}>
+            <div class="taskbar-left">
+              <button class="start-btn" onClick=${() => { setStartOpen(!startOpen); setNotifOpen(false); }}>
+                <${Icon} name="grid" size=${16} />
+                <span class="start-btn-label">KŌRO</span>
+              </button>
+              <div class="taskbar-windows">
+                ${windows.map((w) => {
+                  const meta = config.apps.find((a) => a.id === w.appId) || { icon: "file" };
+                  const isActive = topWin && topWin.winId === w.winId;
+                  return html`
+                    <button
+                      key=${w.winId}
+                      class=${`taskbar-pill ${isActive ? "active" : ""} ${w.minimized ? "minimized" : ""}`}
+                      onClick=${() => (isActive ? toggleMinimize(w.winId) : focusWindow(w.winId))}
+                      title=${w.title}
+                    >
+                      <span style="color:var(--accent);display:grid;place-items:center;"><${Icon} name=${meta.icon} size=${14} /></span>
+                      <span class="taskbar-pill-title">${w.title}</span>
+                    </button>
+                  `;
+                })}
+              </div>
+            </div>
+            <div class="taskbar-right">
+              <button class="tray-btn" title="テーマ切替" onClick=${() => updateSettings({ theme: settings.theme === "dark" ? "light" : "dark" })}>
+                <${Icon} name="sun" size=${16} />
+              </button>
+              <button class="tray-btn" title="通知センター" onClick=${() => { setNotifOpen(!notifOpen); setStartOpen(false); }}>
+                <${Icon} name="bell" size=${16} />
+                ${notifHistory.length > 0 && html`<span class="tray-badge">${notifHistory.length}</span>`}
+              </button>
+              <div class="tray-clock">
+                <div class="tray-clock-time">${timeStr}</div>
+                <div class="tray-clock-date">${dateStr}</div>
+              </div>
+            </div>
+          </footer>
+        </div>
+      `;
+    };
+    return DesktopShell;
+  </script>
+
+  <!-- === Module 12: RUNNER === -->
+  <script type="module">
+    import { html, render, useState, useEffect, useRef, useMemo, useCallback } from "https://cdn.jsdelivr.net/npm/htm@3.1.1/preact/standalone.module.js";
+
+    const preactHooks = { useState, useEffect, useRef, useMemo, useCallback };
+
+    // Compiles a plain-text module script block into a JS value.
+    function loadMod(id, scopeKeys, scopeVals) {
+      const el = document.getElementById(id);
+      if (!el) throw new Error(`Module not found: ${id}`);
+      const code = el.textContent.replace(/<\/scr" \+ "ipt>/g, "</scr" + "ipt>");
+      const fn = new Function(...scopeKeys, code);
+      return fn(...scopeVals);
+    }
+
+    // Validates JSON blocks and module compilation before booting the OS.
+    function runSelfCheck() {
+      const config = JSON.parse(document.getElementById("config").textContent);
+      const seedData = JSON.parse(document.getElementById("seed-data").textContent);
+      if (!config.apps || !seedData.vfs) throw new Error("Invalid config or seed-data");
+      return { config, seedData };
+    }
+
+    try {
+      const { config, seedData } = runSelfCheck();
+      const Icon = loadMod("mod-icons", ["html"], [html]);
+      const KoroDB = loadMod("mod-db", [], []);
+      const VFS = loadMod("mod-vfs", [], []);
+      const Highlighter = loadMod("mod-highlighter", ["html"], [html]);
+
+      const appScopeKeys = ["html", "preactHooks", "Icon", "VFS", "Highlighter"];
+      const appScopeVals = [html, preactHooks, Icon, VFS, Highlighter];
+
+      const Apps = {
+        files: loadMod("mod-app-files", appScopeKeys, appScopeVals),
+        editor: loadMod("mod-app-editor", appScopeKeys, appScopeVals),
+        calc: loadMod("mod-app-calc", appScopeKeys, appScopeVals),
+        terminal: loadMod("mod-app-terminal", appScopeKeys, appScopeVals),
+        settings: loadMod("mod-app-settings", appScopeKeys, appScopeVals)
+      };
+
+      const WindowFrame = loadMod("mod-window", ["html", "Icon"], [html, Icon]);
+      const DesktopShell = loadMod(
+        "mod-desktop",
+        ["html", "preactHooks", "Icon", "KoroDB", "VFS", "WindowFrame"],
+        [html, preactHooks, Icon, KoroDB, VFS, WindowFrame]
+      );
+
+      render(html`<${DesktopShell} config=${config} seedData=${seedData} Apps=${Apps} />`, document.getElementById("app"));
+    } catch (err) {
+      document.getElementById("app").innerHTML =
+        `<div style="padding:24px;font-family:sans-serif;color:#DC2626;"><h2>KŌRO OS 起動エラー</h2><pre>${String(err && err.stack ? err.stack : err)}</pre></div>`;
+    }
+  </script>
+</body>
+</html>
