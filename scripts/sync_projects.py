@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 projects/ 配下の HTML アーティファクトを正規化し、
-ルート README.md とルート index.html のプロジェクト一覧を更新するスクリプト。
+projects.json とルート README.md のプロジェクト一覧を更新するスクリプト。
 """
 
 from __future__ import annotations
@@ -18,12 +18,10 @@ BASE_REPO_URL = "https://github.com/marukama2211/htmls/tree/main/"
 ROOT_DIR = Path(__file__).resolve().parent.parent
 PROJECTS_DIR = ROOT_DIR / "projects"
 README_PATH = ROOT_DIR / "README.md"
-ROOT_INDEX_PATH = ROOT_DIR / "index.html"
+PROJECTS_JSON_PATH = ROOT_DIR / "projects.json"
 
 README_START = "<!-- AGENT_PAGES_START -->"
 README_END = "<!-- AGENT_PAGES_END -->"
-DATA_START = "<!-- PROJECTS_DATA_START -->"
-DATA_END = "<!-- PROJECTS_DATA_END -->"
 
 
 class MetadataParser(HTMLParser):
@@ -219,25 +217,10 @@ def update_readme(projects: list[dict[str, object]]) -> None:
     README_PATH.write_text(updated, encoding="utf-8")
 
 
-def update_root_index(projects: list[dict[str, object]]) -> None:
-    """ルート index.html 内の JSON プロジェクトデータを更新する。"""
-    if not ROOT_INDEX_PATH.exists():
-        return
-
-    json_payload = json.dumps(projects, ensure_ascii=False, indent=2).replace("</", "<\\/")
-    block = "\n".join(
-        [
-            DATA_START,
-            '<script id="projects-data" type="application/json">',
-            json_payload,
-            "</script>",
-            DATA_END,
-        ]
-    )
-
-    content = ROOT_INDEX_PATH.read_text(encoding="utf-8")
-    updated = replace_marker_block(content, DATA_START, DATA_END, block)
-    ROOT_INDEX_PATH.write_text(updated, encoding="utf-8")
+def update_projects_json(projects: list[dict[str, object]]) -> None:
+    """ルート projects.json のプロジェクト一覧を更新する。"""
+    payload = json.dumps(projects, ensure_ascii=False, indent=2) + "\n"
+    PROJECTS_JSON_PATH.write_text(payload, encoding="utf-8")
 
 
 def main() -> None:
@@ -246,8 +229,8 @@ def main() -> None:
         for path in normalized:
             print(f"ファイル名を正規化しました: {path.relative_to(ROOT_DIR)}")
     projects = collect_projects()
+    update_projects_json(projects)
     update_readme(projects)
-    update_root_index(projects)
     print(f"同期完了: 合計 {len(projects)} 件のプロジェクトを反映しました。")
 
 
