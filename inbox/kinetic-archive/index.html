@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KINETIC ARCHIVE — Publisher & Works</title>
+  <meta name="description" content="ノイズを削ぎ落とした静謐なトップ・一覧ページから、記事ごとに専用のアートディレクションと高密度UIへ切り替わるデジタル・パブリッシャー＆ポートフォリオ。">
+  <meta name="keywords" content="portfolio, publisher, editorial, minimal, spa">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter, Noto Sans JP, Noto Serif JP, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@300;400;500;700&family=Noto+Serif+JP:wght@400;600;700&display=swap" rel="stylesheet">
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            serif: ['"Noto Serif JP"', 'serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            paper: '#FAFAFA',
+            ink: '#111111',
+            muted: '#6E6E73',
+            hairline: '#E5E5E5',
+            obsidian: '#0B0B0C',
+            charcoal: '#161618',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 基本設定と滑らかなスクロール */
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* ビュー切り替え時の静かなフェードイン */
+    @keyframes subtleReveal {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .view-animate {
+      animation: subtleReveal 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 一覧ページのホバー下線アニメーション（ノイズレスなインタラクション） */
+    .quiet-link {
+      position: relative;
+      display: inline-block;
+    }
+    .quiet-link::after {
+      content: '';
+      position: absolute;
+      bottom: -2px;
+      left: 0;
+      width: 100%;
+      height: 1px;
+      background-color: currentColor;
+      transform: scaleX(0);
+      transform-origin: right;
+      transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .group:hover .quiet-link::after,
+    .quiet-link:hover::after {
+      transform: scaleX(1);
+      transform-origin: left;
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(130, 130, 130, 0.3);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="bg-paper text-ink font-sans selection:bg-ink selection:text-paper transition-colors duration-500">
+
+  <!-- =====================================================================
+       GLOBAL NAVIGATION (常にミニマル・ページトーンに合わせて自動適応)
+  ====================================================================== -->
+  <header id="global-header" class="fixed top-0 left-0 right-0 z-50 transition-colors duration-500 backdrop-blur-md bg-paper/85 border-b border-hairline">
+    <div class="max-w-7xl mx-auto px-6 md:px-12 h-16 flex items-center justify-between">
+      <!-- ロゴ / サイトタイトル -->
+      <button onclick="navigateTo('home')" class="text-sm font-semibold tracking-[0.18em] uppercase text-left focus:outline-none">
+        KINETIC ARCHIVE
+      </button>
+
+      <!-- ミニマルナビゲーション -->
+      <nav class="flex items-center space-x-8 md:space-x-10 text-xs tracking-[0.12em] uppercase">
+        <button onclick="navigateTo('home')" id="nav-home" class="nav-item transition-opacity hover:opacity-60 font-medium">
+          Overview
+        </button>
+        <button onclick="navigateTo('index')" id="nav-index" class="nav-item transition-opacity hover:opacity-60">
+          Index <span class="font-mono text-[10px] opacity-60 ml-0.5">(04)</span>
+        </button>
+        <button onclick="navigateTo('about')" id="nav-about" class="nav-item transition-opacity hover:opacity-60">
+          Editorial Policy
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- =====================================================================
+       MAIN CONTAINER (SPA ルーティング表示領域)
+  ====================================================================== -->
+  <main id="app-root" class="pt-16 min-h-screen">
+    <!-- JavaScriptによって各ビューがここにレンダリングされます -->
+  </main>
+
+  <!-- =====================================================================
+       GLOBAL FOOTER (静謐なフッター)
+  ====================================================================== -->
+  <footer id="global-footer" class="border-t border-hairline transition-colors duration-500 py-12 px-6 md:px-12 text-xs text-muted">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div class="font-mono tracking-wider">
+        &copy; 2026 KINETIC ARCHIVE / TOKYO. ALL RIGHTS RESERVED.
+      </div>
+      <div class="flex space-x-6 tracking-widest uppercase">
+        <button onclick="navigateTo('home')" class="hover:opacity-70 transition-opacity">Top</button>
+        <button onclick="navigateTo('index')" class="hover:opacity-70 transition-opacity">Index</button>
+        <button onclick="copyContactEmail()" class="hover:opacity-70 transition-opacity">Contact</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- トースト通知（alert()の代替） -->
+  <div id="toast-notification" class="fixed bottom-6 right-6 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-300 bg-ink text-paper text-xs tracking-wider px-5 py-3 rounded shadow-lg">
+    メールアドレスをクリップボードにコピーしました
+  </div>
+
+  <!-- =====================================================================
+       APPLICATION DATA & LOGIC
+  ====================================================================== -->
+  <script>
+    /**
+     * コンテンツデータベース
+     * 1. トップページ用の厳選ステートメント
+     * 2. 一覧ページ用のノイズレスなメタデータ
+     * 3. 個別ページ用の「一転して作り込まれた」リッチコンテンツとテーマ設定
+     */
+    const ARTICLES = [
+      {
+        id: 'optics-medium-format',
+        number: '01',
+        year: '2026.11',
+        category: 'PRODUCT / OPTICS',
+        readTime: '8 MIN READ',
+        title: '光と影の境界を刻む：中判デジタルバック設計思想',
+        subtitle: '1億画素センサーのポテンシャルを極限まで引き出す光学設計と、削ぎ落とされたインターフェースの哲学。',
+        theme: 'dark-luxury', // Hasselblad / FUJIFILM X テイストの重厚ダークUI
+        heroImage: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1800&q=85',
+        secondaryImage: 'https://images.unsplash.com/photo-1502920917128-1aa500764cbd?auto=format&fit=crop&w=1400&q=85',
+        summary: '機械式シャッターの微細な振動すら排除するアルミ削り出し筐体と、直感的な操作体系の融合。'
+      },
+      {
+        id: 'sovereign-debt-architecture',
+        number: '02',
+        year: '2026.10',
+        category: 'ESSAY / MACROECONOMICS',
+        readTime: '14 MIN READ',
+        title: 'ポストグローバル期の産業政策と資本配分の再設計',
+        subtitle: '供給網の再編と金利正常化が迫る、長期投資と国家戦略の構造的転換に関する考察。',
+        theme: 'editorial-serif', // Project Syndicate テイストの知的な明朝・新聞論壇UI
+        heroImage: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85',
+        secondaryImage: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1400&q=85',
+        summary: '効率性から強靭性へ。過去30年間の資本主義を支えた前提条件の崩壊と新たな均衡点を探る。'
+      },
+      {
+        id: 'compute-grid-telemetry',
+        number: '03',
+        year: '2026.08',
+        category: 'RESEARCH / DATA',
+        readTime: '11 MIN READ',
+        title: '次世代データセンター電力網のリアルタイム需給解析',
+        subtitle: '計算資源の爆発的増加に伴うエネルギーボトルネックと、分散型マイクログリッドの稼働データ。',
+        theme: 'data-terminal', // Bloomberg テイストの高密度データ・エディトリアルUI
+        heroImage: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1800&q=85',
+        secondaryImage: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1400&q=85',
+        summary: '15分単位の電力スポット価格と計算負荷の動的ルーティングによるPUE 1.08達成の記録。'
+      },
+      {
+        id: 'minimal-acoustics-craft',
+        number: '04',
+        year: '2026.05',
+        category: 'INDUSTRIAL DESIGN',
+        readTime: '6 MIN READ',
+        title: '生活空間に溶け込む音響機器の引き算の造形',
+        subtitle: '視覚的ノイズをゼロに近づけ、純粋な音の立ち上がりと余韻だけを残すプロダクトデザイン。',
+        theme: 'craft-minimal', // TWINBIRD テイストの静謐な機能美・クラフトマンシップUI
+        heroImage: 'https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=1800&q=85',
+        secondaryImage: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1400&q=85',
+        summary: '燕三条の金属加工技術と音響工学の交差点。スイッチ一つに至るまで徹底された触覚の設計。'
+      }
+    ];
+
+    let currentState = {
+      view: 'home',       // 'home' | 'index' | 'article' | 'about'
+      articleId: null,
+      filterCategory: 'ALL'
+    };
+
+    /**
+     * ルーティング・画面遷移制御
+     */
+    function navigateTo(view, articleId = null) {
+      currentState.view = view;
+      currentState.articleId = articleId;
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      renderApp();
+    }
+
+    /**
+     * テーマカラーの動的切り替え
+     * トップ・一覧は静謐なライトグレー（#FAFAFA）、個別記事はコンテンツの世界観に合わせて劇的に変化
+     */
+    function applyGlobalTheme(themeMode) {
+      const body = document.body;
+      const header = document.getElementById('global-header');
+      const footer = document.getElementById('global-footer');
+
+      // リセット
+      body.className = 'font-sans transition-colors duration-500';
+      header.className = 'fixed top-0 left-0 right-0 z-50 transition-colors duration-500 backdrop-blur-md border-b';
+      footer.className = 'border-t transition-colors duration-500 py-12 px-6 md:px-12 text-xs';
+
+      if (themeMode === 'dark-luxury') {
+        // Hasselblad / FUJIFILM X 風：重厚な漆黒テーマ
+        body.classList.add('bg-obsidian', 'text-neutral-100', 'selection:bg-amber-500', 'selection:text-black');
+        header.classList.add('bg-obsidian/85', 'border-neutral-800', 'text-neutral-200');
+        footer.classList.add('bg-obsidian', 'border-neutral-800', 'text-neutral-500');
+      } else if (themeMode === 'editorial-serif') {
+        // Project Syndicate 風：クラシックな紙面・アイボリー基調
+        body.classList.add('bg-[#F6F4EF]', 'text-[#181818]', 'selection:bg-[#8B2635]', 'selection:text-white');
+        header.classList.add('bg-[#F6F4EF]/90', 'border-[#DCD7CD]', 'text-[#181818]');
+        footer.classList.add('bg-[#F6F4EF]', 'border-[#DCD7CD]', 'text-[#66625A]');
+      } else if (themeMode === 'data-terminal') {
+        // Bloomberg 風：クリーンでシャープなコントラスト
+        body.classList.add('bg-white', 'text-neutral-950', 'selection:bg-blue-600', 'selection:text-white');
+        header.classList.add('bg-white/90', 'border-neutral-200', 'text-neutral-950');
+        footer.classList.add('bg-neutral-50', 'border-neutral-200', 'text-neutral-500');
+      } else {
+        // デフォルト（トップ・一覧・クラフト）：TWINBIRD風の静謐な余白とモノトーン
+        body.classList.add('bg-paper', 'text-ink', 'selection:bg-ink', 'selection:text-paper');
+        header.classList.add('bg-paper/85', 'border-hairline', 'text-ink');
+        footer.classList.add('bg-paper', 'border-hairline', 'text-muted');
+      }
+
+      // ナビゲーションのアクティブ表示更新
+      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('font-semibold', 'underline', 'underline-offset-8'));
+      const activeNav = document.getElementById(`nav-${currentState.view === 'article' ? 'index' : currentState.view}`);
+      if (activeNav) {
+        activeNav.classList.add('font-semibold', 'underline', 'underline-offset-8');
+      }
+    }
+
+    /**
+     * メインレンダリング関数
+     */
+    function renderApp() {
+      const root = document.getElementById('app-root');
+
+      if (currentState.view === 'home') {
+        applyGlobalTheme('default');
+        root.innerHTML = renderHomeView();
+      } else if (currentState.view === 'index') {
+        applyGlobalTheme('default');
+        root.innerHTML = renderIndexView();
+      } else if (currentState.view === 'about') {
+        applyGlobalTheme('default');
+        root.innerHTML = renderAboutView();
+      } else if (currentState.view === 'article') {
+        const article = ARTICLES.find(a => a.id === currentState.articleId) || ARTICLES[0];
+        applyGlobalTheme(article.theme);
+        root.innerHTML = renderArticleView(article);
+      }
+    }
+
+    /* =======================================================================
+       1. TOP PAGE VIEW (洗練・静謐・余白 — TWINBIRD / 向井理公式 テイスト)
+    ======================================================================= */
+    function renderHomeView() {
+      const featured = ARTICLES[0];
+      return `
+        <div class="view-animate">
+          <!-- 圧倒的な余白と静かなタイポグラフィによるヒーローセクション -->
+          <section class="max-w-7xl mx-auto px-6 md:px-12 pt-20 pb-24 md:pt-32 md:pb-36">
+            <div class="max-w-3xl">
+              <p class="font-mono text-xs tracking-[0.2em] text-muted uppercase mb-8">
+                Independent Publishing &amp; Design Monograph
+              </p>
+              <h1 class="text-3xl sm:text-5xl md:text-6xl font-light tracking-tight leading-[1.22] text-ink mb-10">
+                ノイズを削ぎ落とし、<br>
+                本質的な構造と美意識を<br>
+                深く記録する。
+              </h1>
+              <p class="text-sm sm:text-base text-muted leading-relaxed max-w-xl font-normal mb-12">
+                KINETIC ARCHIVEは、プロダクト設計、マクロ経済、計算インフラストラクチャの交差点を探求するデジタル・パブリッシャーです。
+              </p>
+              <div class="flex items-center space-x-8">
+                <button onclick="navigateTo('index')" class="group inline-flex items-center text-xs tracking-[0.18em] uppercase font-medium pb-1 border-b border-ink hover:opacity-70 transition-opacity">
+                  <span>Explore Index (04)</span>
+                  <span class="ml-3 transition-transform duration-300 group-hover:translate-x-1">&rarr;</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- 象徴的な1枚のビジュアル（控えめで上質なフレーミング） -->
+          <section class="max-w-7xl mx-auto px-6 md:px-12 pb-28">
+            <div class="relative overflow-hidden bg-neutral-200 aspect-[16/9] md:aspect-[21/9] rounded-sm cursor-pointer group" onclick="navigateTo('article', '${featured.id}')">
+              <img 
+                src="${featured.heroImage}" 
+                alt="${featured.title}" 
+                onerror="this.src='https://placehold.co/1800x800/18181b/ffffff?text=KINETIC+ARCHIVE'"
+                class="w-full h-full object-cover object-center grayscale-[20%] group-hover:grayscale-0 transition-all duration-1000 ease-out"
+              >
+              <div class="absolute inset-0 bg-black/15 group-hover:bg-black/5 transition-colors duration-700"></div>
+              <div class="absolute bottom-6 left-6 md:bottom-10 md:left-10 text-white">
+                <span class="font-mono text-[11px] tracking-[0.2em] uppercase block mb-2 opacity-90">Featured Monograph — 01</span>
+                <p class="text-lg md:text-2xl font-light tracking-wide">${featured.title}</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 最新の抜粋（極めて静かな3行リスト） -->
+          <section class="max-w-7xl mx-auto px-6 md:px-12 pb-32">
+            <div class="border-t border-hairline pt-12 flex flex-col md:flex-row justify-between gap-12">
+              <div class="md:w-1/4">
+                <h2 class="font-mono text-xs tracking-[0.18em] uppercase text-muted">Selected Works</h2>
+              </div>
+              <div class="md:w-3/4 divide-y divide-hairline">
+                ${ARTICLES.slice(0, 3).map(item => `
+                  <article onclick="navigateTo('article', '${item.id}')" class="py-6 first:pt-0 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 cursor-pointer group">
+                    <div class="flex items-baseline space-x-6">
+                      <span class="font-mono text-xs text-muted">${item.number}</span>
+                      <h3 class="text-base md:text-lg font-normal text-ink quiet-link">${item.title}</h3>
+                    </div>
+                    <div class="flex items-center space-x-6 text-xs font-mono text-muted pl-10 sm:pl-0">
+                      <span>${item.category}</span>
+                      <span>${item.year}</span>
+                    </div>
+                  </article>
+                `).join('')}
+              </div>
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    /* =======================================================================
+       2. INDEX / LIST VIEW (シンプル・うるさくない一覧ページ)
+       装飾カード・派手なホバーズーム・バッジを排し、高速に俯瞰できるカタログ設計
+    ======================================================================= */
+    function renderIndexView() {
+      const categories = ['ALL', 'PRODUCT / OPTICS', 'ESSAY / MACROECONOMICS', 'RESEARCH / DATA', 'INDUSTRIAL DESIGN'];
+      const filtered = currentState.filterCategory === 'ALL' 
+        ? ARTICLES 
+        : ARTICLES.filter(a => a.category === currentState.filterCategory);
+
+      return `
+        <div class="view-animate max-w-7xl mx-auto px-6 md:px-12 pt-16 pb-32">
+          <!-- ヘッダー部：簡潔なタイトルとフィルターのみ -->
+          <div class="flex flex-col md:flex-row md:items-end justify-between pb-10 border-b border-hairline gap-6">
+            <div>
+              <p class="font-mono text-xs tracking-[0.18em] text-muted uppercase mb-3">Archive Directory</p>
+              <h1 class="text-2xl md:text-3xl font-light tracking-tight">Index</h1>
+            </div>
+
+            <!-- ノイズレスなテキストフィルター -->
+            <div class="flex flex-wrap gap-x-6 gap-y-2 text-xs font-mono">
+              ${categories.map(cat => {
+                const isActive = currentState.filterCategory === cat;
+                return `
+                  <button 
+                    onclick="setFilter('${cat}')" 
+                    class="transition-opacity pb-1 ${isActive ? 'text-ink font-semibold border-b border-ink' : 'text-muted hover:text-ink'}"
+                  >
+                    ${cat}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- テーブルヘッダー（デスクトップのみ） -->
+          <div class="hidden md:grid grid-cols-12 py-4 border-b border-hairline font-mono text-[11px] tracking-widest uppercase text-muted">
+            <div class="col-span-1">No.</div>
+            <div class="col-span-2">Date</div>
+            <div class="col-span-3">Discipline</div>
+            <div class="col-span-5">Title &amp; Abstract</div>
+            <div class="col-span-1 text-right">Read</div>
+          </div>
+
+          <!-- 超軽量・高視認性リスト（画像サムネイルすら排し、タイトルと構造に集中させる） -->
+          <div class="divide-y divide-hairline">
+            ${filtered.map(article => `
+              <article 
+                onclick="navigateTo('article', '${article.id}')" 
+                class="py-7 md:py-8 grid grid-cols-1 md:grid-cols-12 items-baseline gap-y-2 cursor-pointer group hover:bg-neutral-100/70 transition-colors duration-200 px-2 -mx-2 rounded-sm"
+              >
+                <div class="md:col-span-1 font-mono text-xs text-muted">
+                  ${article.number}
+                </div>
+                <div class="md:col-span-2 font-mono text-xs text-muted">
+                  ${article.year}
+                </div>
+                <div class="md:col-span-3 font-mono text-[11px] tracking-wider text-muted uppercase">
+                  ${article.category}
+                </div>
+                <div class="md:col-span-5 pr-4">
+                  <h2 class="text-lg font-medium text-ink mb-1.5 quiet-link">
+                    ${article.title}
+                  </h2>
+                  <p class="text-xs text-muted leading-relaxed line-clamp-1">
+                    ${article.summary}
+                  </p>
+                </div>
+                <div class="md:col-span-1 text-left md:text-right font-mono text-xs text-muted group-hover:text-ink transition-colors">
+                  &rarr;
+                </div>
+              </article>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function setFilter(category) {
+      currentState.filterCategory = category;
+      renderApp();
+    }
+
+    /* =======================================================================
+       3. INDIVIDUAL CONTENT VIEWS (一転して作り込まれた高密度・没入型コンテンツ)
+       各記事ごとに専用のアートディレクション・レイアウト・情報密度を展開
+    ======================================================================= */
+    function renderArticleView(article) {
+      if (article.id === 'optics-medium-format') {
+        return renderOpticsArticle(article);
+      } else if (article.id === 'sovereign-debt-architecture') {
+        return renderMacroEssayArticle(article);
+      } else if (article.id === 'compute-grid-telemetry') {
+        return renderDataTerminalArticle(article);
+      } else {
+        return renderCraftMinimalArticle(article);
+      }
+    }
+
+    /**
+     * 個別サンプル 01: Hasselblad / FUJIFILM X テイスト
+     * 漆黒のダークUI、技術スペック表、レンズ光学図解、圧倒的な重厚感
+     */
+    function renderOpticsArticle(article) {
+      return `
+        <article class="view-animate pb-32">
+          <!-- シネマティック・フルブリードヒーロー -->
+          <div class="relative w-full h-[72vh] min-h-[520px] overflow-hidden bg-black">
+            <img 
+              src="${article.heroImage}" 
+              alt="${article.title}" 
+              onerror="this.src='https://placehold.co/1800x1000/0b0b0c/e5e5e5?text=MEDIUM+FORMAT+OPTICS'"
+              class="w-full h-full object-cover object-center opacity-75"
+            >
+            <div class="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/40 to-transparent"></div>
+            <div class="absolute bottom-0 left-0 right-0 max-w-7xl mx-auto px-6 md:px-12 pb-16">
+              <div class="flex items-center space-x-4 font-mono text-xs tracking-[0.2em] text-amber-400 uppercase mb-4">
+                <span>MONOGRAPH 01</span>
+                <span>/</span>
+                <span>${article.category}</span>
+              </div>
+              <h1 class="text-3xl sm:text-5xl md:text-6xl font-light tracking-tight text-white max-w-4xl leading-[1.15] mb-6">
+                ${article.title}
+              </h1>
+              <p class="text-neutral-300 text-base md:text-lg max-w-2xl font-light leading-relaxed">
+                ${article.subtitle}
+              </p>
+            </div>
+          </div>
+
+          <!-- 高密度テクニカルスペックバー -->
+          <div class="border-y border-neutral-800 bg-charcoal/60">
+            <div class="max-w-7xl mx-auto px-6 md:px-12 py-8 grid grid-cols-2 md:grid-cols-4 gap-8">
+              <div>
+                <div class="font-mono text-[10px] tracking-[0.2em] text-neutral-500 uppercase mb-1">Sensor Format</div>
+                <div class="text-xl md:text-2xl font-light text-white font-mono">43.8 &times; 32.9<span class="text-xs text-neutral-400 ml-1">mm</span></div>
+              </div>
+              <div>
+                <div class="font-mono text-[10px] tracking-[0.2em] text-neutral-500 uppercase mb-1">Effective Resolution</div>
+                <div class="text-xl md:text-2xl font-light text-white font-mono">102.0<span class="text-xs text-neutral-400 ml-1">MP BSI</span></div>
+              </div>
+              <div>
+                <div class="font-mono text-[10px] tracking-[0.2em] text-neutral-500 uppercase mb-1">Dynamic Range</div>
+                <div class="text-xl md:text-2xl font-light text-amber-400 font-mono">15+<span class="text-xs text-neutral-400 ml-1">STOPS</span></div>
+              </div>
+              <div>
+                <div class="font-mono text-[10px] tracking-[0.2em] text-neutral-500 uppercase mb-1">Color Depth</div>
+                <div class="text-xl md:text-2xl font-light text-white font-mono">16-BIT<span class="text-xs text-neutral-400 ml-1">RAW</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2カラム構成：左に章立て・エンジニアノート、右に重厚な本文と図解 -->
+          <div class="max-w-7xl mx-auto px-6 md:px-12 pt-20 grid grid-cols-1 lg:grid-cols-12 gap-16">
+            <aside class="lg:col-span-4 space-y-10">
+              <div class="p-6 border border-neutral-800 bg-charcoal/40 rounded-sm">
+                <h3 class="font-mono text-xs tracking-[0.18em] text-amber-400 uppercase mb-4">Engineering Note</h3>
+                <p class="text-xs text-neutral-400 leading-relaxed mb-4">
+                  筐体全体を高純度アルミニウムの無垢材から5軸CNC加工で削り出すことで、フランジバック精度を±0.005mm以内に抑制。気温差による焦点移動を物理レベルで封じ込めています。
+                </p>
+                <div class="font-mono text-[11px] text-neutral-500 border-t border-neutral-800 pt-3">
+                  CHASSIS: A6061-T6 ANODIZED MATTE BLACK
+                </div>
+              </div>
+
+              <!-- 光学構成SVGダイアグラム -->
+              <div class="p-6 border border-neutral-800 bg-charcoal/40 rounded-sm">
+                <div class="font-mono text-[10px] tracking-[0.2em] text-neutral-400 uppercase mb-4">Optical Element Cross-Section</div>
+                <svg viewBox="0 0 320 140" class="w-full h-auto stroke-amber-400/80 fill-none" stroke-width="1.2">
+                  <!-- 光軸 -->
+                  <line x1="10" y1="70" x2="310" y2="70" stroke="#404040" stroke-dasharray="4 4" />
+                  <!-- レンズ群 -->
+                  <path d="M 50 25 Q 75 70 50 115 Q 35 70 50 25 Z" fill="rgba(251,191,36,0.08)" />
+                  <path d="M 95 30 Q 110 70 95 110 L 112 110 Q 102 70 112 30 Z" fill="rgba(255,255,255,0.06)" stroke="#a3a3a3" />
+                  <path d="M 155 35 Q 175 70 155 105 Q 145 70 155 35 Z" fill="rgba(251,191,36,0.12)" />
+                  <path d="M 210 28 L 225 28 Q 212 70 225 112 L 210 112 Q 200 70 210 28 Z" stroke="#a3a3a3" />
+                  <!-- センサー面 -->
+                  <rect x="275" y="32" width="6" height="76" fill="#f59e0b" stroke="none" />
+                  <text x="255" y="128" fill="#737373" stroke="none" font-size="9" font-family="monospace">SENSOR</text>
+                </svg>
+              </div>
+            </aside>
+
+            <div class="lg:col-span-8 space-y-10 text-neutral-300 leading-[1.95] text-base md:text-lg font-light">
+              <h2 class="text-2xl font-normal text-white tracking-wide">1. 階調の連続性という美学</h2>
+              <p>
+                解像度の向上は、単なるピクセル数の増加を意味しません。真の価値は、ハイライトが白飛びする寸前の微細なグラデーションと、漆黒のシャドウ部に潜む空気の密度を、いかに破綻なく記録できるかにあります。
+              </p>
+              <p>
+                16ビットの色深度は、約65,536段階の階調表現を可能にします。夕暮れの空が群青から深い黒へと溶け込む数分間の変化や、金属表面に反射する鈍い光沢のニュアンスが、デジタル特有の硬さを失い、まるで銀塩フィルムのような有機的な奥行きを帯び始めます。
+              </p>
+
+              <figure class="my-12">
+                <img 
+                  src="${article.secondaryImage}" 
+                  alt="Precision Lens Detail" 
+                  onerror="this.src='https://placehold.co/1400x800/161618/ffffff?text=OPTICAL+ENGINEERING'"
+                  class="w-full rounded-sm border border-neutral-800"
+                >
+                <figcaption class="mt-3 font-mono text-xs text-neutral-500 flex justify-between">
+                  <span>FIG 02. LEAF SHUTTER MECHANISM &amp; APERTURE BLADES</span>
+                  <span>1/4000s FLASH SYNC</span>
+                </figcaption>
+              </figure>
+
+              <h2 class="text-2xl font-normal text-white tracking-wide">2. 思考を妨げない物理ダイヤルの復権</h2>
+              <p>
+                撮影者がファインダーを覗き込んだ瞬間、カメラの存在は意識から消えなければなりません。階層化されたタッチメニューを排除し、シャッタースピード、絞り、ISO感度をそれぞれ独立したローレット加工のアルミダイヤルに割り当てました。指先に伝わる明確なクリック感が、視覚に頼らない確実な操作を約束します。
+              </p>
+
+              <!-- 記事末尾ナビゲーション -->
+              <div class="pt-16 mt-16 border-t border-neutral-800 flex justify-between items-center">
+                <button onclick="navigateTo('index')" class="font-mono text-xs tracking-widest uppercase text-neutral-400 hover:text-white transition-colors">
+                  &larr; Back to Index
+                </button>
+                <button onclick="navigateTo('article', 'sovereign-debt-architecture')" class="font-mono text-xs tracking-widest uppercase text-amber-400 hover:text-amber-300 transition-colors">
+                  Next Monograph: 02 &rarr;
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    /**
+     * 個別サンプル 02: Project Syndicate テイスト
+     * クラシックなセリフ体（明朝）、落ち着いた紙面色、長文読解に最適化された論壇レイアウト
+     */
+    function renderMacroEssayArticle(article) {
+      return `
+        <article class="view-animate max-w-5xl mx-auto px-6 md:px-12 pt-16 pb-32">
+          <!-- エディトリアル・ヘッダー -->
+          <header class="border-b-2 border-[#181818] pb-10 mb-12">
+            <div class="flex flex-wrap items-center justify-between gap-4 font-mono text-xs tracking-[0.15em] text-[#66625A] uppercase mb-6">
+              <span>${article.category}</span>
+              <span>PUBLISHED: ${article.year} &bull; ${article.readTime}</span>
+            </div>
+            <h1 class="font-serif text-3xl sm:text-4xl md:text-5xl font-bold leading-[1.28] text-[#181818] mb-6">
+              ${article.title}
+            </h1>
+            <p class="font-serif text-lg md:text-xl text-[#4A4740] leading-relaxed">
+              ${article.subtitle}
+            </p>
+          </header>
+
+          <!-- 著者・要約メタカラム ＋ セリフ体本文 -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-12">
+            <aside class="md:col-span-4 font-sans text-xs space-y-8 border-b md:border-b-0 md:border-r border-[#DCD7CD] pb-8 md:pb-0 md:pr-8">
+              <div>
+                <div class="font-mono uppercase tracking-widest text-[#66625A] mb-2">Author</div>
+                <div class="font-semibold text-sm text-[#181818]">KENJI TAKAHASHI</div>
+                <div class="text-[#66625A] mt-1 leading-relaxed">Senior Fellow in Global Political Economy &amp; Capital Markets.</div>
+              </div>
+
+              <div class="bg-[#ECE8DF] p-5 rounded-sm">
+                <div class="font-mono uppercase tracking-widest text-[#8B2635] font-semibold mb-3">Key Takeaways</div>
+                <ul class="space-y-3 text-[#2C2A26] leading-relaxed list-disc pl-4">
+                  <li>過去30年間の低インフレ・超低金利環境を前提としたサプライチェーン最適化の終焉。</li>
+                  <li>国家安全保障と産業政策の融合による「冗長性への投資」の本格化。</li>
+                  <li>実質金利の長期的な高止まりが迫る、企業の資本効率（ROIC）の厳格な再評価。</li>
+                </ul>
+              </div>
+            </aside>
+
+            <div class="md:col-span-8 font-serif text-[#1E1E1E] text-base md:text-[18px] leading-[2.05] space-y-8">
+              <p class="first-letter:text-5xl first-letter:font-bold first-letter:float-left first-letter:mr-3 first-letter:leading-none first-letter:text-[#8B2635]">
+                過去30年間にわたり、世界経済は「効率性の最大化」という単一のアルゴリズムによって駆動されてきた。国境を越えた労働分業とジャストインタイムの物流網は、消費者に安価な財をもたらし、中央銀行には物価安定という果実を与えた。しかし、その均衡を支えていた地政学的・金融的前提は、いま根底から書き換えられつつある。
+              </p>
+
+              <blockquote class="border-l-2 border-[#8B2635] pl-6 py-1 my-10 italic text-xl text-[#2C2A26] leading-relaxed">
+                「資本のコストがゼロに近づいた時代には、あらゆる将来キャッシュフローが正当化された。だが、金利が再び重力として機能し始めた今、戦略の曖昧さは許されない。」
+              </blockquote>
+
+              <h2 class="font-serif text-2xl font-bold text-[#181818] pt-4">
+                効率性から戦略的自律性への転換
+              </h2>
+              <p>
+                半導体、蓄電池、重要鉱物といった戦略物資において、市場メカニズムのみに委ねた最適配置は機能しなくなった。各国政府が巨額の補助金と税制優遇を通じて国内回帰（リショアリング）や友好国間連携（フレンドショアリング）を主導する動きは、一時的な保護主義ではなく、新たな産業構造の常態と見るべきである。
+              </p>
+
+              <figure class="my-10">
+                <img 
+                  src="${article.heroImage}" 
+                  alt="${article.title}" 
+                  onerror="this.src='https://placehold.co/1400x800/dcd7cd/181818?text=ARCHITECTURAL+CAPITAL'"
+                  class="w-full grayscale-[30%]"
+                >
+                <figcaption class="font-sans text-xs text-[#66625A] mt-2">
+                  都市の金融中枢とインフラ投資の再編。長期資本の向かう先はソフトウェアから物理的アセットへと回帰している。
+                </figcaption>
+              </figure>
+
+              <p>
+                この構造変化は、民間企業の財務戦略にも抜本的な修正を迫る。実質金利がプラス圏で定着する環境下では、負債によるレバレッジ拡大よりも、強固なバランスシートと価格転嫁力を持つ事業の価値が相対的に高まる。次の10年を制するのは、単なる規模の拡大ではなく、供給網のボトルネックを掌握する設計力に他ならない。
+              </p>
+
+              <div class="pt-12 mt-12 border-t border-[#DCD7CD] flex justify-between items-center font-sans">
+                <button onclick="navigateTo('index')" class="font-mono text-xs tracking-widest uppercase text-[#66625A] hover:text-[#181818]">
+                  &larr; Back to Index
+                </button>
+                <button onclick="navigateTo('article', 'compute-grid-telemetry')" class="font-mono text-xs tracking-widest uppercase text-[#8B2635] hover:opacity-75">
+                  Next Essay: 03 &rarr;
+                </button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    /**
+     * 個別サンプル 03: Bloomberg テイスト
+     * 高密度なデータビジュアライゼーション、インタラクティブな指標切り替え、エディトリアル分析
+     */
+    function renderDataTerminalArticle(article) {
+      return `
+        <article class="view-animate max-w-7xl mx-auto px-6 md:px-12 pt-14 pb-32">
+          <!-- Bloomberg風 ニュース・データヘッダー -->
+          <div class="border-b-4 border-neutral-950 pb-8 mb-10">
+            <div class="flex items-center space-x-3 font-mono text-xs font-semibold text-blue-600 uppercase tracking-wider mb-3">
+              <span class="inline-block w-2 h-2 bg-blue-600 rounded-full"></span>
+              <span>${article.category}</span>
+              <span class="text-neutral-400">|</span>
+              <span class="text-neutral-500">${article.year}</span>
+            </div>
+            <h1 class="text-3xl sm:text-4xl md:text-5xl font-bold tracking-tight text-neutral-950 leading-[1.15] max-w-4xl mb-5">
+              ${article.title}
+            </h1>
+            <p class="text-base md:text-lg text-neutral-600 max-w-3xl leading-relaxed">
+              ${article.subtitle}
+            </p>
+          </div>
+
+          <!-- インタラクティブ・テレメトリーダッシュボード -->
+          <section class="bg-neutral-50 border border-neutral-200 p-6 md:p-8 rounded-sm mb-14">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+              <div>
+                <h2 class="font-mono text-xs font-bold uppercase tracking-wider text-neutral-900">
+                  GRID LOAD &amp; COMPUTE ROUTING TELEMETRY (24H)
+                </h2>
+                <p class="text-xs text-neutral-500 mt-1">スポット電力価格の変動に応じた計算クラスターの動的シフト実績</p>
+              </div>
+              <div class="flex space-x-2 font-mono text-xs">
+                <button onclick="updateTelemetryChart('tokyo')" id="btn-tokyo" class="px-3 py-1.5 bg-neutral-950 text-white rounded-sm">TOKYO-EAST</button>
+                <button onclick="updateTelemetryChart('hokkaido')" id="btn-hokkaido" class="px-3 py-1.5 bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-sm">HOKKAIDO-NORTH</button>
+              </div>
+            </div>
+
+            <!-- KPI メトリクスカード -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+              <div class="bg-white p-4 border border-neutral-200">
+                <div class="font-mono text-[11px] text-neutral-500 uppercase">Power Usage Effectiveness</div>
+                <div id="metric-pue" class="font-mono text-2xl font-bold text-neutral-950 mt-1">1.08</div>
+                <div class="font-mono text-[11px] text-emerald-600 mt-1">-14.2% vs Industry Avg</div>
+              </div>
+              <div class="bg-white p-4 border border-neutral-200">
+                <div class="font-mono text-[11px] text-neutral-500 uppercase">Renewable Ratio</div>
+                <div id="metric-renew" class="font-mono text-2xl font-bold text-blue-600 mt-1">84.6%</div>
+                <div class="font-mono text-[11px] text-neutral-500 mt-1">Real-time CFE Match</div>
+              </div>
+              <div class="bg-white p-4 border border-neutral-200">
+                <div class="font-mono text-[11px] text-neutral-500 uppercase">Peak Curtailment</div>
+                <div id="metric-curtail" class="font-mono text-2xl font-bold text-neutral-950 mt-1">42.0 MW</div>
+                <div class="font-mono text-[11px] text-neutral-500 mt-1">Latency &lt; 18ms</div>
+              </div>
+              <div class="bg-white p-4 border border-neutral-200">
+                <div class="font-mono text-[11px] text-neutral-500 uppercase">Spot Cost Reduction</div>
+                <div id="metric-cost" class="font-mono text-2xl font-bold text-emerald-600 mt-1">-28.4%</div>
+                <div class="font-mono text-[11px] text-neutral-500 mt-1">Q3 Operational Audit</div>
+              </div>
+            </div>
+
+            <!-- SVG チャート -->
+            <div class="bg-white p-4 border border-neutral-200">
+              <svg id="telemetry-svg" viewBox="0 0 800 220" class="w-full h-auto">
+                <!-- グリッド線 -->
+                <line x1="40" y1="30" x2="780" y2="30" stroke="#f0f0f0" />
+                <line x1="40" y1="80" x2="780" y2="80" stroke="#f0f0f0" />
+                <line x1="40" y1="130" x2="780" y2="130" stroke="#f0f0f0" />
+                <line x1="40" y1="180" x2="780" y2="180" stroke="#d4d4d4" />
+                <!-- Y軸ラベル -->
+                <text x="5" y="34" font-size="10" font-family="monospace" fill="#737373">100MW</text>
+                <text x="10" y="84" font-size="10" font-family="monospace" fill="#737373">75MW</text>
+                <text x="10" y="134" font-size="10" font-family="monospace" fill="#737373">50MW</text>
+                <text x="15" y="184" font-size="10" font-family="monospace" fill="#737373">0MW</text>
+                <!-- データパス（JSで更新可能） -->
+                <path id="telemetry-area" d="M 40 120 L 140 105 L 240 60 L 340 50 L 440 95 L 540 135 L 640 80 L 780 65 L 780 180 L 40 180 Z" fill="rgba(37, 99, 235, 0.08)" />
+                <path id="telemetry-line" d="M 40 120 L 140 105 L 240 60 L 340 50 L 440 95 L 540 135 L 640 80 L 780 65" fill="none" stroke="#2563eb" stroke-width="2.5" />
+                <!-- 時間軸 -->
+                <text x="40" y="202" font-size="10" font-family="monospace" fill="#737373">00:00</text>
+                <text x="240" y="202" font-size="10" font-family="monospace" fill="#737373">06:00</text>
+                <text x="440" y="202" font-size="10" font-family="monospace" fill="#737373">12:00</text>
+                <text x="640" y="202" font-size="10" font-family="monospace" fill="#737373">18:00</text>
+                <text x="745" y="202" font-size="10" font-family="monospace" fill="#737373">23:59</text>
+              </svg>
+            </div>
+          </section>
+
+          <!-- 本文レポート -->
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-12">
+            <div class="lg:col-span-8 space-y-6 text-neutral-800 leading-[1.85] text-base">
+              <h2 class="text-xl font-bold text-neutral-950">計算負荷を「動かせる電力需要」として再定義する</h2>
+              <p>
+                大規模モデルの学習やバッチ推論ジョブは、ミリ秒単位の即時性が求められるインタラクティブ処理とは異なり、数時間単位の実行タイミング調整が可能です。我々はこの特性に着目し、電力卸売市場のスポット価格と再生可能エネルギーの出力予測を直接オーケストレーターに統合しました。
+              </p>
+              <p>
+                日中、太陽光発電の出力余剰が発生するリージョンへ学習ジョブを自動的にマイグレーションし、夕方以降の電力逼迫時間帯にはチェックポイントを保存して計算密度を抑制します。これにより、系統全体の安定化に貢献しながら運用コストを劇的に圧縮しています。
+              </p>
+            </div>
+            <div class="lg:col-span-4">
+              <img 
+                src="${article.heroImage}" 
+                alt="${article.title}" 
+                onerror="this.src='https://placehold.co/800x600/111111/ffffff?text=DATA+INFRASTRUCTURE'"
+                class="w-full rounded-sm border border-neutral-200 mb-3"
+              >
+              <p class="font-mono text-xs text-neutral-500">
+                液浸冷却ラックと高密度光インターコネクトの実装環境。
+              </p>
+            </div>
+          </div>
+
+          <div class="pt-12 mt-16 border-t border-neutral-200 flex justify-between items-center">
+            <button onclick="navigateTo('index')" class="font-mono text-xs tracking-widest uppercase text-neutral-500 hover:text-neutral-950">
+              &larr; Back to Index
+            </button>
+            <button onclick="navigateTo('article', 'minimal-acoustics-craft')" class="font-mono text-xs tracking-widest uppercase text-blue-600 hover:underline">
+              Next Research: 04 &rarr;
+            </button>
+          </div>
+        </article>
+      `;
+    }
+
+    /**
+     * テレメトリーチャートのインタラクティブ切り替え関数
+     */
+    function updateTelemetryChart(region) {
+      const btnTokyo = document.getElementById('btn-tokyo');
+      const btnHokkaido = document.getElementById('btn-hokkaido');
+      const line = document.getElementById('telemetry-line');
+      const area = document.getElementById('telemetry-area');
+
+      if (!line || !area) return;
+
+      if (region === 'hokkaido') {
+        btnHokkaido.className = 'px-3 py-1.5 bg-neutral-950 text-white rounded-sm';
+        btnTokyo.className = 'px-3 py-1.5 bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-sm';
+        document.getElementById('metric-pue').textContent = '1.04';
+        document.getElementById('metric-renew').textContent = '96.2%';
+        document.getElementById('metric-curtail').textContent = '68.5 MW';
+        document.getElementById('metric-cost').textContent = '-39.1%';
+        line.setAttribute('d', 'M 40 90 L 140 70 L 240 45 L 340 40 L 440 55 L 540 85 L 640 50 L 780 42');
+        area.setAttribute('d', 'M 40 90 L 140 70 L 240 45 L 340 40 L 440 55 L 540 85 L 640 50 L 780 42 L 780 180 L 40 180 Z');
+      } else {
+        btnTokyo.className = 'px-3 py-1.5 bg-neutral-950 text-white rounded-sm';
+        btnHokkaido.className = 'px-3 py-1.5 bg-white border border-neutral-300 text-neutral-700 hover:bg-neutral-100 rounded-sm';
+        document.getElementById('metric-pue').textContent = '1.08';
+        document.getElementById('metric-renew').textContent = '84.6%';
+        document.getElementById('metric-curtail').textContent = '42.0 MW';
+        document.getElementById('metric-cost').textContent = '-28.4%';
+        line.setAttribute('d', 'M 40 120 L 140 105 L 240 60 L 340 50 L 440 95 L 540 135 L 640 80 L 780 65');
+        area.setAttribute('d', 'M 40 120 L 140 105 L 240 60 L 340 50 L 440 95 L 540 135 L 640 80 L 780 65 L 780 180 L 40 180 Z');
+      }
+    }
+
+    /**
+     * 個別サンプル 04: TWINBIRD テイスト
+     * 白と淡いグレーを基調とした静謐なプロダクト・クラフトマンシップ紹介
+     */
+    function renderCraftMinimalArticle(article) {
+      return `
+        <article class="view-animate max-w-6xl mx-auto px-6 md:px-12 pt-16 pb-32">
+          <div class="max-w-3xl mx-auto text-center mb-16">
+            <p class="font-mono text-xs tracking-[0.2em] text-muted uppercase mb-4">${article.category}</p>
+            <h1 class="text-3xl sm:text-4xl md:text-5xl font-light tracking-tight text-ink leading-[1.25] mb-6">
+              ${article.title}
+            </h1>
+            <p class="text-sm md:text-base text-muted leading-relaxed">
+              ${article.subtitle}
+            </p>
+          </div>
+
+          <div class="mb-20">
+            <img 
+              src="${article.heroImage}" 
+              alt="${article.title}" 
+              onerror="this.src='https://placehold.co/1600x900/e5e5e5/111111?text=MINIMAL+ACOUSTICS'"
+              class="w-full aspect-[16/9] object-cover rounded-sm"
+            >
+          </div>
+
+          <div class="max-w-2xl mx-auto space-y-10 text-ink/90 text-base leading-[2.0] font-light">
+            <h2 class="text-xl font-normal text-ink">道具としての誠実さ</h2>
+            <p>
+              優れた生活道具は、使われていない時間さえも空間の静けさを乱しません。操作ボタンの数を極限まで減らし、LEDインジケーターの輝度さえも日中の自然光と夜間の照明環境に合わせて穏やかに減光する設計を施しました。
+            </p>
+            <p>
+              スピーカーエンクロージャーの継ぎ目を消すため、熟練の職人が1台ずつ手作業でヘアライン研磨を仕上げています。視覚のノイズが消えたとき、初めて音の輪郭が鮮明に立ち上がります。
+            </p>
+
+            <div class="grid grid-cols-2 gap-6 py-8 border-y border-hairline font-mono text-xs">
+              <div>
+                <span class="text-muted block mb-1">MATERIAL</span>
+                <span>SUS304 Stainless Steel / Acoustic Felt</span>
+              </div>
+              <div>
+                <span class="text-muted block mb-1">DIMENSIONS</span>
+                <span>W240 &times; D140 &times; H165 mm</span>
+              </div>
+            </div>
+
+            <div class="pt-8 flex justify-between items-center">
+              <button onclick="navigateTo('index')" class="font-mono text-xs tracking-widest uppercase text-muted hover:text-ink">
+                &larr; Back to Index
+              </button>
+              <button onclick="navigateTo('article', 'optics-medium-format')" class="font-mono text-xs tracking-widest uppercase text-ink hover:opacity-70">
+                First Monograph: 01 &rarr;
+              </button>
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    /* =======================================================================
+       4. EDITORIAL POLICY / ABOUT VIEW
+    ======================================================================= */
+    function renderAboutView() {
+      return `
+        <div class="view-animate max-w-4xl mx-auto px-6 md:px-12 pt-20 pb-32">
+          <p class="font-mono text-xs tracking-[0.2em] text-muted uppercase mb-6">Editorial Philosophy</p>
+          <h1 class="text-3xl md:text-4xl font-light tracking-tight leading-snug mb-12">
+            静かな入口と、<br>深い没入のためのアーキテクチャ。
+          </h1>
+          <div class="space-y-8 text-sm md:text-base text-muted leading-[2.0] border-t border-hairline pt-10">
+            <p>
+              現代のデジタルメディアは、過剰なバナー、自動再生動画、絶え間ない通知によって読者の思考を分断しています。KINETIC ARCHIVEは、その対極にある「静謐な読書と鑑賞の体験」を追求しています。
+            </p>
+            <p>
+              トップページと一覧ページでは装飾を極限まで削ぎ落とし、目的の記録へ迷いなく辿り着ける明快な動線を確保。一方で、個別の論考やモノグラフを開いた瞬間には、その主題に最もふさわしいタイポグラフィ・色彩・データ構造へと空間全体が切り替わります。
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * クリップボードコピー（iFrame互換の execCommand を使用）
+     */
+    function copyContactEmail() {
+      const tempInput = document.createElement('input');
+      tempInput.value = 'editorial@kinetic-archive.jp';
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+        showToast('editorial@kinetic-archive.jp をコピーしました');
+      } catch (err) {
+        showToast('連絡先: editorial@kinetic-archive.jp');
+      }
+      document.body.removeChild(tempInput);
+    }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast-notification');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2800);
+    }
+
+    // 初期起動
+    window.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+    });
+  </script>
+</body>
+</html>
