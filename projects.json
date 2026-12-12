@@ -237,26 +237,6 @@
     "relativePath": "projects/2026-12-12_north-line/index.html"
   },
   {
-    "id": "2026-12-12_nodecraft",
-    "slug": "nodecraft",
-    "date": "2026-12-12",
-    "title": "NODECRAFT — Visual Programming Node Editor",
-    "description": "単一HTMLで動作するプロフェッショナルなビジュアルプログラミング・ノードエディタ。型チェック、循環参照検出、リアルタイムDAG実行、Web Worker対応、JSONプロジェクト保存を搭載。",
-    "tags": [
-      "NODECRAFT",
-      "ビジュアルプログラミング",
-      "ノードエディタ",
-      "DAG",
-      "Web Worker",
-      "型チェック",
-      "循環参照検出"
-    ],
-    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_nodecraft/",
-    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_nodecraft",
-    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_nodecraft/README.md",
-    "relativePath": "projects/2026-12-12_nodecraft/index.html"
-  },
-  {
     "id": "2026-12-12_lumen-os",
     "slug": "lumen-os",
     "date": "2026-12-12",
