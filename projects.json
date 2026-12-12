@@ -331,27 +331,6 @@
     "relativePath": "projects/2026-12-12_kinetic-archive/index.html"
   },
   {
-    "id": "2026-12-12_fluxlab",
-    "slug": "fluxlab",
-    "date": "2026-12-12",
-    "title": "FLUXLAB — Fluid & Physics Simulator",
-    "description": "粒子・拡散・流体（Stable Fluids）・波動の各モードを備えたブラウザ完結型の数値計算シミュレーター。WebGL描画、Canvas 2Dフォールバック、単一HTMLで動作します。",
-    "tags": [
-      "物理シミュレーション",
-      "流体",
-      "粒子系",
-      "拡散",
-      "波動方程式",
-      "Stable Fluids",
-      "WebGL",
-      "Canvas"
-    ],
-    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_fluxlab/",
-    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_fluxlab",
-    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_fluxlab/README.md",
-    "relativePath": "projects/2026-12-12_fluxlab/index.html"
-  },
-  {
     "id": "2026-12-12_flowforge",
     "slug": "flowforge",
     "date": "2026-12-12",
