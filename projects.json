@@ -33,6 +33,26 @@
     "relativePath": "projects/2026-12-12_orbitweave/index.html"
   },
   {
+    "id": "2026-12-12_orbital-garden",
+    "slug": "orbital-garden",
+    "date": "2026-12-12",
+    "title": "ORBITAL GARDEN — N体重力サンドボックス",
+    "description": "Canvas上で天体をドラッグ打ち上げし、重力・衝突合体・軌道予測をリアルタイムに観察できる単一ファイルのN体シミュレーター。連星・三体・降着円盤など11シナリオを収録。",
+    "tags": [
+      "重力",
+      "N体",
+      "シミュレーター",
+      "軌道",
+      "Canvas",
+      "物理",
+      "天体"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_orbital-garden/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_orbital-garden",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_orbital-garden/README.md",
+    "relativePath": "projects/2026-12-12_orbital-garden/index.html"
+  },
+  {
     "id": "2026-12-12_north-line",
     "slug": "north-line",
     "date": "2026-12-12",
