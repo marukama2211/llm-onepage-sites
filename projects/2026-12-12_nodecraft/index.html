@@ -1,0 +1,2172 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NODECRAFT — Visual Programming Node Editor</title>
+  <meta name="description" content="単一HTMLで動作するプロフェッショナルなビジュアルプログラミング・ノードエディタ。型チェック、循環参照検出、リアルタイムDAG実行、Web Worker対応、JSONプロジェクト保存を搭載。" />
+  <meta name="keywords" content="NODECRAFT, ビジュアルプログラミング, ノードエディタ, DAG, Web Worker, 型チェック, 循環参照検出" />
+  <style>
+    /* === 1. CSS Variables (Unreal Blueprint / ComfyUI Dark Studio) === */
+    :root {
+      --bg-canvas: #0B0E14;
+      --bg-panel: #131822;
+      --bg-sub: #1A2130;
+      --bg-elevated: #222B3D;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.32);
+      --text: #E2E8F0;
+      --text-sec: #94A3B8;
+      --text-muted: #64748B;
+      --accent: #38BDF8;
+      --accent-ink: #04121E;
+      --success: #22C55E;
+      --warn: #F59E0B;
+      --danger: #EF4444;
+
+      /* Port Type Colors */
+      --type-number: #38BDF8;
+      --type-string: #34D399;
+      --type-boolean: #F472B6;
+      --type-array: #A78BFA;
+      --type-object: #FB923C;
+      --type-any: #CBD5E1;
+
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      --font-mono: "JetBrains Mono", Consolas, monospace;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* === 2. Base Resets === */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-canvas);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .skip-link {
+      position: fixed;
+      top: -100px;
+      left: 10px;
+      z-index: 9999;
+      background: var(--accent);
+      color: var(--accent-ink);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .skip-link:focus { top: 10px; }
+    button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+    button { cursor: pointer; border: none; background: transparent; padding: 0; }
+    button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* === 3. App Shell Grid === */
+    .app-shell {
+      display: grid;
+      grid-template-rows: 46px 1fr 160px;
+      grid-template-columns: 240px 1fr 290px;
+      grid-template-areas:
+        "top top top"
+        "left center right"
+        "left bottom right";
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Top Toolbar */
+    .topbar {
+      grid-area: top;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      gap: 8px;
+      overflow-x: auto;
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .brand {
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      font-size: 13.5px;
+      margin-right: 6px;
+    }
+
+    .btn {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-sub);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--bg-elevated); }
+    .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .btn.primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    .btn.success {
+      background: rgba(34, 197, 94, 0.16);
+      color: #4ADE80;
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+    .btn.danger {
+      background: rgba(239, 68, 68, 0.14);
+      color: #F87171;
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+    .input, .select, .textarea {
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+      min-width: 0;
+    }
+    .input, .select { height: 28px; }
+    .textarea { width: 100%; resize: vertical; min-height: 60px; user-select: text; }
+    input, textarea { user-select: text; }
+
+    /* Side Panels */
+    .panel-left {
+      grid-area: left;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    .panel-right {
+      grid-area: right;
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    .panel-bottom {
+      grid-area: bottom;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    .panel-head {
+      padding: 8px 11px;
+      background: var(--bg-sub);
+      border-bottom: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-height: 0;
+    }
+
+    /* Node Library */
+    .lib-cat {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sec);
+      margin-top: 4px;
+      padding-bottom: 3px;
+      border-bottom: 1px solid var(--border);
+    }
+    .lib-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .lib-item {
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--bg-sub);
+      border: 1px solid var(--border);
+      text-align: left;
+      font-size: 11.5px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .lib-item:hover { border-color: var(--accent); background: var(--bg-elevated); }
+    .lib-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+    /* Center Node Canvas */
+    .canvas-wrap {
+      grid-area: center;
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      background-image:
+        radial-gradient(circle, rgba(148, 163, 184, 0.18) 1px, transparent 1px);
+      background-size: 24px 24px;
+      cursor: default;
+    }
+    .canvas-stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      width: 1px;
+      height: 1px;
+    }
+    .wire-svg {
+      position: absolute;
+      top: -4000px;
+      left: -4000px;
+      width: 8000px;
+      height: 8000px;
+      pointer-events: none;
+      overflow: visible;
+    }
+    .wire-path {
+      fill: none;
+      stroke-width: 2.5;
+      pointer-events: stroke;
+      cursor: pointer;
+    }
+    .wire-path:hover { stroke-width: 4.5; filter: brightness(1.3); }
+    .wire-preview {
+      fill: none;
+      stroke-width: 2.5;
+      stroke-dasharray: 6 4;
+      pointer-events: none;
+    }
+    .marquee-box {
+      position: absolute;
+      border: 1px solid var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* Group Frame */
+    .node-group {
+      position: absolute;
+      border: 1.5px dashed rgba(148, 163, 184, 0.45);
+      background: rgba(56, 189, 248, 0.05);
+      border-radius: 10px;
+      z-index: 1;
+    }
+    .group-head {
+      padding: 5px 10px;
+      background: rgba(30, 41, 59, 0.75);
+      border-bottom: 1px solid var(--border);
+      border-radius: 9px 9px 0 0;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-sec);
+      cursor: move;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Node Card */
+    .node-card {
+      position: absolute;
+      width: 210px;
+      background: rgba(19, 24, 34, 0.96);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 9px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+    }
+    .node-card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28), 0 12px 26px rgba(0, 0, 0, 0.55);
+      z-index: 10;
+    }
+    .node-card.has-error {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.3);
+    }
+    .node-head {
+      padding: 6px 9px;
+      border-radius: 7.5px 7.5px 0 0;
+      font-weight: 700;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: move;
+      border-bottom: 1px solid var(--border);
+    }
+    .node-badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.3);
+      color: var(--text-sec);
+    }
+    .node-ports {
+      padding: 6px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .port-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 8px;
+      min-height: 20px;
+      position: relative;
+    }
+    .port-side {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-sec);
+    }
+    .port-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 2px solid #0B0E14;
+      cursor: crosshair;
+      flex-shrink: 0;
+      transition: transform 0.12s;
+    }
+    .port-dot.in { margin-left: -14px; }
+    .port-dot.out { margin-right: -14px; }
+    .port-dot:hover { transform: scale(1.25); }
+    .port-dot.compatible {
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.55);
+      transform: scale(1.25);
+    }
+    .port-dot.incompatible { opacity: 0.25; }
+
+    .node-preview {
+      margin: 2px 8px 7px;
+      padding: 5px 7px;
+      border-radius: 5px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .node-err {
+      margin: 0 8px 7px;
+      padding: 4px 6px;
+      border-radius: 5px;
+      background: rgba(239, 68, 68, 0.16);
+      color: #FCA5A5;
+      font-size: 10.5px;
+    }
+    .node-chart-canvas {
+      width: 100%;
+      height: 82px;
+      display: block;
+    }
+
+    /* Canvas HUD Overlay */
+    .canvas-status {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      z-index: 20;
+      background: rgba(19, 24, 34, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 9px;
+      font-size: 11px;
+      color: var(--text-sec);
+      display: flex;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    /* Properties & Log */
+    .prop-section {
+      padding: 8px;
+      border-radius: 7px;
+      background: var(--bg-sub);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .prop-label {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11.5px;
+      color: var(--text-sec);
+    }
+    .log-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      user-select: text;
+    }
+    .log-line { display: flex; gap: 8px; line-height: 1.45; }
+    .log-line.err { color: #FCA5A5; }
+    .log-line.ok { color: #86EFAC; }
+    .log-line.info { color: var(--text-sec); }
+
+    .out-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .out-table th, .out-table td {
+      border: 1px solid var(--border);
+      padding: 3px 5px;
+      text-align: left;
+    }
+    .out-table th { background: var(--bg-elevated); color: var(--accent); }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      background: rgba(0, 0, 0, 0.65);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+    .modal-card {
+      width: min(540px, 100%);
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    @media (max-width: 960px) {
+      .app-shell {
+        grid-template-columns: 190px 1fr 230px;
+      }
+    }
+    @media (max-width: 720px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        grid-template-rows: 46px 1fr 130px;
+        grid-template-areas:
+          "top"
+          "center"
+          "bottom";
+      }
+      .panel-left, .panel-right {
+        display: none;
+        position: fixed;
+        top: 46px;
+        bottom: 130px;
+        width: min(290px, 90vw);
+        z-index: 40;
+      }
+      .panel-left { left: 0; }
+      .panel-right { right: 0; }
+      .panel-left.mobile-open, .panel-right.mobile-open { display: flex; }
+    }
+  </style>
+</head>
+<body>
+  <a href="#canvas-wrap" class="skip-link">ノードキャンバスへスキップ</a>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="toolbar-group">
+        <span class="brand">NODECRAFT</span>
+        <select id="sample-select" class="select" aria-label="サンプルプロジェクト">
+          <option value="sales_pipeline">サンプル: 売上集計 & チャート</option>
+          <option value="logic_clamp">サンプル: 条件分岐 & 演算</option>
+          <option value="array_transform">サンプル: 配列 Map/Filter/Reduce</option>
+          <option value="empty">新規空ワークスペース</option>
+        </select>
+        <button id="btn-run" class="btn primary">▶ 実行</button>
+        <button id="btn-stop" class="btn danger">■ 停止</button>
+        <label style="display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--text-sec);">
+          <input type="checkbox" id="chk-autorun" checked /> 自動実行
+        </label>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="btn-undo" class="btn" title="元に戻す (Ctrl+Z)">↶ Undo</button>
+        <button id="btn-redo" class="btn" title="やり直す (Ctrl+Y)">↷ Redo</button>
+        <button id="btn-dup" class="btn" title="選択ノードを複製 (Ctrl+D)">複製</button>
+        <button id="btn-group" class="btn" title="選択ノードをグループ化">グループ化</button>
+        <button id="btn-layout" class="btn" title="トポロジカル自動整列">自動整列</button>
+        <button id="btn-del" class="btn danger" title="選択を削除 (Delete)">削除</button>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="btn-zoom-out" class="btn">－</button>
+        <span id="zoom-label" class="mono" style="font-size:11.5px;min-width:42px;text-align:center;">100%</span>
+        <button id="btn-zoom-in" class="btn">＋</button>
+        <button id="btn-zoom-reset" class="btn">視点リセット</button>
+        <button id="btn-export" class="btn">JSON保存</button>
+        <button id="btn-import" class="btn">JSON読込</button>
+        <button id="btn-mob-lib" class="btn">ライブラリ</button>
+        <button id="btn-mob-prop" class="btn">プロパティ</button>
+      </div>
+    </header>
+
+    <aside id="panel-left" class="panel-left">
+      <div class="panel-head">
+        <span>ノードライブラリ (29種)</span>
+      </div>
+      <div style="padding:8px 9px 0;">
+        <input id="lib-search" class="input" style="width:100%;" placeholder="ノード検索..." />
+      </div>
+      <div id="lib-list" class="panel-body"></div>
+    </aside>
+
+    <main id="canvas-wrap" class="canvas-wrap" tabindex="0">
+      <div id="canvas-stage" class="canvas-stage">
+        <svg id="wire-svg" class="wire-svg">
+          <g id="wire-layer"></g>
+          <path id="wire-preview" class="wire-preview" d="" style="display:none;"></path>
+        </svg>
+        <div id="group-layer"></div>
+        <div id="node-layer"></div>
+      </div>
+      <div id="marquee-box" class="marquee-box" style="display:none;"></div>
+      <div class="canvas-status mono">
+        <span id="status-nodes">ノード: 0</span>
+        <span id="status-wires">接続: 0</span>
+        <span id="status-exec">待機中</span>
+        <span>ドラッグ: 移動 / 背景ドラッグ: 範囲選択 / 右または中ドラッグ: パン / ホイール: ズーム</span>
+      </div>
+    </main>
+
+    <aside id="panel-right" class="panel-right">
+      <div class="panel-head">
+        <span>プロパティ & プレビュー</span>
+      </div>
+      <div id="prop-body" class="panel-body"></div>
+    </aside>
+
+    <section class="panel-bottom">
+      <div class="panel-head">
+        <span>実行ログ & コンソール</span>
+        <button id="btn-clear-log" class="btn" style="height:20px;padding:0 7px;font-size:10.5px;">クリア</button>
+      </div>
+      <div id="log-list" class="log-list"></div>
+    </section>
+  </div>
+
+  <div id="json-modal" class="modal-backdrop" style="display:none;">
+    <div class="modal-card">
+      <strong style="font-size:14px;">プロジェクト JSON インポート / エクスポート</strong>
+      <textarea id="json-textarea" class="textarea mono" style="min-height:220px;"></textarea>
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;">
+          <button id="btn-json-download" class="btn">ファイル保存 (.json)</button>
+          <label class="btn" style="cursor:pointer;">ファイル選択<input type="file" id="json-file-input" accept=".json,application/json" style="display:none;" /></label>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="btn-json-close" class="btn">閉じる</button>
+          <button id="btn-json-apply" class="btn primary">JSONを適用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- === Module 1: Node Specifications (29 Node Types) === -->
+  <script type="text/plain" id="mod-nodes">
+    // Defines all 29 node types, port types, categories, colors, and default parameters.
+    const TYPE_COLORS = {
+      number: "#38BDF8",
+      string: "#34D399",
+      boolean: "#F472B6",
+      array: "#A78BFA",
+      object: "#FB923C",
+      any: "#CBD5E1"
+    };
+
+    const CAT_COLORS = {
+      "入力": "#0EA5E9",
+      "演算": "#6366F1",
+      "論理": "#EC4899",
+      "データ処理": "#8B5CF6",
+      "出力": "#10B981"
+    };
+
+    const NODE_DEFS = {
+      // 入力 (Input)
+      Number: {
+        cat: "入力", inputs: [], outputs: [{ id: "out", label: "数値", type: "number" }],
+        params: [{ key: "value", label: "値", kind: "number", def: 10 }]
+      },
+      String: {
+        cat: "入力", inputs: [], outputs: [{ id: "out", label: "文字列", type: "string" }],
+        params: [{ key: "value", label: "テキスト", kind: "text", def: "Hello" }]
+      },
+      Boolean: {
+        cat: "入力", inputs: [], outputs: [{ id: "out", label: "真偽値", type: "boolean" }],
+        params: [{ key: "value", label: "真偽", kind: "boolean", def: true }]
+      },
+      Array: {
+        cat: "入力", inputs: [], outputs: [{ id: "out", label: "配列", type: "array" }],
+        params: [{ key: "value", label: "JSON配列", kind: "textarea", def: "[12, 25, 18, 42, 31]" }]
+      },
+      Object: {
+        cat: "入力", inputs: [], outputs: [{ id: "out", label: "オブジェクト", type: "object" }],
+        params: [{ key: "value", label: "JSONオブジェクト", kind: "textarea", def: '{"name":"Alpha","score":85}' }]
+      },
+
+      // 演算 (Math)
+      Add: {
+        cat: "演算",
+        inputs: [{ id: "a", label: "A", type: "number" }, { id: "b", label: "B", type: "number" }],
+        outputs: [{ id: "out", label: "A + B", type: "number" }],
+        params: [{ key: "bDef", label: "B既定値", kind: "number", def: 0 }]
+      },
+      Subtract: {
+        cat: "演算",
+        inputs: [{ id: "a", label: "A", type: "number" }, { id: "b", label: "B", type: "number" }],
+        outputs: [{ id: "out", label: "A - B", type: "number" }],
+        params: [{ key: "bDef", label: "B既定値", kind: "number", def: 0 }]
+      },
+      Multiply: {
+        cat: "演算",
+        inputs: [{ id: "a", label: "A", type: "number" }, { id: "b", label: "B", type: "number" }],
+        outputs: [{ id: "out", label: "A × B", type: "number" }],
+        params: [{ key: "bDef", label: "B既定値", kind: "number", def: 1 }]
+      },
+      Divide: {
+        cat: "演算",
+        inputs: [{ id: "a", label: "A", type: "number" }, { id: "b", label: "B", type: "number" }],
+        outputs: [{ id: "out", label: "A ÷ B", type: "number" }],
+        params: [{ key: "bDef", label: "B既定値", kind: "number", def: 1 }]
+      },
+      Modulo: {
+        cat: "演算",
+        inputs: [{ id: "a", label: "A", type: "number" }, { id: "b", label: "B", type: "number" }],
+        outputs: [{ id: "out", label: "A % B", type: "number" }],
+        params: [{ key: "bDef", label: "B既定値", kind: "number", def: 2 }]
+      },
+      Power: {
+        cat: "演算",
+        inputs: [{ id: "a", label: "底", type: "number" }, { id: "b", label: "指数", type: "number" }],
+        outputs: [{ id: "out", label: "結果", type: "number" }],
+        params: [{ key: "bDef", label: "指数既定", kind: "number", def: 2 }]
+      },
+      Compare: {
+        cat: "演算",
+        inputs: [{ id: "a", label: "A", type: "any" }, { id: "b", label: "B", type: "any" }],
+        outputs: [{ id: "out", label: "結果", type: "boolean" }],
+        params: [
+          { key: "op", label: "比較演算子", kind: "select", options: [">", ">=", "<", "<=", "==", "!="], def: ">" },
+          { key: "bDef", label: "B既定値", kind: "number", def: 0 }
+        ]
+      },
+      Clamp: {
+        cat: "演算",
+        inputs: [{ id: "val", label: "値", type: "number" }, { id: "min", label: "最小", type: "number" }, { id: "max", label: "最大", type: "number" }],
+        outputs: [{ id: "out", label: "制限値", type: "number" }],
+        params: [
+          { key: "minDef", label: "最小既定", kind: "number", def: 0 },
+          { key: "maxDef", label: "最大既定", kind: "number", def: 100 }
+        ]
+      },
+      Random: {
+        cat: "演算",
+        inputs: [{ id: "min", label: "最小", type: "number" }, { id: "max", label: "最大", type: "number" }],
+        outputs: [{ id: "out", label: "乱数", type: "number" }],
+        params: [
+          { key: "minDef", label: "最小既定", kind: "number", def: 0 },
+          { key: "maxDef", label: "最大既定", kind: "number", def: 100 },
+          { key: "integer", label: "整数化", kind: "boolean", def: true }
+        ]
+      },
+
+      // 論理 (Logic)
+      AND: {
+        cat: "論理",
+        inputs: [{ id: "a", label: "A", type: "boolean" }, { id: "b", label: "B", type: "boolean" }],
+        outputs: [{ id: "out", label: "AND", type: "boolean" }],
+        params: []
+      },
+      OR: {
+        cat: "論理",
+        inputs: [{ id: "a", label: "A", type: "boolean" }, { id: "b", label: "B", type: "boolean" }],
+        outputs: [{ id: "out", label: "OR", type: "boolean" }],
+        params: []
+      },
+      NOT: {
+        cat: "論理",
+        inputs: [{ id: "val", label: "入力", type: "boolean" }],
+        outputs: [{ id: "out", label: "NOT", type: "boolean" }],
+        params: []
+      },
+      If: {
+        cat: "論理",
+        inputs: [{ id: "cond", label: "条件", type: "boolean" }, { id: "tVal", label: "True時", type: "any" }, { id: "fVal", label: "False時", type: "any" }],
+        outputs: [{ id: "out", label: "結果", type: "any" }],
+        params: []
+      },
+      Switch: {
+        cat: "論理",
+        inputs: [
+          { id: "idx", label: "インデックス", type: "number" },
+          { id: "c0", label: "Case 0", type: "any" },
+          { id: "c1", label: "Case 1", type: "any" },
+          { id: "c2", label: "Case 2", type: "any" },
+          { id: "def", label: "Default", type: "any" }
+        ],
+        outputs: [{ id: "out", label: "出力", type: "any" }],
+        params: []
+      },
+
+      // データ処理 (Data Processing — safe declarative ops, zero eval)
+      Map: {
+        cat: "データ処理",
+        inputs: [{ id: "arr", label: "配列", type: "array" }],
+        outputs: [{ id: "out", label: "変換後配列", type: "array" }],
+        params: [
+          { key: "op", label: "変換処理", kind: "select", options: ["multiply", "add", "round", "toUpper", "toLower", "prop"], def: "multiply" },
+          { key: "arg", label: "引数/キー", kind: "text", def: "2" }
+        ]
+      },
+      Filter: {
+        cat: "データ処理",
+        inputs: [{ id: "arr", label: "配列", type: "array" }],
+        outputs: [{ id: "out", label: "抽出後配列", type: "array" }],
+        params: [
+          { key: "op", label: "条件", kind: "select", options: [">", ">=", "<", "<=", "==", "!=", "contains", "truthy"], def: ">=" },
+          { key: "arg", label: "比較値", kind: "text", def: "20" }
+        ]
+      },
+      Reduce: {
+        cat: "データ処理",
+        inputs: [{ id: "arr", label: "配列", type: "array" }],
+        outputs: [{ id: "out", label: "集約値", type: "any" }],
+        params: [
+          { key: "op", label: "集約関数", kind: "select", options: ["sum", "avg", "min", "max", "count", "join"], def: "sum" },
+          { key: "sep", label: "区切り(join)", kind: "text", def: ", " }
+        ]
+      },
+      Sort: {
+        cat: "データ処理",
+        inputs: [{ id: "arr", label: "配列", type: "array" }],
+        outputs: [{ id: "out", label: "整列後配列", type: "array" }],
+        params: [
+          { key: "order", label: "順序", kind: "select", options: ["asc", "desc"], def: "asc" },
+          { key: "prop", label: "キー(任意)", kind: "text", def: "" }
+        ]
+      },
+      Merge: {
+        cat: "データ処理",
+        inputs: [{ id: "a", label: "A", type: "any" }, { id: "b", label: "B", type: "any" }],
+        outputs: [{ id: "out", label: "結合結果", type: "any" }],
+        params: []
+      },
+      Split: {
+        cat: "データ処理",
+        inputs: [{ id: "text", label: "文字列", type: "string" }],
+        outputs: [{ id: "out", label: "配列", type: "array" }],
+        params: [{ key: "delim", label: "区切り文字", kind: "text", def: "," }]
+      },
+
+      // 出力 (Output)
+      Console: {
+        cat: "出力",
+        inputs: [{ id: "val", label: "入力", type: "any" }],
+        outputs: [],
+        params: [{ key: "label", label: "ラベル", kind: "text", def: "LOG" }]
+      },
+      Text: {
+        cat: "出力",
+        inputs: [{ id: "val", label: "入力", type: "any" }],
+        outputs: [],
+        params: []
+      },
+      Table: {
+        cat: "出力",
+        inputs: [{ id: "val", label: "配列/Obj", type: "any" }],
+        outputs: [],
+        params: []
+      },
+      Chart: {
+        cat: "出力",
+        inputs: [{ id: "val", label: "数値配列", type: "array" }],
+        outputs: [],
+        params: [{ key: "chartType", label: "形式", kind: "select", options: ["bar", "line"], def: "bar" }]
+      }
+    };
+
+    return { TYPE_COLORS, CAT_COLORS, NODE_DEFS };
+  </script>
+
+  <!-- === Module 2: Safe DAG Execution Engine (Topological Sort, Type Check, Cycle Detection) === -->
+  <script type="text/plain" id="mod-engine">
+    // Executes a visual node graph safely without eval(), performing cycle detection and static/runtime type checks.
+    const Engine = {
+      // Infers runtime type string matching port types.
+      inferType(val) {
+        if (Array.isArray(val)) return "array";
+        if (val === null) return "object";
+        const t = typeof val;
+        if (t === "number") return "number";
+        if (t === "string") return "string";
+        if (t === "boolean") return "boolean";
+        if (t === "object") return "object";
+        return "any";
+      },
+
+      // Checks whether source output type is compatible with target input port type.
+      isTypeCompatible(outType, inType) {
+        if (!outType || !inType) return true;
+        if (outType === "any" || inType === "any") return true;
+        return outType === inType;
+      },
+
+      // Topologically sorts nodes via Kahn's algorithm and detects cycles.
+      topoSort(nodes, wires) {
+        const inDeg = new Map();
+        const adj = new Map();
+        nodes.forEach((n) => {
+          inDeg.set(n.id, 0);
+          adj.set(n.id, []);
+        });
+        wires.forEach((w) => {
+          if (adj.has(w.fromNode) && inDeg.has(w.toNode)) {
+            adj.get(w.fromNode).push(w.toNode);
+            inDeg.set(w.toNode, inDeg.get(w.toNode) + 1);
+          }
+        });
+
+        const queue = [];
+        inDeg.forEach((deg, id) => { if (deg === 0) queue.push(id); });
+        const order = [];
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          order.push(cur);
+          for (const nxt of adj.get(cur) || []) {
+            inDeg.set(nxt, inDeg.get(nxt) - 1);
+            if (inDeg.get(nxt) === 0) queue.push(nxt);
+          }
+        }
+
+        const cycleNodes = [];
+        if (order.length < nodes.length) {
+          inDeg.forEach((deg, id) => { if (deg > 0) cycleNodes.push(id); });
+        }
+        return { order, cycleNodes };
+      },
+
+      // Evaluates a single node given its resolved input map and parameters.
+      evalNode(node, inp, defs) {
+        const p = node.params || {};
+        switch (node.type) {
+          case "Number": return { out: Number(p.value) || 0 };
+          case "String": return { out: String(p.value ?? "") };
+          case "Boolean": return { out: Boolean(p.value) };
+          case "Array": {
+            const raw = String(p.value ?? "[]").trim();
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) throw new Error("ArrayノードにはJSON配列を指定してください");
+            return { out: parsed };
+          }
+          case "Object": {
+            const raw = String(p.value ?? "{}").trim();
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("ObjectノードにはJSONオブジェクトを指定してください");
+            return { out: parsed };
+          }
+
+          case "Add": return { out: (Number(inp.a) || 0) + (inp.b !== undefined ? Number(inp.b) : Number(p.bDef) || 0) };
+          case "Subtract": return { out: (Number(inp.a) || 0) - (inp.b !== undefined ? Number(inp.b) : Number(p.bDef) || 0) };
+          case "Multiply": return { out: (Number(inp.a) || 0) * (inp.b !== undefined ? Number(inp.b) : Number(p.bDef) || 0) };
+          case "Divide": {
+            const b = inp.b !== undefined ? Number(inp.b) : Number(p.bDef);
+            if (b === 0) throw new Error("0で除算することはできません");
+            return { out: (Number(inp.a) || 0) / b };
+          }
+          case "Modulo": {
+            const b = inp.b !== undefined ? Number(inp.b) : Number(p.bDef);
+            if (b === 0) throw new Error("0で剰余を求めることはできません");
+            return { out: (Number(inp.a) || 0) % b };
+          }
+          case "Power": return { out: Math.pow(Number(inp.a) || 0, inp.b !== undefined ? Number(inp.b) : Number(p.bDef) || 0) };
+          case "Compare": {
+            const a = inp.a;
+            const b = inp.b !== undefined ? inp.b : Number(p.bDef);
+            const op = p.op || ">";
+            if (op === ">") return { out: a > b };
+            if (op === ">=") return { out: a >= b };
+            if (op === "<") return { out: a < b };
+            if (op === "<=") return { out: a <= b };
+            if (op === "==") return { out: a == b };
+            return { out: a != b };
+          }
+          case "Clamp": {
+            const v = Number(inp.val) || 0;
+            const mn = inp.min !== undefined ? Number(inp.min) : Number(p.minDef) || 0;
+            const mx = inp.max !== undefined ? Number(inp.max) : Number(p.maxDef) || 100;
+            return { out: Math.min(Math.max(v, mn), mx) };
+          }
+          case "Random": {
+            const mn = inp.min !== undefined ? Number(inp.min) : Number(p.minDef) || 0;
+            const mx = inp.max !== undefined ? Number(inp.max) : Number(p.maxDef) || 100;
+            const r = mn + Math.random() * (mx - mn);
+            return { out: p.integer ? Math.floor(r) : Number(r.toFixed(4)) };
+          }
+
+          case "AND": return { out: Boolean(inp.a) && Boolean(inp.b) };
+          case "OR": return { out: Boolean(inp.a) || Boolean(inp.b) };
+          case "NOT": return { out: !Boolean(inp.val) };
+          case "If": return { out: inp.cond ? inp.tVal : inp.fVal };
+          case "Switch": {
+            const idx = Math.trunc(Number(inp.idx) || 0);
+            if (idx === 0 && inp.c0 !== undefined) return { out: inp.c0 };
+            if (idx === 1 && inp.c1 !== undefined) return { out: inp.c1 };
+            if (idx === 2 && inp.c2 !== undefined) return { out: inp.c2 };
+            return { out: inp.def };
+          }
+
+          case "Map": {
+            const arr = Array.isArray(inp.arr) ? inp.arr : [];
+            const op = p.op || "multiply";
+            const arg = p.arg ?? "2";
+            const out = arr.map((item) => {
+              if (op === "multiply") return Number(item) * (Number(arg) || 0);
+              if (op === "add") return Number(item) + (Number(arg) || 0);
+              if (op === "round") return Math.round(Number(item));
+              if (op === "toUpper") return String(item).toUpperCase();
+              if (op === "toLower") return String(item).toLowerCase();
+              if (op === "prop") return item && typeof item === "object" ? item[arg] : undefined;
+              return item;
+            });
+            return { out };
+          }
+          case "Filter": {
+            const arr = Array.isArray(inp.arr) ? inp.arr : [];
+            const op = p.op || ">=";
+            const arg = p.arg ?? "0";
+            const numArg = Number(arg);
+            const out = arr.filter((item) => {
+              if (op === "truthy") return Boolean(item);
+              if (op === "contains") return String(item).includes(String(arg));
+              if (op === ">") return Number(item) > numArg;
+              if (op === ">=") return Number(item) >= numArg;
+              if (op === "<") return Number(item) < numArg;
+              if (op === "<=") return Number(item) <= numArg;
+              if (op === "==") return String(item) == String(arg);
+              if (op === "!=") return String(item) != String(arg);
+              return true;
+            });
+            return { out };
+          }
+          case "Reduce": {
+            const arr = Array.isArray(inp.arr) ? inp.arr : [];
+            const op = p.op || "sum";
+            if (op === "count") return { out: arr.length };
+            if (op === "join") return { out: arr.join(p.sep ?? ", ") };
+            const nums = arr.map(Number).filter(Number.isFinite);
+            if (nums.length === 0) return { out: 0 };
+            if (op === "sum") return { out: nums.reduce((a, b) => a + b, 0) };
+            if (op === "avg") return { out: nums.reduce((a, b) => a + b, 0) / nums.length };
+            if (op === "min") return { out: Math.min(...nums) };
+            if (op === "max") return { out: Math.max(...nums) };
+            return { out: null };
+          }
+          case "Sort": {
+            const arr = Array.isArray(inp.arr) ? [...inp.arr] : [];
+            const asc = (p.order || "asc") === "asc" ? 1 : -1;
+            const key = (p.prop || "").trim();
+            arr.sort((a, b) => {
+              const va = key && a && typeof a === "object" ? a[key] : a;
+              const vb = key && b && typeof b === "object" ? b[key] : b;
+              if (typeof va === "number" && typeof vb === "number") return (va - vb) * asc;
+              return String(va).localeCompare(String(vb)) * asc;
+            });
+            return { out: arr };
+          }
+          case "Merge": {
+            const a = inp.a, b = inp.b;
+            if (Array.isArray(a) && Array.isArray(b)) return { out: [...a, ...b] };
+            if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+              return { out: { ...a, ...b } };
+            }
+            return { out: [a, b].filter((x) => x !== undefined) };
+          }
+          case "Split": {
+            const txt = String(inp.text ?? "");
+            return { out: txt.split(p.delim ?? ",") };
+          }
+
+          case "Console":
+          case "Text":
+          case "Table":
+          case "Chart":
+            return { display: inp.val };
+
+          default:
+            return {};
+        }
+      },
+
+      // Executes the entire DAG, returning per-node outputs, errors, and console logs.
+      runGraph(nodes, wires, NODE_DEFS) {
+        const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+        const results = {};
+        const errors = {};
+        const logs = [];
+
+        const { order, cycleNodes } = this.topoSort(nodes, wires);
+        if (cycleNodes.length > 0) {
+          cycleNodes.forEach((id) => {
+            errors[id] = "循環参照が検出されました";
+          });
+          logs.push({ level: "err", text: `循環参照エラー: ${cycleNodes.length} 個のノードがループを形成しています。` });
+          return { results, errors, logs, order };
+        }
+
+        // Static & Runtime port type validation + execution
+        for (const id of order) {
+          const node = nodeMap.get(id);
+          const def = NODE_DEFS[node.type];
+          if (!def) continue;
+
+          const inp = {};
+          let typeErr = null;
+          for (const inPort of def.inputs) {
+            const w = wires.find((wire) => wire.toNode === id && wire.toPort === inPort.id);
+            if (w) {
+              if (errors[w.fromNode]) {
+                typeErr = `上流ノード (${w.fromNode}) のエラーにより中断`;
+                break;
+              }
+              const srcOut = results[w.fromNode] ? results[w.fromNode][w.fromPort] : undefined;
+              const srcDef = NODE_DEFS[nodeMap.get(w.fromNode).type];
+              const srcPortDef = srcDef && srcDef.outputs.find((o) => o.id === w.fromPort);
+              const declaredType = srcPortDef ? srcPortDef.type : "any";
+              const actualType = srcOut !== undefined ? this.inferType(srcOut) : declaredType;
+
+              if (!this.isTypeCompatible(declaredType, inPort.type) && !this.isTypeCompatible(actualType, inPort.type)) {
+                typeErr = `型不一致 (${inPort.label}): ${actualType} を ${inPort.type} に接続できません`;
+                break;
+              }
+              if (inPort.type !== "any" && srcOut !== undefined && actualType !== inPort.type) {
+                typeErr = `型不一致 (${inPort.label}): 期待=${inPort.type}, 実際=${actualType}`;
+                break;
+              }
+              inp[inPort.id] = srcOut;
+            }
+          }
+
+          if (typeErr) {
+            errors[id] = typeErr;
+            logs.push({ level: "err", text: `[${node.type}] ${typeErr}` });
+            continue;
+          }
+
+          try {
+            const res = this.evalNode(node, inp, NODE_DEFS);
+            results[id] = res;
+            if (node.type === "Console") {
+              const label = (node.params && node.params.label) || "LOG";
+              logs.push({ level: "ok", text: `[${label}] ${JSON.stringify(res.display)}` });
+            }
+          } catch (err) {
+            errors[id] = err.message || String(err);
+            logs.push({ level: "err", text: `[${node.type}] ${errors[id]}` });
+          }
+        }
+
+        logs.unshift({ level: "info", text: `実行完了: ${order.length} ノード評価 / エラー ${Object.keys(errors).length} 件` });
+        return { results, errors, logs, order };
+      }
+    };
+    return Engine;
+  </script>
+
+  <!-- === Module 3: Sample Projects === -->
+  <script type="text/plain" id="mod-samples">
+    // Provides 3 built-in sample workspaces plus an empty workspace.
+    const Samples = {
+      get(id) {
+        if (id === "logic_clamp") {
+          return {
+            nodes: [
+              { id: "n1", type: "Number", x: 60, y: 80, params: { value: 78 } },
+              { id: "n2", type: "Number", x: 60, y: 220, params: { value: 1.25 } },
+              { id: "n3", type: "Multiply", x: 320, y: 120, params: { bDef: 1 } },
+              { id: "n4", type: "Clamp", x: 580, y: 110, params: { minDef: 0, maxDef: 100 } },
+              { id: "n5", type: "Compare", x: 580, y: 290, params: { op: ">=", bDef: 90 } },
+              { id: "n6", type: "String", x: 580, y: 440, params: { value: "目標達成 (90点以上)" } },
+              { id: "n7", type: "String", x: 580, y: 550, params: { value: "基準未満" } },
+              { id: "n8", type: "If", x: 860, y: 310, params: {} },
+              { id: "n9", type: "Text", x: 1130, y: 140, params: {} },
+              { id: "n10", type: "Console", x: 1130, y: 320, params: { label: "判定結果" } }
+            ],
+            wires: [
+              { id: "w1", fromNode: "n1", fromPort: "out", toNode: "n3", toPort: "a" },
+              { id: "w2", fromNode: "n2", fromPort: "out", toNode: "n3", toPort: "b" },
+              { id: "w3", fromNode: "n3", fromPort: "out", toNode: "n4", toPort: "val" },
+              { id: "w4", fromNode: "n4", fromPort: "out", toNode: "n5", toPort: "a" },
+              { id: "w5", fromNode: "n5", fromPort: "out", toNode: "n8", toPort: "cond" },
+              { id: "w6", fromNode: "n6", fromPort: "out", toNode: "n8", toPort: "tVal" },
+              { id: "w7", fromNode: "n7", fromPort: "out", toNode: "n8", toPort: "fVal" },
+              { id: "w8", fromNode: "n4", fromPort: "out", toNode: "n9", toPort: "val" },
+              { id: "w9", fromNode: "n8", fromPort: "out", toNode: "n10", toPort: "val" }
+            ],
+            groups: [
+              { id: "g1", title: "スコア補正 & 判定", x: 40, y: 50, w: 770, h: 370 }
+            ]
+          };
+        }
+
+        if (id === "array_transform") {
+          return {
+            nodes: [
+              { id: "n1", type: "String", x: 60, y: 120, params: { value: "42, 15, 88, 7, 63, 29" } },
+              { id: "n2", type: "Split", x: 320, y: 120, params: { delim: "," } },
+              { id: "n3", type: "Map", x: 580, y: 120, params: { op: "multiply", arg: "1" } },
+              { id: "n4", type: "Filter", x: 840, y: 120, params: { op: ">=", arg: "25" } },
+              { id: "n5", type: "Sort", x: 1100, y: 120, params: { order: "desc", prop: "" } },
+              { id: "n6", type: "Reduce", x: 1360, y: 60, params: { op: "avg", sep: ", " } },
+              { id: "n7", type: "Chart", x: 1360, y: 220, params: { chartType: "line" } },
+              { id: "n8", type: "Console", x: 1620, y: 60, params: { label: "平均値" } }
+            ],
+            wires: [
+              { id: "w1", fromNode: "n1", fromPort: "out", toNode: "n2", toPort: "text" },
+              { id: "w2", fromNode: "n2", fromPort: "out", toNode: "n3", toPort: "arr" },
+              { id: "w3", fromNode: "n3", fromPort: "out", toNode: "n4", toPort: "arr" },
+              { id: "w4", fromNode: "n4", fromPort: "out", toNode: "n5", toPort: "arr" },
+              { id: "w5", fromNode: "n5", fromPort: "out", toNode: "n6", toPort: "arr" },
+              { id: "w6", fromNode: "n5", fromPort: "out", toNode: "n7", toPort: "val" },
+              { id: "w7", fromNode: "n6", fromPort: "out", toNode: "n8", toPort: "val" }
+            ],
+            groups: []
+          };
+        }
+
+        if (id === "empty") {
+          return { nodes: [], wires: [], groups: [] };
+        }
+
+        // Default: sales_pipeline
+        return {
+          nodes: [
+            { id: "n1", type: "Array", x: 60, y: 120, params: { value: "[120, 240, 180, 310, 275, 420]" } },
+            { id: "n2", type: "Map", x: 330, y: 120, params: { op: "multiply", arg: "1.1" } },
+            { id: "n3", type: "Filter", x: 600, y: 120, params: { op: ">=", arg: "200" } },
+            { id: "n4", type: "Reduce", x: 880, y: 60, params: { op: "sum", sep: ", " } },
+            { id: "n5", type: "Chart", x: 880, y: 210, params: { chartType: "bar" } },
+            { id: "n6", type: "Table", x: 880, y: 400, params: {} },
+            { id: "n7", type: "Console", x: 1160, y: 60, params: { label: "税込合計" } }
+          ],
+          wires: [
+            { id: "w1", fromNode: "n1", fromPort: "out", toNode: "n2", toPort: "arr" },
+            { id: "w2", fromNode: "n2", fromPort: "out", toNode: "n3", toPort: "arr" },
+            { id: "w3", fromNode: "n3", fromPort: "out", toNode: "n4", toPort: "arr" },
+            { id: "w4", fromNode: "n3", fromPort: "out", toNode: "n5", toPort: "val" },
+            { id: "w5", fromNode: "n3", fromPort: "out", toNode: "n6", toPort: "val" },
+            { id: "w6", fromNode: "n4", fromPort: "out", toNode: "n7", toPort: "val" }
+          ],
+          groups: [
+            { id: "g1", title: "データ前処理パイプライン", x: 40, y: 80, w: 790, h: 200 }
+          ]
+        };
+      }
+    };
+    return Samples;
+  </script>
+
+  <!-- === Module 4: Main Editor Controller === -->
+  <script type="text/plain" id="mod-app">
+    // Main NODECRAFT editor controller managing canvas interaction, Web Worker execution, undo/redo, and UI sync.
+    function startApp(NodeSpec, Engine, Samples) {
+      const { TYPE_COLORS, CAT_COLORS, NODE_DEFS } = NodeSpec;
+      const STORAGE_KEY = "nodecraft_workspace_v1";
+
+      let state = {
+        nodes: [],
+        wires: [],
+        groups: [],
+        selectedNodes: new Set(),
+        selectedWire: null,
+        pan: { x: 20, y: 20 },
+        zoom: 1,
+        autoRun: true,
+        results: {},
+        errors: {},
+        logs: [],
+        history: [],
+        future: []
+      };
+
+      const el = (id) => document.getElementById(id);
+      const canvasWrap = el("canvas-wrap");
+      const canvasStage = el("canvas-stage");
+      const wireLayer = el("wire-layer");
+      const wirePreview = el("wire-preview");
+      const groupLayer = el("group-layer");
+      const nodeLayer = el("node-layer");
+      const marqueeBox = el("marquee-box");
+      const propBody = el("prop-body");
+      const logList = el("log-list");
+
+      // Web Worker setup for off-thread DAG execution with automatic main-thread fallback.
+      let worker = null;
+      let activeRunId = 0;
+      function initWorker() {
+        try {
+          const engSrc = document.getElementById("mod-engine").textContent;
+          const workerCode = `
+            const Engine = (() => { ${engSrc} })();
+            self.onmessage = (e) => {
+              const { runId, nodes, wires, defs } = e.data;
+              const out = Engine.runGraph(nodes, wires, defs);
+              self.postMessage({ runId, out });
+            };
+          `;
+          const blob = new Blob([workerCode], { type: "application/javascript" });
+          worker = new Worker(URL.createObjectURL(blob));
+          worker.onmessage = (e) => {
+            const { runId, out } = e.data;
+            if (runId !== activeRunId) return;
+            applyExecutionOutput(out);
+          };
+          worker.onerror = () => { worker = null; };
+        } catch (_) {
+          worker = null;
+        }
+      }
+      initWorker();
+
+      // Pushes current graph snapshot to undo stack and clears redo stack.
+      function pushHistory() {
+        const snap = JSON.stringify({ nodes: state.nodes, wires: state.wires, groups: state.groups });
+        state.history.push(snap);
+        if (state.history.length > 60) state.history.shift();
+        state.future = [];
+        updateHistoryButtons();
+      }
+
+      // Persists workspace to localStorage safely.
+      function saveWorkspace() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            nodes: state.nodes, wires: state.wires, groups: state.groups
+          }));
+        } catch (_) {}
+      }
+
+      // Updates Undo/Redo button disabled states.
+      function updateHistoryButtons() {
+        el("btn-undo").disabled = state.history.length === 0;
+        el("btn-redo").disabled = state.future.length === 0;
+      }
+
+      // Triggers graph execution via Web Worker or main thread.
+      function executeGraph() {
+        activeRunId++;
+        const runId = activeRunId;
+        el("status-exec").textContent = "実行中...";
+        if (worker) {
+          worker.postMessage({ runId, nodes: state.nodes, wires: state.wires, defs: NODE_DEFS });
+        } else {
+          const out = Engine.runGraph(state.nodes, state.wires, NODE_DEFS);
+          applyExecutionOutput(out);
+        }
+      }
+
+      // Applies execution results, errors, and logs to UI.
+      function applyExecutionOutput(out) {
+        state.results = out.results || {};
+        state.errors = out.errors || {};
+        state.logs = [...(out.logs || []), ...state.logs].slice(0, 80);
+        el("status-exec").textContent = Object.keys(state.errors).length ? "エラーあり" : "完了";
+        renderNodes();
+        renderProps();
+        renderLogs();
+      }
+
+      // Schedules auto-execution if enabled.
+      function scheduleRun() {
+        saveWorkspace();
+        if (state.autoRun) executeGraph();
+      }
+
+      // Converts client coordinates to canvas world coordinates.
+      function toWorld(cx, cy) {
+        const rect = canvasWrap.getBoundingClientRect();
+        return {
+          x: (cx - rect.left - state.pan.x) / state.zoom,
+          y: (cy - rect.top - state.pan.y) / state.zoom
+        };
+      }
+
+      // Computes SVG bezier path string between two world points.
+      function makeBezier(x1, y1, x2, y2) {
+        const dx = Math.max(45, Math.abs(x2 - x1) * 0.55);
+        return `M ${x1 + 4000} ${y1 + 4000} C ${x1 + dx + 4000} ${y1 + 4000}, ${x2 - dx + 4000} ${y2 + 4000}, ${x2 + 4000} ${y2 + 4000}`;
+      }
+
+      // Finds exact port world coordinates from DOM or node geometry.
+      function getPortPos(nodeId, portId, isOutput) {
+        const node = state.nodes.find((n) => n.id === nodeId);
+        if (!node) return { x: 0, y: 0 };
+        const def = NODE_DEFS[node.type];
+        if (!def) return { x: node.x, y: node.y };
+        const rows = Math.max(def.inputs.length, def.outputs.length);
+        const list = isOutput ? def.outputs : def.inputs;
+        const idx = list.findIndex((p) => p.id === portId);
+        const rowIdx = idx >= 0 ? idx : 0;
+        return {
+          x: node.x + (isOutput ? 210 : 0),
+          y: node.y + 38 + rowIdx * 24
+        };
+      }
+
+      // Renders SVG connection wires.
+      function renderWires() {
+        wireLayer.innerHTML = "";
+        state.wires.forEach((w) => {
+          const fromNode = state.nodes.find((n) => n.id === w.fromNode);
+          const toNode = state.nodes.find((n) => n.id === w.toNode);
+          if (!fromNode || !toNode) return;
+          const p1 = getPortPos(w.fromNode, w.fromPort, true);
+          const p2 = getPortPos(w.toNode, w.toPort, false);
+          const srcDef = NODE_DEFS[fromNode.type];
+          const srcPort = srcDef && srcDef.outputs.find((o) => o.id === w.fromPort);
+          const color = TYPE_COLORS[srcPort ? srcPort.type : "any"] || TYPE_COLORS.any;
+
+          const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+          path.setAttribute("class", "wire-path");
+          path.setAttribute("d", makeBezier(p1.x, p1.y, p2.x, p2.y));
+          path.setAttribute("stroke", state.selectedWire === w.id ? "#FFFFFF" : color);
+          path.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (e.shiftKey || e.altKey) {
+              pushHistory();
+              state.wires = state.wires.filter((x) => x.id !== w.id);
+              renderAll();
+              scheduleRun();
+            } else {
+              state.selectedWire = w.id;
+              state.selectedNodes.clear();
+              renderWires();
+              renderNodes();
+              renderProps();
+            }
+          });
+          path.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+            pushHistory();
+            state.wires = state.wires.filter((x) => x.id !== w.id);
+            renderAll();
+            scheduleRun();
+          });
+          wireLayer.appendChild(path);
+        });
+        el("status-wires").textContent = `接続: ${state.wires.length}`;
+      }
+
+      // Renders visual group frames.
+      function renderGroups() {
+        groupLayer.innerHTML = "";
+        state.groups.forEach((g) => {
+          const div = document.createElement("div");
+          div.className = "node-group";
+          div.style.left = g.x + "px";
+          div.style.top = g.y + "px";
+          div.style.width = g.w + "px";
+          div.style.height = g.h + "px";
+
+          const head = document.createElement("div");
+          head.className = "group-head";
+          const title = document.createElement("span");
+          title.textContent = g.title;
+          const delBtn = document.createElement("button");
+          delBtn.className = "btn";
+          delBtn.style.height = "18px";
+          delBtn.style.padding = "0 5px";
+          delBtn.textContent = "×";
+          delBtn.onclick = (e) => {
+            e.stopPropagation();
+            pushHistory();
+            state.groups = state.groups.filter((x) => x.id !== g.id);
+            renderGroups();
+            saveWorkspace();
+          };
+          head.append(title, delBtn);
+
+          head.addEventListener("pointerdown", (e) => {
+            if (e.target === delBtn) return;
+            e.stopPropagation();
+            pushHistory();
+            const start = toWorld(e.clientX, e.clientY);
+            const members = state.nodes.filter((n) => n.x >= g.x && n.x <= g.x + g.w && n.y >= g.y && n.y <= g.y + g.h);
+            const origG = { x: g.x, y: g.y };
+            const origM = members.map((m) => ({ m, x: m.x, y: m.y }));
+            const onMove = (ev) => {
+              const cur = toWorld(ev.clientX, ev.clientY);
+              const dx = cur.x - start.x, dy = cur.y - start.y;
+              g.x = origG.x + dx; g.y = origG.y + dy;
+              origM.forEach((item) => { item.m.x = item.x + dx; item.m.y = item.y + dy; });
+              renderGroups();
+              renderNodes();
+              renderWires();
+            };
+            const onUp = () => {
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              saveWorkspace();
+            };
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+          });
+
+          div.appendChild(head);
+          groupLayer.appendChild(div);
+        });
+      }
+
+      // Draws Canvas bar or line chart inside a Chart node or inspector.
+      function drawMiniChart(canvas, arr, chartType) {
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width = canvas.clientWidth || 190;
+        const h = canvas.height = canvas.clientHeight || 82;
+        ctx.clearRect(0, 0, w, h);
+        const nums = Array.isArray(arr) ? arr.map(Number).filter(Number.isFinite) : [];
+        if (nums.length === 0) {
+          ctx.fillStyle = "#64748B";
+          ctx.font = "11px sans-serif";
+          ctx.fillText("数値配列なし", 10, h / 2);
+          return;
+        }
+        const max = Math.max(...nums, 1);
+        const min = Math.min(...nums, 0);
+        const span = max - min || 1;
+        const pad = 8;
+
+        if (chartType === "line") {
+          ctx.strokeStyle = "#38BDF8";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          nums.forEach((v, i) => {
+            const px = pad + (i / Math.max(1, nums.length - 1)) * (w - pad * 2);
+            const py = h - pad - ((v - min) / span) * (h - pad * 2);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+        } else {
+          const bw = Math.max(4, (w - pad * 2) / nums.length - 3);
+          ctx.fillStyle = "#38BDF8";
+          nums.forEach((v, i) => {
+            const bh = ((v - min) / span) * (h - pad * 2);
+            const px = pad + i * ((w - pad * 2) / nums.length);
+            ctx.fillRect(px, h - pad - bh, bw, Math.max(2, bh));
+          });
+        }
+      }
+
+      // Renders all nodes onto the canvas stage.
+      function renderNodes() {
+        nodeLayer.innerHTML = "";
+        state.nodes.forEach((node) => {
+          const def = NODE_DEFS[node.type];
+          if (!def) return;
+          const card = document.createElement("div");
+          card.className = "node-card" + (state.selectedNodes.has(node.id) ? " selected" : "") + (state.errors[node.id] ? " has-error" : "");
+          card.style.left = node.x + "px";
+          card.style.top = node.y + "px";
+          card.dataset.nodeId = node.id;
+
+          const head = document.createElement("div");
+          head.className = "node-head";
+          head.style.background = `linear-gradient(90deg, ${CAT_COLORS[def.cat] || "#38BDF8"}33, transparent)`;
+          const title = document.createElement("span");
+          title.textContent = node.type;
+          const badge = document.createElement("span");
+          badge.className = "node-badge";
+          badge.textContent = def.cat;
+          head.append(title, badge);
+
+          head.addEventListener("pointerdown", (e) => {
+            e.stopPropagation();
+            state.selectedWire = null;
+            if (e.shiftKey) {
+              if (state.selectedNodes.has(node.id)) state.selectedNodes.delete(node.id);
+              else state.selectedNodes.add(node.id);
+            } else if (!state.selectedNodes.has(node.id)) {
+              state.selectedNodes = new Set([node.id]);
+            }
+            renderNodes();
+            renderProps();
+
+            pushHistory();
+            const start = toWorld(e.clientX, e.clientY);
+            const targets = state.nodes.filter((n) => state.selectedNodes.has(n.id));
+            const origPos = targets.map((t) => ({ t, x: t.x, y: t.y }));
+            const onMove = (ev) => {
+              const cur = toWorld(ev.clientX, ev.clientY);
+              const dx = cur.x - start.x, dy = cur.y - start.y;
+              origPos.forEach((o) => {
+                o.t.x = Math.round((o.x + dx) / 10) * 10;
+                o.t.y = Math.round((o.y + dy) / 10) * 10;
+                const elNode = nodeLayer.querySelector(`[data-node-id="${o.t.id}"]`);
+                if (elNode) { elNode.style.left = o.t.x + "px"; elNode.style.top = o.t.y + "px"; }
+              });
+              renderWires();
+            };
+            const onUp = () => {
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+              saveWorkspace();
+            };
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+          });
+          card.appendChild(head);
+
+          // Ports
+          const portsDiv = document.createElement("div");
+          portsDiv.className = "node-ports";
+          const maxRows = Math.max(def.inputs.length, def.outputs.length);
+          for (let i = 0; i < maxRows; i++) {
+            const row = document.createElement("div");
+            row.className = "port-row";
+            const inP = def.inputs[i];
+            const outP = def.outputs[i];
+
+            const leftSide = document.createElement("div");
+            leftSide.className = "port-side";
+            if (inP) {
+              const dot = document.createElement("div");
+              dot.className = "port-dot in";
+              dot.style.background = TYPE_COLORS[inP.type] || TYPE_COLORS.any;
+              dot.title = `${inP.label} (${inP.type})`;
+              dot.dataset.nodeId = node.id;
+              dot.dataset.portId = inP.id;
+              dot.dataset.portType = inP.type;
+              dot.dataset.dir = "in";
+              dot.addEventListener("click", (e) => {
+                e.stopPropagation();
+                if (e.altKey) {
+                  pushHistory();
+                  state.wires = state.wires.filter((w) => !(w.toNode === node.id && w.toPort === inP.id));
+                  renderAll();
+                  scheduleRun();
+                }
+              });
+              const lbl = document.createElement("span");
+              lbl.textContent = inP.label;
+              leftSide.append(dot, lbl);
+            }
+
+            const rightSide = document.createElement("div");
+            rightSide.className = "port-side";
+            if (outP) {
+              const lbl = document.createElement("span");
+              lbl.textContent = outP.label;
+              const dot = document.createElement("div");
+              dot.className = "port-dot out";
+              dot.style.background = TYPE_COLORS[outP.type] || TYPE_COLORS.any;
+              dot.title = `${outP.label} (${outP.type}) — ドラッグで接続`;
+              dot.dataset.nodeId = node.id;
+              dot.dataset.portId = outP.id;
+              dot.dataset.portType = outP.type;
+              dot.dataset.dir = "out";
+              dot.addEventListener("pointerdown", (e) => startWireDrag(e, node.id, outP));
+              rightSide.append(lbl, dot);
+            }
+
+            row.append(leftSide, rightSide);
+            portsDiv.appendChild(row);
+          }
+          card.appendChild(portsDiv);
+
+          // Live Output Preview or Error
+          const res = state.results[node.id];
+          if (state.errors[node.id]) {
+            const errEl = document.createElement("div");
+            errEl.className = "node-err";
+            errEl.textContent = state.errors[node.id];
+            card.appendChild(errEl);
+          } else if (node.type === "Chart" && res) {
+            const c = document.createElement("canvas");
+            c.className = "node-chart-canvas";
+            card.appendChild(c);
+            requestAnimationFrame(() => drawMiniChart(c, res.display, node.params.chartType || "bar"));
+          } else if (res) {
+            const val = res.out !== undefined ? res.out : res.display;
+            if (val !== undefined) {
+              const prev = document.createElement("div");
+              prev.className = "node-preview mono";
+              prev.textContent = typeof val === "object" ? JSON.stringify(val) : String(val);
+              card.appendChild(prev);
+            }
+          }
+
+          nodeLayer.appendChild(card);
+        });
+        el("status-nodes").textContent = `ノード: ${state.nodes.length}`;
+      }
+
+      // Handles dragging a new connection wire from an output port.
+      function startWireDrag(e, fromNodeId, outPort) {
+        e.stopPropagation();
+        const p1 = getPortPos(fromNodeId, outPort.id, true);
+        wirePreview.style.display = "block";
+        wirePreview.setAttribute("stroke", TYPE_COLORS[outPort.type] || TYPE_COLORS.any);
+
+        // Highlight compatible input ports
+        nodeLayer.querySelectorAll('.port-dot[data-dir="in"]').forEach((dot) => {
+          const ok = dot.dataset.nodeId !== fromNodeId && Engine.isTypeCompatible(outPort.type, dot.dataset.portType);
+          dot.classList.add(ok ? "compatible" : "incompatible");
+        });
+
+        const onMove = (ev) => {
+          const p2 = toWorld(ev.clientX, ev.clientY);
+          wirePreview.setAttribute("d", makeBezier(p1.x, p1.y, p2.x, p2.y));
+        };
+        const onUp = (ev) => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          wirePreview.style.display = "none";
+          nodeLayer.querySelectorAll(".port-dot").forEach((d) => d.classList.remove("compatible", "incompatible"));
+
+          const target = document.elementFromPoint(ev.clientX, ev.clientY);
+          if (target && target.classList.contains("port-dot") && target.dataset.dir === "in") {
+            const toNode = target.dataset.nodeId;
+            const toPort = target.dataset.portId;
+            if (toNode !== fromNodeId) {
+              pushHistory();
+              state.wires = state.wires.filter((w) => !(w.toNode === toNode && w.toPort === toPort));
+              state.wires.push({ id: "w_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fromNode: fromNodeId, fromPort: outPort.id, toNode, toPort });
+              renderWires();
+              scheduleRun();
+            }
+          }
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      }
+
+      // Renders the right-hand Properties & Live Inspector panel.
+      function renderProps() {
+        propBody.innerHTML = "";
+        if (state.selectedWire) {
+          const w = state.wires.find((x) => x.id === state.selectedWire);
+          if (w) {
+            const box = document.createElement("div");
+            box.className = "prop-section";
+            box.innerHTML = `<strong>接続線</strong><div class="mono" style="font-size:11px;">${w.fromNode}.${w.fromPort} → ${w.toNode}.${w.toPort}</div>`;
+            const btn = document.createElement("button");
+            btn.className = "btn danger";
+            btn.textContent = "接続を解除";
+            btn.onclick = () => {
+              pushHistory();
+              state.wires = state.wires.filter((x) => x.id !== w.id);
+              state.selectedWire = null;
+              renderAll();
+              scheduleRun();
+            };
+            box.appendChild(btn);
+            propBody.appendChild(box);
+            return;
+          }
+        }
+
+        if (state.selectedNodes.size === 0) {
+          propBody.innerHTML = `<div style="color:var(--text-sec);line-height:1.6;">ノードを選択するとパラメータ編集や出力プレビューが表示されます。<br/><br/>左のライブラリからノードを追加できます。</div>`;
+          return;
+        }
+        if (state.selectedNodes.size > 1) {
+          propBody.innerHTML = `<div class="prop-section"><strong>複数選択中 (${state.selectedNodes.size} ノード)</strong><div>ツールバーの「グループ化」「複製」「削除」を実行できます。</div></div>`;
+          return;
+        }
+
+        const nodeId = Array.from(state.selectedNodes)[0];
+        const node = state.nodes.find((n) => n.id === nodeId);
+        if (!node) return;
+        const def = NODE_DEFS[node.type];
+
+        const sec = document.createElement("div");
+        sec.className = "prop-section";
+        sec.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;"><strong>${node.type}</strong><span class="mono" style="font-size:10.5px;color:var(--text-muted);">${node.id}</span></div>`;
+
+        def.params.forEach((pm) => {
+          const lbl = document.createElement("label");
+          lbl.className = "prop-label";
+          lbl.textContent = pm.label;
+
+          let inpEl;
+          if (pm.kind === "select") {
+            inpEl = document.createElement("select");
+            inpEl.className = "select";
+            pm.options.forEach((opt) => {
+              const o = document.createElement("option");
+              o.value = opt; o.textContent = opt;
+              if ((node.params[pm.key] ?? pm.def) === opt) o.selected = true;
+              inpEl.appendChild(o);
+            });
+            inpEl.onchange = () => { pushHistory(); node.params[pm.key] = inpEl.value; scheduleRun(); };
+          } else if (pm.kind === "boolean") {
+            inpEl = document.createElement("input");
+            inpEl.type = "checkbox";
+            inpEl.checked = Boolean(node.params[pm.key] ?? pm.def);
+            inpEl.onchange = () => { pushHistory(); node.params[pm.key] = inpEl.checked; scheduleRun(); };
+          } else if (pm.kind === "textarea") {
+            inpEl = document.createElement("textarea");
+            inpEl.className = "textarea mono";
+            inpEl.value = node.params[pm.key] ?? pm.def;
+            inpEl.oninput = () => { node.params[pm.key] = inpEl.value; scheduleRun(); };
+          } else {
+            inpEl = document.createElement("input");
+            inpEl.className = "input mono";
+            inpEl.type = pm.kind === "number" ? "number" : "text";
+            inpEl.step = "any";
+            inpEl.value = node.params[pm.key] ?? pm.def;
+            inpEl.oninput = () => { node.params[pm.key] = pm.kind === "number" ? Number(inpEl.value) : inpEl.value; scheduleRun(); };
+          }
+          lbl.appendChild(inpEl);
+          sec.appendChild(lbl);
+        });
+        propBody.appendChild(sec);
+
+        // Live Output / Table / Chart Inspector
+        const res = state.results[node.id];
+        if (res) {
+          const outBox = document.createElement("div");
+          outBox.className = "prop-section";
+          outBox.innerHTML = `<strong style="color:var(--accent);">実行結果プレビュー</strong>`;
+          const val = res.out !== undefined ? res.out : res.display;
+          if (node.type === "Table" && Array.isArray(val)) {
+            const tbl = document.createElement("table");
+            tbl.className = "out-table mono";
+            tbl.innerHTML = `<thead><tr><th>#</th><th>値</th></tr></thead><tbody>${val.slice(0, 30).map((v, i) => `<tr><td>${i}</td><td>${typeof v === "object" ? JSON.stringify(v) : String(v)}</td></tr>`).join("")}</tbody>`;
+            outBox.appendChild(tbl);
+          } else if (node.type === "Chart") {
+            const c = document.createElement("canvas");
+            c.style.width = "100%"; c.style.height = "120px";
+            outBox.appendChild(c);
+            requestAnimationFrame(() => drawMiniChart(c, val, node.params.chartType || "bar"));
+          } else {
+            const pre = document.createElement("pre");
+            pre.className = "mono";
+            pre.style.margin = "0";
+            pre.style.whiteSpace = "pre-wrap";
+            pre.style.wordBreak = "break-all";
+            pre.textContent = JSON.stringify(val, null, 2);
+            outBox.appendChild(pre);
+          }
+          propBody.appendChild(outBox);
+        }
+      }
+
+      // Renders execution logs in bottom panel.
+      function renderLogs() {
+        logList.innerHTML = "";
+        state.logs.forEach((l) => {
+          const row = document.createElement("div");
+          row.className = `log-line ${l.level}`;
+          row.textContent = l.text;
+          logList.appendChild(row);
+        });
+      }
+
+      // Builds categorized & searchable left Node Library.
+      function renderLibrary(filter = "") {
+        const lib = el("lib-list");
+        lib.innerHTML = "";
+        const cats = ["入力", "演算", "論理", "データ処理", "出力"];
+        const q = filter.trim().toLowerCase();
+        cats.forEach((cat) => {
+          const items = Object.entries(NODE_DEFS).filter(([name, def]) => def.cat === cat && (!q || name.toLowerCase().includes(q)));
+          if (items.length === 0) return;
+          const head = document.createElement("div");
+          head.className = "lib-cat";
+          head.textContent = cat;
+          lib.appendChild(head);
+
+          const grid = document.createElement("div");
+          grid.className = "lib-grid";
+          items.forEach(([name, def]) => {
+            const btn = document.createElement("button");
+            btn.className = "lib-item";
+            btn.innerHTML = `<span class="lib-dot" style="background:${CAT_COLORS[cat]};"></span><span>${name}</span>`;
+            btn.onclick = () => addNode(name);
+            grid.appendChild(btn);
+          });
+          lib.appendChild(grid);
+        });
+      }
+
+      // Adds a new node near the viewport center.
+      function addNode(type) {
+        const def = NODE_DEFS[type];
+        if (!def) return;
+        pushHistory();
+        const rect = canvasWrap.getBoundingClientRect();
+        const center = toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        const params = {};
+        def.params.forEach((p) => { params[p.key] = p.def; });
+        const node = {
+          id: "n_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 4),
+          type,
+          x: Math.round((center.x - 105 + (Math.random() - 0.5) * 60) / 10) * 10,
+          y: Math.round((center.y - 40 + (Math.random() - 0.5) * 60) / 10) * 10,
+          params
+        };
+        state.nodes.push(node);
+        state.selectedNodes = new Set([node.id]);
+        renderAll();
+        scheduleRun();
+      }
+
+      // Applies pan & zoom CSS transform to the canvas stage.
+      function updateTransform() {
+        canvasStage.style.transform = `translate(${state.pan.x}px, ${state.pan.y}px) scale(${state.zoom})`;
+        el("zoom-label").textContent = `${Math.round(state.zoom * 100)}%`;
+      }
+
+      function renderAll() {
+        updateTransform();
+        renderGroups();
+        renderWires();
+        renderNodes();
+        renderProps();
+      }
+
+      // Canvas Pan, Zoom, and Marquee Multi-Select
+      canvasWrap.addEventListener("pointerdown", (e) => {
+        if (e.target !== canvasWrap && e.target !== canvasStage && e.target.id !== "wire-svg") return;
+        state.selectedWire = null;
+        if (e.button === 1 || e.button === 2 || e.altKey) {
+          const sx = e.clientX, sy = e.clientY, op = { ...state.pan };
+          const onMove = (ev) => {
+            state.pan.x = op.x + (ev.clientX - sx);
+            state.pan.y = op.y + (ev.clientY - sy);
+            updateTransform();
+          };
+          const onUp = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+          return;
+        }
+
+        // Marquee box selection
+        if (!e.shiftKey) state.selectedNodes.clear();
+        const rect = canvasWrap.getBoundingClientRect();
+        const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+        marqueeBox.style.display = "block";
+        const onMove = (ev) => {
+          const cx = ev.clientX - rect.left, cy = ev.clientY - rect.top;
+          const lx = Math.min(sx, cx), ty = Math.min(sy, cy);
+          const w = Math.abs(cx - sx), h = Math.abs(cy - sy);
+          marqueeBox.style.left = lx + "px"; marqueeBox.style.top = ty + "px";
+          marqueeBox.style.width = w + "px"; marqueeBox.style.height = h + "px";
+        };
+        const onUp = (ev) => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          marqueeBox.style.display = "none";
+          const cx = ev.clientX - rect.left, cy = ev.clientY - rect.top;
+          const w1 = toWorld(Math.min(sx, cx) + rect.left, Math.min(sy, cy) + rect.top);
+          const w2 = toWorld(Math.max(sx, cx) + rect.left, Math.max(sy, cy) + rect.top);
+          state.nodes.forEach((n) => {
+            if (n.x + 210 >= w1.x && n.x <= w2.x && n.y + 80 >= w1.y && n.y <= w2.y) {
+              state.selectedNodes.add(n.id);
+            }
+          });
+          renderNodes();
+          renderProps();
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+
+      canvasWrap.addEventListener("contextmenu", (e) => e.preventDefault());
+      canvasWrap.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        state.zoom = Math.max(0.35, Math.min(2.2, state.zoom * factor));
+        updateTransform();
+      }, { passive: false });
+
+      // Toolbar Actions
+      el("btn-run").onclick = executeGraph;
+      el("btn-stop").onclick = () => {
+        activeRunId++;
+        state.autoRun = false;
+        el("chk-autorun").checked = false;
+        el("status-exec").textContent = "停止";
+        state.logs.unshift({ level: "info", text: "実行を停止しました。" });
+        renderLogs();
+      };
+      el("chk-autorun").onchange = (e) => { state.autoRun = e.target.checked; if (state.autoRun) executeGraph(); };
+
+      el("btn-undo").onclick = () => {
+        if (state.history.length === 0) return;
+        state.future.push(JSON.stringify({ nodes: state.nodes, wires: state.wires, groups: state.groups }));
+        const prev = JSON.parse(state.history.pop());
+        state.nodes = prev.nodes; state.wires = prev.wires; state.groups = prev.groups || [];
+        updateHistoryButtons();
+        renderAll();
+        scheduleRun();
+      };
+      el("btn-redo").onclick = () => {
+        if (state.future.length === 0) return;
+        state.history.push(JSON.stringify({ nodes: state.nodes, wires: state.wires, groups: state.groups }));
+        const nxt = JSON.parse(state.future.pop());
+        state.nodes = nxt.nodes; state.wires = nxt.wires; state.groups = nxt.groups || [];
+        updateHistoryButtons();
+        renderAll();
+        scheduleRun();
+      };
+
+      function deleteSelected() {
+        if (state.selectedWire) {
+          pushHistory();
+          state.wires = state.wires.filter((w) => w.id !== state.selectedWire);
+          state.selectedWire = null;
+        } else if (state.selectedNodes.size > 0) {
+          pushHistory();
+          state.nodes = state.nodes.filter((n) => !state.selectedNodes.has(n.id));
+          state.wires = state.wires.filter((w) => !state.selectedNodes.has(w.fromNode) && !state.selectedNodes.has(w.toNode));
+          state.selectedNodes.clear();
+        }
+        renderAll();
+        scheduleRun();
+      }
+      el("btn-del").onclick = deleteSelected;
+
+      function duplicateSelected() {
+        if (state.selectedNodes.size === 0) return;
+        pushHistory();
+        const idMap = new Map();
+        const copies = [];
+        state.nodes.forEach((n) => {
+          if (state.selectedNodes.has(n.id)) {
+            const nid = "n_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+            idMap.set(n.id, nid);
+            copies.push({ ...n, id: nid, x: n.x + 30, y: n.y + 30, params: { ...n.params } });
+          }
+        });
+        state.nodes.push(...copies);
+        state.selectedNodes = new Set(copies.map((c) => c.id));
+        renderAll();
+        scheduleRun();
+      }
+      el("btn-dup").onclick = duplicateSelected;
+
+      el("btn-group").onclick = () => {
+        const sel = state.nodes.filter((n) => state.selectedNodes.has(n.id));
+        if (sel.length < 1) return;
+        pushHistory();
+        const minX = Math.min(...sel.map((n) => n.x)) - 24;
+        const minY = Math.min(...sel.map((n) => n.y)) - 38;
+        const maxX = Math.max(...sel.map((n) => n.x + 210)) + 24;
+        const maxY = Math.max(...sel.map((n) => n.y + 115)) + 20;
+        state.groups.push({ id: "g_" + Date.now().toString(36), title: `グループ ${state.groups.length + 1}`, x: minX, y: minY, w: maxX - minX, h: maxY - minY });
+        renderGroups();
+        saveWorkspace();
+      };
+
+      el("btn-layout").onclick = () => {
+        if (state.nodes.length === 0) return;
+        pushHistory();
+        const { order } = Engine.topoSort(state.nodes, state.wires);
+        const depth = new Map();
+        order.forEach((id) => depth.set(id, 0));
+        order.forEach((id) => {
+          const d = depth.get(id);
+          state.wires.filter((w) => w.fromNode === id).forEach((w) => {
+            depth.set(w.toNode, Math.max(depth.get(w.toNode) || 0, d + 1));
+          });
+        });
+        const cols = new Map();
+        state.nodes.forEach((n) => {
+          const c = depth.get(n.id) || 0;
+          if (!cols.has(c)) cols.set(c, []);
+          cols.get(c).push(n);
+        });
+        cols.forEach((list, c) => {
+          list.forEach((n, idx) => {
+            n.x = 60 + c * 270;
+            n.y = 70 + idx * 155;
+          });
+        });
+        renderAll();
+        saveWorkspace();
+      };
+
+      el("btn-zoom-in").onclick = () => { state.zoom = Math.min(2.2, state.zoom * 1.15); updateTransform(); };
+      el("btn-zoom-out").onclick = () => { state.zoom = Math.max(0.35, state.zoom / 1.15); updateTransform(); };
+      el("btn-zoom-reset").onclick = () => { state.zoom = 1; state.pan = { x: 20, y: 20 }; updateTransform(); };
+
+      el("btn-clear-log").onclick = () => { state.logs = []; renderLogs(); };
+      el("lib-search").oninput = (e) => renderLibrary(e.target.value);
+
+      el("btn-mob-lib").onclick = () => el("panel-left").classList.toggle("mobile-open");
+      el("btn-mob-prop").onclick = () => el("panel-right").classList.toggle("mobile-open");
+
+      // JSON Import / Export Modal
+      el("btn-export").onclick = () => {
+        el("json-textarea").value = JSON.stringify({ nodes: state.nodes, wires: state.wires, groups: state.groups }, null, 2);
+        el("json-modal").style.display = "grid";
+      };
+      el("btn-import").onclick = () => {
+        el("json-textarea").value = "";
+        el("json-modal").style.display = "grid";
+      };
+      el("btn-json-close").onclick = () => { el("json-modal").style.display = "none"; };
+      el("btn-json-apply").onclick = () => {
+        try {
+          const parsed = JSON.parse(el("json-textarea").value);
+          if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.wires)) throw new Error("nodes/wires配列が必要です");
+          pushHistory();
+          state.nodes = parsed.nodes; state.wires = parsed.wires; state.groups = parsed.groups || [];
+          state.selectedNodes.clear();
+          el("json-modal").style.display = "none";
+          renderAll();
+          executeGraph();
+        } catch (err) {
+          state.logs.unshift({ level: "err", text: "JSON読込エラー: " + err.message });
+          renderLogs();
+        }
+      };
+      el("btn-json-download").onclick = () => {
+        const blob = new Blob([el("json-textarea").value || JSON.stringify({ nodes: state.nodes, wires: state.wires, groups: state.groups }, null, 2)], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "nodecraft-project.json";
+        a.click();
+      };
+      el("json-file-input").onchange = (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => { el("json-textarea").value = reader.result; };
+        reader.readAsText(f);
+      };
+
+      // Sample Project Loader
+      el("sample-select").onchange = (e) => {
+        pushHistory();
+        const s = Samples.get(e.target.value);
+        state.nodes = s.nodes; state.wires = s.wires; state.groups = s.groups || [];
+        state.selectedNodes.clear();
+        renderAll();
+        executeGraph();
+      };
+
+      // Keyboard Shortcuts
+      window.addEventListener("keydown", (e) => {
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) return;
+        if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); duplicateSelected(); }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); el("btn-undo").click(); }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); el("btn-redo").click(); }
+      });
+
+      // Boot: Load saved workspace or default sample
+      renderLibrary();
+      let loaded = null;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) loaded = JSON.parse(raw);
+      } catch (_) {}
+      const init = loaded && Array.isArray(loaded.nodes) && loaded.nodes.length ? loaded : Samples.get("sales_pipeline");
+      state.nodes = init.nodes;
+      state.wires = init.wires || [];
+      state.groups = init.groups || [];
+      updateHistoryButtons();
+      renderAll();
+      executeGraph();
+    }
+    return startApp;
+  </script>
+
+  <!-- === Module 5: RUNNER === -->
+  <script>
+    (function () {
+      // Loads a plain-text module script block safely without eval().
+      function loadMod(id) {
+        const el = document.getElementById(id);
+        if (!el) throw new Error("Missing module: " + id);
+        return (new Function(el.textContent))();
+      }
+      try {
+        const NodeSpec = loadMod("mod-nodes");
+        const Engine = loadMod("mod-engine");
+        const Samples = loadMod("mod-samples");
+        const startApp = loadMod("mod-app");
+        startApp(NodeSpec, Engine, Samples);
+      } catch (err) {
+        document.body.innerHTML = `<div style="padding:24px;color:#EF4444;"><h2>起動エラー</h2><pre>${String(err && err.stack ? err.stack : err)}</pre></div>`;
+      }
+    })();
+  </script>
+</body>
+</html>
