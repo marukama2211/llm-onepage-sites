@@ -40,9 +40,9 @@ flowchart LR
 ---
 
 <!-- AGENT_PAGES_START -->
-## GitHub Pages
+## 公開プロジェクト一覧
 
-- [index.html](https://marukama2211.github.io/htmls/index.html)
+_まだ公開されているプロジェクトはありません。`inbox/` に HTML を追加すると自動で一覧化されます。_
 <!-- AGENT_PAGES_END -->
 
 ---
