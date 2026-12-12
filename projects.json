@@ -32,6 +32,26 @@
     "relativePath": "projects/2026-12-12_suri-os/index.html"
   },
   {
+    "id": "2026-12-12_prism-visualizer",
+    "slug": "prism-visualizer",
+    "date": "2026-12-12",
+    "title": "Prism Visualizer",
+    "description": "D3.jsを用いたCSV/JSON対応のインタラクティブデータ可視化・マルチチャートダッシュボード構築ツール",
+    "tags": [
+      "Data Visualization",
+      "D3.js",
+      "Dashboard",
+      "CSV",
+      "JSON",
+      "Analytics",
+      "Charts"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_prism-visualizer/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_prism-visualizer",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_prism-visualizer/README.md",
+    "relativePath": "projects/2026-12-12_prism-visualizer/index.html"
+  },
+  {
     "id": "2026-12-12_orbitweave",
     "slug": "orbitweave",
     "date": "2026-12-12",
@@ -90,6 +110,25 @@
     "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_north-line",
     "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_north-line/README.md",
     "relativePath": "projects/2026-12-12_north-line/index.html"
+  },
+  {
+    "id": "2026-12-12_nebula-os",
+    "slug": "nebula-os",
+    "date": "2026-12-12",
+    "title": "Nebula OS",
+    "description": "IndexedDB永続化の仮想ファイルシステム、ウィンドウマネージャー、ファイラー、テキストエディタ、電卓、ターミナルを備えたブラウザ完結型Web OS",
+    "tags": [
+      "Web OS",
+      "Desktop Environment",
+      "Virtual File System",
+      "IndexedDB",
+      "Terminal",
+      "Single Page App"
+    ],
+    "pagesUrl": "https://marukama2211.github.io/htmls/projects/2026-12-12_nebula-os/",
+    "repoUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_nebula-os",
+    "readmeUrl": "https://github.com/marukama2211/htmls/tree/main/projects/2026-12-12_nebula-os/README.md",
+    "relativePath": "projects/2026-12-12_nebula-os/index.html"
   },
   {
     "id": "2026-12-12_lumen-os",
